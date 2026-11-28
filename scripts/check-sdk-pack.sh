@@ -65,7 +65,10 @@ from pathlib import Path
 wheel, sdist, version = sys.argv[1:]
 if Path(wheel).name != f"do_harness_sdk-{version}-py3-none-any.whl":
     raise SystemExit(f"Python wheel does not match CLI version {version}: {wheel}")
-if Path(sdist).name != f"do_harness_sdk-{version}.tar.gz":
+if Path(sdist).name not in (
+    f"do_harness_sdk-{version}.tar.gz",
+    f"do-harness-sdk-{version}.tar.gz",
+):
     raise SystemExit(f"Python sdist does not match CLI version {version}: {sdist}")
 with zipfile.ZipFile(wheel) as zf:
     names = zf.namelist()
