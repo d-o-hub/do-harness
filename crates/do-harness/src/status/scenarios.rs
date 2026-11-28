@@ -19,7 +19,7 @@ pub(super) fn revise(
     if document.signal_set.as_deref() != set || document.scenario_results.is_empty() {
         decision.state = EvidenceState::Missing;
         "scenario_evidence_missing".clone_into(&mut decision.reason);
-        decision.recovery = Some(super::recovery_command(set));
+        decision.recovery = Some(super::recovery::recovery_command(set));
     } else if document
         .scenario_results
         .iter()
