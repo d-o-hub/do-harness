@@ -438,6 +438,7 @@ in `changed_files` and `discovery_error`.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--set <SET>` | no | — | — | Report scope for this development signal set (default: all sensors) |
+| `--input <FILE>` | no | — | — | Typed revalidation input file (JSON, schema version 1): paths an external trigger observed as changed, and whether that inventory is provably complete |
 | `--changed` | no | — | — | Observe working-tree changes |
 | `--since <REF>` | no | — | — | Observe the committed range `merge-base(<REF>, HEAD)..HEAD` |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
@@ -448,6 +449,8 @@ stay owned by `verify` and `status`.
 
 - `--set <SET>`: Report scope for this development signal set (default: all
   sensors).
+- `--input <FILE>`: Observe a typed external event instead of the repository
+  (JSON, schema version 1, mutually exclusive with `--changed`/`--since`).
 - `--changed`: Observe working-tree changes.
 - `--since <REF>`: Observe the committed range
   `merge-base(<REF>, HEAD)..HEAD`.
@@ -462,6 +465,20 @@ conservatively requires the full configured sensor set: the report says
 report stays at sensor granularity, matching `verify --changed` selection.
 JSON output carries `scope`, `full_scope_reasons`, `affected_scenarios`,
 `selected`, `skipped`, and `next_checks`; the command always exits 0.
+
+`--input` maps an observation from outside the repository — a CI event, a
+client, another worktree — onto the same contract. The file carries
+`schema_version` (1), an optional `workspace_revision`, the observed
+`changed_paths`, and `changed_paths_complete`, true only when the trigger can
+prove its inventory complete. The payload is a hint to refresh facts, never a
+trusted authorization: paths must be unique literal repository-relative
+files, a newer schema version or a malformed path fails closed with exit 2,
+and an incomplete inventory conservatively requires the full configured set
+(`selection_mode: external-input`, the reason in `discovery_error`). A
+complete, accounted inventory reports the identical selective scope the git
+observing flags derive for the same paths, with `input_revision` echoing the
+observed revision. `next_checks` then names the ordinary `verify` command —
+no event-specific mode exists.
 
 A CI recipe maps a `pull_request` synchronize event onto the ordinary CLI:
 check out the pull request head, run

@@ -194,6 +194,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;revalidate'= {
             cand --set 'Report scope for this development signal set (default: all sensors)'
+            cand --input 'Typed revalidation input file (JSON, schema version 1): paths an external trigger observed as changed, and whether that inventory is provably complete'
             cand --since 'Observe the committed range `merge-base(<REF>, HEAD)..HEAD`'
             cand --format 'Output format'
             cand --root 'Workspace root override (default: walk up from cwd)'

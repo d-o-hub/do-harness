@@ -19,6 +19,7 @@ use serde::Serialize;
 
 use crate::applicability::{Selected, Selection, Skipped};
 use crate::report::Format;
+use crate::revalidate_input::{RevalidationInput, load_input};
 use crate::{CliError, config, scenarios};
 
 /// One scenario the observed change invalidates, with its reason.
@@ -76,6 +77,9 @@ pub struct RevalidationReport {
     pub next_checks: Vec<String>,
     /// Always true: verdicts and freshness stay owned by verify and status.
     pub advisory: bool,
+    /// Workspace revision the external input observed, when it carried one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_revision: Option<String>,
 }
 
 const REASON_MAPPING: &str = "mapping-changed";
@@ -95,40 +99,14 @@ pub fn revalidate_report(
     set: Option<&str>,
     changed: bool,
     since: Option<&str>,
+    input: Option<&RevalidationInput>,
 ) -> std::result::Result<RevalidationReport, anyhow::Error> {
     let mut probed = cfg.clone();
     let mapping = scenarios::configure(root, &mut probed, set)?;
     let candidates: Vec<&config::SensorSpec> = crate::signals::candidate_specs(&probed, set)?;
-    let selection_input = crate::changes::discover_selection(root, changed, since);
-    let observed = changed || since.is_some();
-    let (selection, changed_files, discovery_error) = if observed {
-        let files = selection_input
-            .paths()
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        (
-            crate::applicability::select(&candidates, &selection_input.changed),
-            files,
-            selection_input.changed.discovery_error.clone(),
-        )
-    } else {
-        let selected = candidates
-            .iter()
-            .map(|spec| Selected {
-                name: spec.name.clone(),
-                reason: crate::applicability::UNFILTERED_REASON.to_owned(),
-            })
-            .collect();
-        (
-            Selection {
-                selected,
-                skipped: Vec::new(),
-            },
-            Vec::new(),
-            None,
-        )
-    };
+    let observed = changed || since.is_some() || input.is_some();
+    let (selection, changed_files, discovery_error, selection_mode, range) =
+        observe(root, &candidates, changed, since, input);
     let full_scope_reasons = scope_reasons(
         mapping.as_ref(),
         &candidates,
@@ -168,14 +146,14 @@ pub fn revalidate_report(
         }
         next_checks.push(command);
     }
-    let range = selection_input.range.as_ref();
     Ok(RevalidationReport {
         set: set.map(ToOwned::to_owned),
-        selection_mode: selection_input.mode.as_str().to_owned(),
-        since: range.map(|r| r.requested.clone()),
-        base_sha: range.map(|r| r.base_sha.clone()),
-        head_sha: range.map(|r| r.head_sha.clone()),
-        merge_base_sha: range.map(|r| r.merge_base_sha.clone()),
+        selection_mode,
+        input_revision: input.and_then(|input| input.workspace_revision().map(str::to_owned)),
+        since: range.as_ref().map(|r| r.requested.clone()),
+        base_sha: range.as_ref().map(|r| r.base_sha.clone()),
+        head_sha: range.as_ref().map(|r| r.head_sha.clone()),
+        merge_base_sha: range.as_ref().map(|r| r.merge_base_sha.clone()),
         changed_files,
         discovery_error,
         scenario_mapping: if mapping.is_some() {
@@ -192,6 +170,84 @@ pub fn revalidate_report(
         next_checks,
         advisory: true,
     })
+}
+
+/// The observed change: the applicability split, the changed paths, why
+/// discovery failed when it did, the selection mode, and the resolved range
+/// for the committed modes. An external input supplies its own observed
+/// paths; git discovery runs only for the repository-observing modes.
+fn observe(
+    root: &Path,
+    candidates: &[&config::SensorSpec],
+    changed: bool,
+    since: Option<&str>,
+    input: Option<&RevalidationInput>,
+) -> (
+    Selection,
+    Vec<String>,
+    Option<String>,
+    String,
+    Option<crate::changes::ResolvedRange>,
+) {
+    if let Some(input) = input {
+        let observed = crate::changes::ChangedFiles {
+            files: input
+                .changed_paths()
+                .iter()
+                .map(|path| crate::changes::ChangedFile {
+                    path: path.clone(),
+                    kind: crate::changes::ChangeKind::Modified,
+                })
+                .collect(),
+            discovery_failed: !input.paths_complete(),
+            discovery_error: (!input.paths_complete())
+                .then(|| "external event changed-path inventory is incomplete".to_owned()),
+        };
+        let error = observed.discovery_error.clone();
+        let files = input.changed_paths().to_vec();
+        return (
+            crate::applicability::select(candidates, &observed),
+            files,
+            error,
+            "external-input".to_owned(),
+            None,
+        );
+    }
+    let selection_input = crate::changes::discover_selection(root, changed, since);
+    let mode = selection_input.mode.as_str().to_owned();
+    let range = selection_input.range.clone();
+    if changed || since.is_some() {
+        let files = selection_input
+            .paths()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        (
+            crate::applicability::select(candidates, &selection_input.changed),
+            files,
+            selection_input.changed.discovery_error.clone(),
+            mode,
+            range,
+        )
+    } else {
+        let selected = candidates
+            .iter()
+            .map(|spec| Selected {
+                name: spec.name.clone(),
+                reason: crate::applicability::UNFILTERED_REASON.to_owned(),
+            })
+            .collect();
+        (
+            Selection {
+                selected,
+                skipped: Vec::new(),
+            },
+            Vec::new(),
+            None,
+            mode,
+            range,
+        )
+    }
 }
 
 /// Scenarios whose declared inputs the observed change touches, in mapping
@@ -285,17 +341,29 @@ pub(crate) async fn run(
     set: Option<String>,
     changed: bool,
     since: Option<String>,
+    input: Option<std::path::PathBuf>,
     format: Format,
 ) -> std::result::Result<(), CliError> {
     let cfg = config::load(root, config_path)
         .await
         .map_err(CliError::Usage)?;
-    let report = revalidate_report(root, &cfg, set.as_deref(), changed, since.as_deref())
-        .map_err(CliError::Usage)?;
+    let input = input.map(|path| load_input(root, &path)).transpose()?;
+    let report = revalidate_report(
+        root,
+        &cfg,
+        set.as_deref(),
+        changed,
+        since.as_deref(),
+        input.as_ref(),
+    )
+    .map_err(CliError::Usage)?;
     match format {
         Format::Text => {
             println!("advisory: verify and status own verdicts and freshness");
             println!("selection: {}", report.selection_mode);
+            if let Some(revision) = &report.input_revision {
+                println!("input revision: {revision}");
+            }
             if let Some(since) = &report.since {
                 println!("since: {since}");
             }

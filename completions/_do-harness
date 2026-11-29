@@ -177,6 +177,7 @@ json\:"Machine-readable JSON output"))' \
 (revalidate)
 _arguments "${_arguments_options[@]}" : \
 '--set=[Report scope for this development signal set (default\: all sensors)]:SET:_default' \
+'(--changed --since)--input=[Typed revalidation input file (JSON, schema version 1)\: paths an external trigger observed as changed, and whether that inventory is provably complete]:FILE:_files' \
 '--since=[Observe the committed range \`merge-base(<REF>, HEAD)..HEAD\`]:REF:_default' \
 '--format=[Output format]:FORMAT:((text\:"Human-readable text output"
 json\:"Machine-readable JSON output"))' \

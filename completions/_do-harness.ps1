@@ -204,6 +204,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;revalidate' {
             [CompletionResult]::new('--set', '--set', [CompletionResultType]::ParameterName, 'Report scope for this development signal set (default: all sensors)')
+            [CompletionResult]::new('--input', '--input', [CompletionResultType]::ParameterName, 'Typed revalidation input file (JSON, schema version 1): paths an external trigger observed as changed, and whether that inventory is provably complete')
             [CompletionResult]::new('--since', '--since', [CompletionResultType]::ParameterName, 'Observe the committed range `merge-base(<REF>, HEAD)..HEAD`')
             [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
