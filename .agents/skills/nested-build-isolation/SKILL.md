@@ -66,6 +66,19 @@ instrumentation, so leaving it in place is what produces the `os error 11`
 re-entry. Removing `LLVM_PROFILE_FILE` without redirecting it trades the failure
 for litter.
 
+Product spawn sites need the same redirect. The harness scrubs environments
+itself: the design-review reviewer and the job executor call `env_clear()`, and
+a sensor `environment-allowlist` clears everything not listed. Every scrubbing
+spawn site in `crates/do-harness/src` therefore applies
+`crate::spawn_env::redirect_coverage_profile` (the Windows-aware form of the
+`LLVM_PROFILE_FILE` redirect above); apply it when you add one. The
+`no_profraw_litter_beside_sources` guard fails the `coverage` sensor on leaked
+litter, and `verify --strict` promotes that into a release-preflight stop — a
+class of failure ordinary `verification` runs cannot see, because only the
+`release` and `scheduled` signal sets execute the `coverage` sensor. Measured on
+the v0.7.0 preflight: every release and scheduled coverage run failed on
+reviewer-spawned litter while `main` stayed green.
+
 ## Rule 2 — derive metrics from the artifact
 
 Parse the report the tool writes, never the text it prints:
