@@ -479,7 +479,9 @@ See [docs/compliance.md](https://github.com/d-o-hub/do-harness/blob/main/docs/co
 
 Sensors have documented [execution trust and resource limits](https://github.com/d-o-hub/do-harness/blob/main/docs/sensor-execution.md),
 including a one-hour default timeout, bounded redacted output and an optional
-environment allowlist. Local commands retain the caller's permissions.
+environment allowlist. Local commands retain the caller's permissions. A
+sensor can also reference a committed [plugin manifest](https://github.com/d-o-hub/do-harness/blob/main/docs/sensor-plugins.md)
+by name instead of an inline command line.
 
 `do-harness.toml` at the workspace root configures the harness:
 

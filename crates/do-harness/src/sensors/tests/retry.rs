@@ -28,6 +28,7 @@ fn retries_failing_sensor_until_success() {
         env: BTreeMap::new(),
         sensors: vec![SensorSpec {
             kind: None,
+            plugin: None,
             fix: None,
             name: "flaky".to_owned(),
             argv: vec!["sh".to_owned(), "-c".to_owned(), script],
@@ -88,6 +89,7 @@ fn times_out_hanging_sensor() {
         env: BTreeMap::new(),
         sensors: vec![SensorSpec {
             kind: None,
+            plugin: None,
             fix: None,
             name: "hang".to_owned(),
             argv: vec!["sleep".to_owned(), "10".to_owned()],
@@ -152,6 +154,7 @@ fn transient_exit_codes_restricts_retries() {
         env: BTreeMap::new(),
         sensors: vec![SensorSpec {
             kind: None,
+            plugin: None,
             fix: None,
             name: "transient_check".to_owned(),
             argv: vec!["sh".to_owned(), "-c".to_owned(), script],

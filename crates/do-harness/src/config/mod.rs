@@ -111,6 +111,8 @@ pub struct HooksConfig {
 mod sensor;
 pub use sensor::{SensorSeverity, SensorSpec};
 
+mod plugins;
+
 /// Language pack identifiers accepted in `Config.language`.
 pub const SUPPORTED_LANGUAGES: &[&str] = &["rust", "generic", "web", "node", "python", "go"];
 
@@ -127,6 +129,7 @@ static RUST_SENSORS: std::sync::LazyLock<Vec<SensorSpec>> = std::sync::LazyLock:
 /// applicability globs (empty means always applicable).
 fn spec(name: &str, argv: &[&str], when_changed: &[&str]) -> SensorSpec {
     SensorSpec {
+        plugin: None,
         name: name.to_owned(),
         kind: None,
         argv: argv.iter().map(|arg| (*arg).to_owned()).collect(),
@@ -196,6 +199,7 @@ pub fn rust_pack() -> Vec<SensorSpec> {
             RUST_INPUTS,
         ),
         SensorSpec {
+            plugin: None,
             kind: None,
             fix: None,
             name: "coverage".to_owned(),
@@ -267,6 +271,8 @@ pub fn load_sync(root: &Path) -> Result<Config> {
     let cfg: Config =
         toml::from_str(&text).with_context(|| format!("invalid config file {}", path.display()))?;
     cfg.validate()?;
+    let mut cfg = cfg;
+    cfg.resolve_plugins(root)?;
     Ok(cfg)
 }
 
@@ -295,6 +301,8 @@ pub async fn load_raw(root: &Path, explicit: Option<&Path>) -> Result<(Config, O
     let cfg: Config =
         toml::from_str(&text).with_context(|| format!("invalid config file {}", path.display()))?;
     cfg.validate()?;
+    let mut cfg = cfg;
+    cfg.resolve_plugins(root)?;
     Ok((cfg, Some(text.into_bytes())))
 }
 

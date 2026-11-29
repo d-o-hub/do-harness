@@ -217,6 +217,7 @@ mod tests {
 
     fn spec(name: &str) -> SensorSpec {
         SensorSpec {
+            plugin: None,
             kind: None,
             fix: None,
             name: name.to_owned(),

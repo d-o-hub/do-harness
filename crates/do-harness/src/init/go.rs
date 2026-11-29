@@ -199,6 +199,7 @@ fn tool_status(ok: bool, missing_detail: &str) -> (CandidateStatus, bool, String
 /// Builds a Go sensor spec with the pack-default execution policy.
 fn go_spec(name: &str, argv: Vec<String>, globs: &[String]) -> SensorSpec {
     SensorSpec {
+        plugin: None,
         name: name.to_owned(),
         kind: None,
         argv,

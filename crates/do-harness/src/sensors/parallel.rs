@@ -239,6 +239,7 @@ mod tests {
 
     fn spec(name: &str, argv: &[&str]) -> SensorSpec {
         SensorSpec {
+            plugin: None,
             kind: None,
             fix: None,
             name: name.to_owned(),

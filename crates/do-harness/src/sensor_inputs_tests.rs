@@ -6,6 +6,7 @@ use super::*;
 
 fn spec(inputs: &[&str]) -> SensorSpec {
     SensorSpec {
+        plugin: None,
         kind: None,
         fix: None,
         name: "probe".to_owned(),

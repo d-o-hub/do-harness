@@ -218,6 +218,7 @@ fn tool_status(ok: bool, missing_detail: &str) -> (CandidateStatus, bool, String
 /// Builds a Python sensor spec with the pack-default execution policy.
 fn python_spec(name: &str, argv: Vec<String>, globs: &[String]) -> SensorSpec {
     SensorSpec {
+        plugin: None,
         name: name.to_owned(),
         kind: None,
         argv,

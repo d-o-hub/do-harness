@@ -78,6 +78,7 @@ impl Config {
                     sensor.name
                 );
             }
+            validate_plugin_reference(sensor)?;
         }
         validate_repairs(&self.repairs, &known)?;
         for (set, names) in &self.signal_sets {
@@ -191,5 +192,25 @@ fn validate_globs(sensor: &str, field: &str, patterns: &[String]) -> Result<()> 
     builder
         .build()
         .with_context(|| format!("sensor '{sensor}' has unusable {field} patterns"))?;
+    Ok(())
+}
+
+/// Rejects a `[[sensors]] plugin` reference that cannot be resolved later:
+/// an empty name, or a plugin sensor that also declares `argv` (the manifest
+/// is the single source of truth for the command line).
+fn validate_plugin_reference(sensor: &super::SensorSpec) -> Result<()> {
+    let Some(plugin) = &sensor.plugin else {
+        return Ok(());
+    };
+    if plugin.trim().is_empty() {
+        anyhow::bail!("sensor '{}' has an empty plugin name", sensor.name);
+    }
+    if !sensor.argv.is_empty() {
+        anyhow::bail!(
+            "sensor '{}' declares both plugin '{plugin}' and argv; \
+             a plugin sensor takes its command line from the manifest",
+            sensor.name
+        );
+    }
     Ok(())
 }

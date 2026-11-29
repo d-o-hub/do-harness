@@ -8,6 +8,7 @@ use std::path::Path;
 /// Builds a sensor spec with the given applicability patterns.
 fn spec(name: &str, when_changed: &[&str]) -> SensorSpec {
     SensorSpec {
+        plugin: None,
         kind: None,
         fix: None,
         name: name.to_owned(),
