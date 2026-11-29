@@ -181,6 +181,7 @@ fn spawn_sensor(
                 command.env(key, value);
             }
         }
+        crate::spawn_env::redirect_coverage_profile(&mut command);
     }
     for (key, value) in env {
         command.env(key, value);

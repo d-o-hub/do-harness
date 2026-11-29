@@ -16,6 +16,7 @@ record, not a deferral.
 | 2027-02-15 | If neither path is possible, re-date the `RUSTSEC-2024-0449` ignore **with a reason**; never let it expire silently | `deny.toml` comment + `scripts/check-audit.sh --ignore` | `plans/serde-yaml-migration.md`, `deny.toml` |
 | 2027-03-25 | Hard expiry recorded for `RUSTSEC-2024-0449` in `deny.toml`; the migration must have landed or the ignore must have been re-dated at the 2027-02-15 checkpoint | `cargo deny check advisories` | `deny.toml` |
 | 2027-03-25 | Retire `RUSTSEC-2026-0543` (`chrono` unmaintained, disclosed 2026-09-14) by upgrading `rmcp` to a release that drops chrono; otherwise re-date the ignore with a reason | `cargo audit` / `cargo deny check advisories`; `cargo tree --all-features -i chrono` | `deny.toml`, `scripts/check-audit.sh` |
+| 2027-02-15 | Retire `RUSTSEC-2026-0620` (`curve25519-dalek` 4.1.3 AVX-512 arithmetic bug, disclosed 2026-11-29) with the `chore-agt-promotion` migration; the fix (>=5.1.0) is unreachable through the pinned `agent-governance` 3.2.2 | `cargo audit` / `cargo deny check advisories`; `cargo tree --all-features -i curve25519-dalek` | `deny.toml`, `plans/agt-governance-epic.md` |
 | Monthly (already automated) | Confirm the vendored libSQL fork's advisory watch still runs and covers `vendor/libsql` (`do-harness-libsql`) | `.github/workflows/scheduled.yml` audit/`cargo deny` jobs; `plans/libsql-distribution.md` | `plans/libsql-distribution.md` |
 
 ## Current state (2026-11-16)
@@ -36,6 +37,13 @@ record, not a deferral.
   `schemars` support in guardian-proxy's optional `mcp-surface` feature, and no
   default build links it. The ignore carries its own reason in `deny.toml` and
   `scripts/check-audit.sh`, so a bare expiry cannot outlive the rationale.
+- `RUSTSEC-2026-0620` (`curve25519-dalek` 4.1.3 scalar-multiplication
+  arithmetic bug in the AVX-512 backend, advisory 2026-11-29) is ignored as
+  upgrade-blocked, not as harmless: the only path is guardian-proxy's optional
+  `agt-governance` feature through `agent-governance` = "=3.2.2", whose
+  `ed25519-dalek` 2.x requires curve25519-dalek ^4, so the >=5.1.0 fix cannot
+  be taken until the AGT SDK migrates to `agentmesh`. Retirement is bound to
+  the `chore-agt-promotion` gate at the 2027-02-15 checkpoint.
 
 ## Escalation
 

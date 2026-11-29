@@ -235,7 +235,10 @@ pub fn run_reviewer(
 ) -> Result<Value> {
     let spawn_time = spawn_time_unix();
     let started = Instant::now();
-    let env = clean_env();
+    let mut env = clean_env();
+    if let Some((key, value)) = crate::spawn_env::coverage_profile_redirect() {
+        env.insert(key.to_owned(), value.to_owned());
+    }
     let env_keys: Vec<String> = env.keys().cloned().collect();
 
     let mut record = json!({

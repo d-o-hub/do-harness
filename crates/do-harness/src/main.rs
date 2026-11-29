@@ -85,6 +85,7 @@ mod signals;
 mod simulate;
 mod skill_write;
 mod skills;
+mod spawn_env;
 mod split;
 mod status;
 mod stdout;
