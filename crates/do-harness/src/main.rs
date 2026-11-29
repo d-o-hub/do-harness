@@ -74,6 +74,7 @@ mod redaction;
 mod report;
 mod reports;
 mod revalidate;
+mod revalidate_input;
 mod scenarios;
 mod sensor_inputs;
 mod sensor_new;

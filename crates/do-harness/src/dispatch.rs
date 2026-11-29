@@ -210,10 +210,22 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
         }
         Command::Revalidate {
             set,
+            input,
             changed,
             since,
             format,
-        } => revalidate::run(root, config_path.as_deref(), set, changed, since, format).await,
+        } => {
+            revalidate::run(
+                root,
+                config_path.as_deref(),
+                set,
+                changed,
+                since,
+                input,
+                format,
+            )
+            .await
+        }
         Command::Explain {
             set,
             changed,

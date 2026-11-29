@@ -177,6 +177,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand ls" -l dry-run -d 
 complete -c do-harness -n "__fish_do_harness_using_subcommand ls" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand ls" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand revalidate" -l set -d 'Report scope for this development signal set (default: all sensors)' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand revalidate" -l input -d 'Typed revalidation input file (JSON, schema version 1): paths an external trigger observed as changed, and whether that inventory is provably complete' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand revalidate" -l since -d 'Observe the committed range `merge-base(<REF>, HEAD)..HEAD`' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand revalidate" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"

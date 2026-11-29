@@ -612,6 +612,22 @@
           "index": null
         },
         {
+          "id": "input",
+          "kind": "option",
+          "short": null,
+          "long": "input",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Typed revalidation input file (JSON, schema version 1): paths an external trigger observed as changed, and whether that inventory is provably complete",
+          "index": null
+        },
+        {
           "id": "changed",
           "kind": "option",
           "short": null,
