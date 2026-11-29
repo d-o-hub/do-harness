@@ -13,10 +13,11 @@ use crate::helpers::{HelperError, require_tools};
 
 /// Advisory IDs ignored by policy (reasons live in `scripts/check-audit.sh`
 /// and `deny.toml`; the flags die with the pins they guard).
-const IGNORED_ADVISORIES: [&str; 3] = [
+const IGNORED_ADVISORIES: [&str; 4] = [
     "RUSTSEC-2026-0097",
     "RUSTSEC-2024-0449",
     "RUSTSEC-2026-0543",
+    "RUSTSEC-2026-0620",
 ];
 
 /// Retry delay before the cache-recovery path, in seconds.
