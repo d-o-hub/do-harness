@@ -394,15 +394,13 @@ Both SDKs share the same contract:
 - They fail closed: a missing binary, unparseable output, or a non-zero exit
   raises an SDK error (red `verify`/`status` runs raise typed errors that
   carry the parsed report).
-- Their package versions mirror the CLI release they target (`0.4.8` ↔ CLI
-  `0.4.x`); `HarnessClient.assert_schema_compatible()` / `assertSchemaCompatible()`
+- Their package versions mirror the CLI release they target.
+  `HarnessClient.assert_schema_compatible()` / `assertSchemaCompatible()`
   verify the installed CLI's release line.
 
-Publishing to PyPI/npm requires registry credentials and runs outside the
-repository. The offline gate `sdk-pack` (scripts/check-sdk-pack.sh) builds
-the Python sdist+wheel and runs `npm pack --dry-run` on every change to the
-SDK trees, so the packages are always publish-ready from a green tree. The
-exact publish steps are documented in each SDK README.
+The offline `sdk-pack` gate builds both SDKs and checks that their package
+versions match the CLI. The tagged release workflow can publish those same
+artifacts through [SDK trusted publishing](releasing.md#sdk-publishing).
 
 ## Onboarding outcomes
 
@@ -569,6 +567,33 @@ the ceiling stays 500 and the decomposition threshold 450, generated trees
 configured root that does not exist fails the run instead of passing vacuously. See
 `docs/cli.md` for the full flag list; the `FINDINGS: <n>` contract that
 `verify --record --bless` pins is unchanged.
+
+### Installed sensor commands
+
+An installed sensor command can have a name shared across repositories. Place
+a regular `sensor-plugin.toml` file at the workspace root and register the
+commands available to that workspace. The [Ruff manifest](../integrations/sensor-plugins/ruff/sensor-plugin.toml)
+registers `python.ruff`, which runs the installed `ruff` executable.
+
+<!-- example: id=adoption_installed_sensor classification=illustrative reason="Sensor configuration referencing an installed Ruff command" -->
+```toml
+[[sensors]]
+name = "python-lint"
+plugin = "python.ruff"
+when-changed = ["**/*.py", "pyproject.toml"]
+```
+
+The workspace selects a registered command explicitly. Use either `plugin`
+or `argv` in a sensor entry. The manifest declares `schema-version = 1` and
+one `[[plugins]]` record per command, with a unique `name` and an `argv` array
+beginning with its program. The program uses the same executable lookup,
+process limits, result handling, and policy as an inline sensor. Install the
+referenced tool before running verification and review the manifest as part of
+trusted repository configuration. Manifest changes invalidate saved evidence
+for the sensors that use it.
+
+Existing inline sensor configurations continue to load as written. A
+configuration using `plugin` requires a CLI that supports installed sensors.
 
 ## Web pack configuration
 

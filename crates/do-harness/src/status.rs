@@ -25,12 +25,15 @@ mod evidence;
 mod inflight;
 mod locate;
 mod present;
+mod recovery;
+mod scenarios;
 mod selection;
 
 use evidence::evidence_side;
 use inflight::running_report;
 use locate::{Coverage, evidence_paths, find_covering_evidence};
 use present::{failure_summary, print_text};
+use recovery::recovery_hint;
 
 /// Freshness states reported by `status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -55,6 +58,9 @@ pub struct EvidenceSide {
     pub signal_set: Option<String>,
     /// Aggregate verdict (`pass` | `fail`).
     pub verdict: String,
+    /// Recorded scenario outcomes for an opted-in verification set.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scenario_results: Vec<crate::evidence::ScenarioResult>,
     /// Recorded workspace fingerprint.
     pub workspace_fingerprint: String,
     /// Recorded policy fingerprint.
@@ -151,19 +157,27 @@ pub fn status_report(
     evidence_override: Option<&Path>,
     since: Option<&str>,
 ) -> anyhow::Result<StatusReport> {
+    let mut configured = cfg.clone();
+    let scenarios = crate::scenarios::configure(root, &mut configured, set)?;
     let paths = evidence_paths(root, set, evidence_override);
     // A range-selected artifact must be judged against the same range, not
     // the (usually empty) working tree of a clean committed checkout.
     let explicit_range = since.is_some();
-    let selected_since = since
-        .map(ToOwned::to_owned)
-        .or_else(|| selection::recorded_since(&paths));
+    let recorded = (!explicit_range)
+        .then(|| selection::recorded(&paths))
+        .flatten();
+    let selected_since = since.or_else(|| recorded.as_ref()?.since.as_deref());
+    let working_tree = recorded.as_ref().is_some_and(|saved| {
+        use crate::changes::SelectionMode::{WorkingTree, WorkingTreeAndRange};
+        saved.mode == WorkingTree.as_str() || saved.mode == WorkingTreeAndRange.as_str()
+    });
     let facts = CurrentFacts::compute(
         root,
-        cfg,
+        &configured,
         config_bytes,
         set,
-        selected_since.as_deref(),
+        selected_since,
+        working_tree,
         explicit_range,
     )?;
     let mut report = if let Some(running) = paths
@@ -174,7 +188,7 @@ pub fn status_report(
     } else {
         let (document, covering, artifact) = find_covering_evidence(&paths, set, &facts.required);
         if let Some(document) = document {
-            decide(
+            let mut decision = decide(
                 set,
                 &facts,
                 &document,
@@ -185,7 +199,16 @@ pub fn status_report(
                         sha256: located.sha256.clone(),
                     })
                     .as_ref(),
-            )
+            );
+            scenarios::revise(
+                &mut decision,
+                scenarios
+                    .as_ref()
+                    .is_some_and(crate::scenarios::Mapping::enforces),
+                &document,
+                set,
+            );
+            decision
         } else {
             missing_report(set, &paths, covering, facts.side)
         }
@@ -263,23 +286,6 @@ fn report(
         running: None,
         recovery: recovery_hint(reason, set),
     }
-}
-
-/// The `verify` invocation that re-records evidence for the requested set.
-fn recovery_command(set: Option<&str>) -> String {
-    set.map_or_else(
-        || "do-harness verify --record".to_owned(),
-        |set| format!("do-harness verify --set {set} --record"),
-    )
-}
-
-/// Recovery hint for states whose remedy is re-recording the evidence.
-fn recovery_hint(reason: &str, set: Option<&str>) -> Option<String> {
-    matches!(
-        reason,
-        "no_evidence" | "insufficient_coverage" | "policy_changed" | "selection_changed"
-    )
-    .then(|| recovery_command(set))
 }
 
 /// Name changed or unknown input identities without exposing their values.
