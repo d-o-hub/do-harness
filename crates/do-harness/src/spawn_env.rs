@@ -68,12 +68,24 @@ mod tests {
     }
 
     #[test]
-    fn redirect_coverage_profile_leaves_a_clean_command_alone() {
+    fn redirect_coverage_profile_adds_only_the_redirect() {
         let mut command = Command::new("echo");
         super::redirect_coverage_profile(&mut command);
-        assert!(
-            command.get_envs().next().is_none(),
-            "an uninstrumented parent must not add environment entries"
-        );
+        let envs: Vec<_> = command.get_envs().collect();
+        match super::coverage_profile_redirect() {
+            Some((key, value)) => {
+                assert_eq!(
+                    envs.len(),
+                    1,
+                    "an instrumented parent adds only the redirect"
+                );
+                assert_eq!(envs[0].0, std::ffi::OsStr::new(key));
+                assert_eq!(envs[0].1, Some(std::ffi::OsStr::new(value)));
+            }
+            None => assert!(
+                envs.is_empty(),
+                "an uninstrumented parent must not add environment entries"
+            ),
+        }
     }
 }
