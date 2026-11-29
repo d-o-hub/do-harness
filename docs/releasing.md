@@ -112,8 +112,13 @@ release"). Nothing publishes unless the tagged commit passes the full release se
   the tagged commit, and every publish step is idempotent (crates.io and npm skip a
   version they already hold, and an existing Release has its assets replaced).
   `gh run rerun` cannot do this — it replays the old file identically. Re-cut the
-  tag (delete it, re-create it on the fixed commit, push it) only when the version
-  itself must be replaced or the tag has to move. crates.io and npm are
+  tag (delete it, re-create it on the fixed commit, push it) whenever the fix
+  lives in the tagged tree: the preflight verifies the tagged commit, so a
+  source fix merged only to `main` keeps failing a dispatched run (the v0.7.0
+  preflight failed this way — a coverage-sensor litter failure in tagged code
+  that no `verification` run on `main` could see). The tagged dispatch recovery
+  is for workflow-file fixes only. Re-cut also when the version itself must be
+  replaced. crates.io and npm are
   immutable-but-idempotent per version, so either recovery skips whatever the
   failed run already published; a version that has already shipped cannot be
   replaced, only followed by a new one.
