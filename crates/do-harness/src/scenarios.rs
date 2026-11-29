@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::evidence::EvidenceDocument;
 
-const MAPPING_PATH: &str = "plans/verification-scenarios.json";
+pub(crate) const MAPPING_PATH: &str = "plans/verification-scenarios.json";
 const VERSION: u32 = 1;
 const MAX_SCENARIOS: usize = 256;
 
@@ -70,6 +70,19 @@ enum TestOutcome {
     Passed,
     Failed,
     Skipped,
+}
+
+/// One mapped requirement/scenario binding exposed to scope selection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Binding {
+    /// Declared requirement identifier.
+    pub requirement: String,
+    /// Repository-relative spec source the requirement is declared in.
+    pub source: String,
+    /// Declared scenario identifier.
+    pub scenario: String,
+    /// Registered sensor that executes the scenario.
+    pub sensor: String,
 }
 
 /// Disposition of one explicitly mapped scenario in a recorded run.
@@ -204,6 +217,21 @@ impl Mapping {
             }
         }
         Ok(inputs)
+    }
+
+    /// One requirement/scenario binding, for affected-scope selection.
+    pub(crate) fn bindings(&self) -> Vec<Binding> {
+        self.requirements
+            .iter()
+            .flat_map(|requirement| {
+                requirement.scenarios.iter().map(move |scenario| Binding {
+                    requirement: requirement.id.clone(),
+                    source: requirement.source.clone(),
+                    scenario: scenario.id.clone(),
+                    sensor: scenario.sensor.clone(),
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn enforces(&self) -> bool {
