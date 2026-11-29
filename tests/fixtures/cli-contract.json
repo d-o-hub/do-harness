@@ -92,6 +92,7 @@
       "verify",
       "migrate",
       "list",
+      "revalidate",
       "explain",
       "lint",
       "status",
@@ -561,6 +562,85 @@
           "default_values": [],
           "possible_values": [],
           "help": "List development signal-set names instead of sensors",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "revalidate",
+      "about": "Report which scenarios, sensors, and checks an observed change invalidates, without running anything",
+      "usage": "do-harness revalidate [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "set",
+          "kind": "option",
+          "short": null,
+          "long": "set",
+          "value_names": [
+            "SET"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Report scope for this development signal set (default: all sensors)",
+          "index": null
+        },
+        {
+          "id": "changed",
+          "kind": "option",
+          "short": null,
+          "long": "changed",
+          "value_names": [
+            "CHANGED"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Observe working-tree changes",
+          "index": null
+        },
+        {
+          "id": "since",
+          "kind": "option",
+          "short": null,
+          "long": "since",
+          "value_names": [
+            "REF"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Observe the committed range `merge-base(<REF>, HEAD)..HEAD`",
           "index": null
         },
         {
