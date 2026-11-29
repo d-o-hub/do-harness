@@ -34,6 +34,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand migrate 'Migrate do-harness.toml to the current configuration schema'
             cand list 'List sensor names'
             cand ls 'List sensor names'
+            cand revalidate 'Report which scenarios, sensors, and checks an observed change invalidates, without running anything'
             cand explain 'Explain which sensors the current change selects, without running them'
             cand lint 'Lint the feedforward guides (AGENTS.md and skills) against the sensors'
             cand status 'Report verification evidence freshness without running sensors'
@@ -183,6 +184,22 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
             cand --sets 'List development signal-set names instead of sensors'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;revalidate'= {
+            cand --set 'Report scope for this development signal set (default: all sensors)'
+            cand --since 'Observe the committed range `merge-base(<REF>, HEAD)..HEAD`'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --changed 'Observe working-tree changes'
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand --dry-run 'Dry run without side effects'
@@ -1769,6 +1786,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand verify 'Run computational sensors'
             cand migrate 'Migrate do-harness.toml to the current configuration schema'
             cand list 'List sensor names'
+            cand revalidate 'Report which scenarios, sensors, and checks an observed change invalidates, without running anything'
             cand explain 'Explain which sensors the current change selects, without running them'
             cand lint 'Lint the feedforward guides (AGENTS.md and skills) against the sensors'
             cand status 'Report verification evidence freshness without running sensors'
@@ -1815,6 +1833,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;migrate'= {
         }
         &'do-harness;help;list'= {
+        }
+        &'do-harness;help;revalidate'= {
         }
         &'do-harness;help;explain'= {
         }
