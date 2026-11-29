@@ -111,8 +111,6 @@ pub struct HooksConfig {
 mod sensor;
 pub use sensor::{SensorSeverity, SensorSpec};
 
-mod plugins;
-
 /// Language pack identifiers accepted in `Config.language`.
 pub const SUPPORTED_LANGUAGES: &[&str] = &["rust", "generic", "web", "node", "python", "go"];
 
@@ -129,7 +127,6 @@ static RUST_SENSORS: std::sync::LazyLock<Vec<SensorSpec>> = std::sync::LazyLock:
 /// applicability globs (empty means always applicable).
 fn spec(name: &str, argv: &[&str], when_changed: &[&str]) -> SensorSpec {
     SensorSpec {
-        plugin: None,
         name: name.to_owned(),
         kind: None,
         argv: argv.iter().map(|arg| (*arg).to_owned()).collect(),
@@ -199,7 +196,6 @@ pub fn rust_pack() -> Vec<SensorSpec> {
             RUST_INPUTS,
         ),
         SensorSpec {
-            plugin: None,
             kind: None,
             fix: None,
             name: "coverage".to_owned(),
@@ -253,6 +249,22 @@ pub fn parse_str(text: &str) -> Result<Config> {
     Ok(cfg)
 }
 
+mod plugins;
+
+pub(crate) fn parse_at(root: &Path, text: &str) -> Result<Config> {
+    let original_error = match parse_str(text) {
+        Ok(cfg) => return Ok(cfg),
+        Err(error) => error,
+    };
+    let mut document: toml::Value = toml::from_str(text)?;
+    if !plugins::resolve(root, &mut document)? {
+        return Err(original_error);
+    }
+    let cfg: Config = document.try_into()?;
+    cfg.validate()?;
+    Ok(cfg)
+}
+
 /// Loads the workspace configuration without entering a runtime.
 ///
 /// `pr` subcommands are dispatched *inside* the async runtime, so a nested
@@ -268,12 +280,7 @@ pub fn load_sync(root: &Path) -> Result<Config> {
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Ok(rust_default());
     };
-    let cfg: Config =
-        toml::from_str(&text).with_context(|| format!("invalid config file {}", path.display()))?;
-    cfg.validate()?;
-    let mut cfg = cfg;
-    cfg.resolve_plugins(root)?;
-    Ok(cfg)
+    parse_at(root, &text).with_context(|| format!("invalid config file {}", path.display()))
 }
 
 /// Loads configuration plus the raw file bytes for policy fingerprinting.
@@ -298,11 +305,8 @@ pub async fn load_raw(root: &Path, explicit: Option<&Path>) -> Result<(Config, O
     let text = tokio::fs::read_to_string(&path)
         .await
         .with_context(|| format!("failed to read config file {}", path.display()))?;
-    let cfg: Config =
-        toml::from_str(&text).with_context(|| format!("invalid config file {}", path.display()))?;
-    cfg.validate()?;
-    let mut cfg = cfg;
-    cfg.resolve_plugins(root)?;
+    let cfg =
+        parse_at(root, &text).with_context(|| format!("invalid config file {}", path.display()))?;
     Ok((cfg, Some(text.into_bytes())))
 }
 

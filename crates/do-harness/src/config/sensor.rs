@@ -35,20 +35,11 @@ pub enum SensorKind {
 pub struct SensorSpec {
     /// Unique sensor name (e.g. "fmt").
     pub name: String,
-    /// Name of a discovered sensor plugin manifest (see `config::plugins`)
-    /// that supplies this sensor's `argv`. Mutually exclusive with a
-    /// nonempty `argv`; resolution happens at config load and fails closed
-    /// on an unknown plugin name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plugin: Option<String>,
     /// Sensor kind: `command` (the default gate) or `project-check` (a soft
     /// facts-drift check, warn-only unless `severity` overrides it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<SensorKind>,
     /// Command line, program first (e.g. `["cargo", "fmt", "--all", "--", "--check"]`).
-    /// Empty only for a `plugin` sensor, whose command line is resolved from
-    /// the plugin manifest at config load.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub argv: Vec<String>,
     /// Optional number of retry attempts on failure.
     #[serde(default, skip_serializing_if = "Option::is_none")]

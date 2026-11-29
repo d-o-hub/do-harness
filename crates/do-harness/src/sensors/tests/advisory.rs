@@ -22,7 +22,6 @@ fn allow_failure_sensor_does_not_fail_gate_but_surfaces_output() {
         env: BTreeMap::new(),
         sensors: vec![SensorSpec {
             kind: None,
-            plugin: None,
             fix: None,
             name: "advisory".to_owned(),
             argv: vec![

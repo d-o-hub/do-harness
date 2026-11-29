@@ -138,7 +138,6 @@ mod tests {
     /// Builds a sensor spec running `argv`.
     fn spec(name: &str, argv: &[&str]) -> crate::config::SensorSpec {
         crate::config::SensorSpec {
-            plugin: None,
             kind: None,
             fix: None,
             name: name.to_owned(),

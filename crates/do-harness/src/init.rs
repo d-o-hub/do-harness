@@ -309,7 +309,6 @@ const RELEASE_PIN_GLOBS: &[&str] = &["VERSION", "Cargo.toml", "**/Cargo.toml", "
 /// and a sensor failing on that would gate every ordinary run.
 fn release_preflight_spec() -> crate::config::SensorSpec {
     crate::config::SensorSpec {
-        plugin: None,
         kind: None,
         fix: None,
         name: "release-preflight".to_owned(),

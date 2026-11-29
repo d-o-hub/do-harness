@@ -12,9 +12,10 @@ sensor configuration before execution. An external hardened runner can be an
 explicit sensor argv wrapper; do-harness does not ship or claim a container,
 VM or kernel isolation adapter.
 
-A sensor may take its command line from a committed [sensor plugin
-manifest](sensor-plugins.md) instead of declaring `argv` inline; once resolved
-it runs under exactly this contract.
+A sensor may take its command line from a committed `sensor-plugin.toml`
+manifest (see [installed sensor commands](adoption.md#installed-sensor-commands))
+instead of declaring `argv` inline; once resolved it runs under exactly this
+contract.
 
 ## Runtime policy
 

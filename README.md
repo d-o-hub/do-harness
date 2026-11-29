@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/main/scripts/ins
 
 # pinned, reproducible install
 curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/main/scripts/install.sh \
-  | sh -s -- --version v0.6.0
+  | sh -s -- --version v0.7.0
 ```
 
 The installer verifies the artifact against the release `checksums.txt` before
@@ -102,7 +102,7 @@ The harness is designed to be adopted by any codebase, Rust or not:
    <!-- example: id=use_another_repo_install classification=illustrative reason="Alternative adoption installation flows" -->
    ```bash
    curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/main/scripts/install.sh \
-     | sh -s -- --version v0.6.0
+     | sh -s -- --version v0.7.0
    # or, from a vendored checkout:
    cargo install --path vendor/do-harness/crates/do-harness
    ```
@@ -210,7 +210,7 @@ set -euo pipefail
 
 # Prebuilt binary (pinned):
 curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/main/scripts/install.sh \
-  | sh -s -- --version v0.6.0
+  | sh -s -- --version v0.7.0
 # ...or a vendored checkout (installs outside the workspace target/):
 # cargo install --path vendor/do-harness/crates/do-harness
 
@@ -235,7 +235,7 @@ For CI, install the pinned binary first, then invoke `do-harness verify --format
 <!-- example: id=ci_path_export classification=illustrative reason="CI environment path export snippet" -->
 ```bash
 curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/main/scripts/install.sh \
-  | sh -s -- --version v0.6.0
+  | sh -s -- --version v0.7.0
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
@@ -250,7 +250,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `verify [OPTIONS]` | Run computational sensors (alias: `check`) — flags: `--fail-fast`, `--format <FORMAT>`, `--simulate`, `--set <SET>`, `--changed`, `--since <REF>`, `--only <SENSOR>`, `--exclude <SENSOR>`, `--jobs <N>`, `--workspaces <GLOB>`, `--unchanged <MODE>`, `--record`, `--task <ID>`, `--global`, `--evidence <FILE>`, `--strict`, `--bless`, `--approver <NAME>` |
 | `migrate [OPTIONS]` | Migrate do-harness.toml to the current configuration schema — flags: `--diff`, `--write`, `--format <FORMAT>` |
 | `list [OPTIONS]` | List sensor names (alias: `ls`) — flags: `--sets`, `--format <FORMAT>` |
-| `revalidate [OPTIONS]` | Report which scenarios, sensors, and checks an observed change invalidates, without running anything — flags: `--set <SET>`, `--changed`, `--since <REF>`, `--format <FORMAT>` |
+| `revalidate [OPTIONS]` | Report which scenarios, sensors, and checks an observed change invalidates, without running anything — flags: `--set <SET>`, `--input <FILE>`, `--changed`, `--since <REF>`, `--format <FORMAT>` |
 | `explain [OPTIONS]` | Explain which sensors the current change selects, without running them — flags: `--set <SET>`, `--changed`, `--since <REF>`, `--format <FORMAT>` |
 | `lint [OPTIONS]` | Lint the feedforward guides (AGENTS.md and skills) against the sensors — flags: `--format <FORMAT>` |
 | `status [OPTIONS]` | Report verification evidence freshness without running sensors — flags: `--set <SET>`, `--evidence <FILE>`, `--since <REF>`, `--format <FORMAT>` |
@@ -481,7 +481,8 @@ See [docs/compliance.md](https://github.com/d-o-hub/do-harness/blob/main/docs/co
 Sensors have documented [execution trust and resource limits](https://github.com/d-o-hub/do-harness/blob/main/docs/sensor-execution.md),
 including a one-hour default timeout, bounded redacted output and an optional
 environment allowlist. Local commands retain the caller's permissions. A
-sensor can also reference a committed [plugin manifest](https://github.com/d-o-hub/do-harness/blob/main/docs/sensor-plugins.md)
+sensor can also reference a command registered in a committed
+[`sensor-plugin.toml` manifest](https://github.com/d-o-hub/do-harness/blob/main/docs/adoption.md#installed-sensor-commands)
 by name instead of an inline command line.
 
 `do-harness.toml` at the workspace root configures the harness:

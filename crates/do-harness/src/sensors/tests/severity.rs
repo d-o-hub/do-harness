@@ -24,7 +24,6 @@ fn severity_config(name: &str, argv: &[&str], severity: SensorSeverity) -> Confi
         env: BTreeMap::new(),
         sensors: vec![SensorSpec {
             kind: None,
-            plugin: None,
             fix: None,
             name: name.to_owned(),
             argv: argv.iter().map(|a| (*a).to_owned()).collect(),
