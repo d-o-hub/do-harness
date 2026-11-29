@@ -56,6 +56,16 @@ pub enum Command {
         /// Report scope for this development signal set (default: all sensors).
         #[arg(long, value_name = "SET")]
         set: Option<String>,
+        /// Typed revalidation input file (JSON, schema version 1): paths an
+        /// external trigger observed as changed, and whether that inventory
+        /// is provably complete.
+        #[arg(
+            long,
+            value_name = "FILE",
+            value_hint = ValueHint::FilePath,
+            conflicts_with_all = ["changed", "since"]
+        )]
+        input: Option<PathBuf>,
         /// Observe working-tree changes.
         #[arg(long)]
         changed: bool,

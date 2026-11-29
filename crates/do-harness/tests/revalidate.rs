@@ -199,3 +199,107 @@ fn failed_discovery_requires_the_full_configured_set() {
     );
     assert_eq!(report["next_checks"][0], "verify --set verification");
 }
+
+fn revalidate_input(root: &Path, event: &str) -> (Option<i32>, Value, String) {
+    std::fs::write(root.join("event.json"), event).unwrap();
+    let (code, out, err) = run(harness(root).args([
+        "revalidate",
+        "--set",
+        "verification",
+        "--input",
+        "event.json",
+        "--format",
+        "json",
+    ]));
+    if code == Some(0) {
+        (code, serde_json::from_str(&out).unwrap(), err)
+    } else {
+        (code, Value::Null, err)
+    }
+}
+
+#[test]
+fn an_external_event_reports_the_same_selective_scope_as_git_observation() {
+    let (_dir, root) = repo(true);
+    std::fs::create_dir(root.join("src")).unwrap();
+    std::fs::write(root.join("src/lib.rs"), "fn main() {}\n").unwrap();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "-qm", "test: implementation"]);
+    let (_code, report, _err) = revalidate_input(
+        &root,
+        r#"{"schema_version":1,"workspace_revision":"abc",
+            "changed_paths":["src/lib.rs"],"changed_paths_complete":true}"#,
+    );
+    assert_eq!(report["selection_mode"], "external-input");
+    assert_eq!(report["input_revision"], "abc");
+    assert_eq!(report["scope"], "selective");
+    assert_eq!(report["changed_files"][0], "src/lib.rs");
+    let scenario = &report["affected_scenarios"][0];
+    assert_eq!(scenario["scenario"], "task.invalid");
+    assert_eq!(scenario["reason"], "sensor-input-changed");
+    assert_eq!(report["next_checks"][0], "verify --set verification");
+}
+
+#[test]
+fn an_incomplete_external_inventory_requires_full_verification() {
+    let (_dir, root) = repo(true);
+    let (_code, report, _err) = revalidate_input(
+        &root,
+        r#"{"schema_version":1,"changed_paths":["src/lib.rs"]}"#,
+    );
+    assert_eq!(report["scope"], "full");
+    assert!(
+        report["full_scope_reasons"][0]
+            .as_str()
+            .unwrap()
+            .contains("change discovery failed")
+    );
+    assert!(
+        report["discovery_error"]
+            .as_str()
+            .unwrap()
+            .contains("inventory is incomplete")
+    );
+}
+
+#[test]
+fn an_unaccounted_external_path_requires_full_verification() {
+    let (_dir, root) = repo(true);
+    let (_code, report, _err) = revalidate_input(
+        &root,
+        r#"{"schema_version":1,
+            "changed_paths":["vendor/blob.bin"],"changed_paths_complete":true}"#,
+    );
+    assert_eq!(report["scope"], "full");
+    assert!(
+        report["full_scope_reasons"][0]
+            .as_str()
+            .unwrap()
+            .contains("unaccounted")
+    );
+}
+
+#[test]
+fn a_future_schema_external_input_fails_closed() {
+    let (_dir, root) = repo(true);
+    let (code, _report, err) = revalidate_input(&root, r#"{"schema_version":2}"#);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("schema version"), "{err}");
+}
+
+#[test]
+fn a_glob_external_path_fails_closed() {
+    let (_dir, root) = repo(true);
+    let (code, _report, err) =
+        revalidate_input(&root, r#"{"schema_version":1,"changed_paths":["src/**"]}"#);
+    assert_eq!(code, Some(2), "{err}");
+}
+
+#[test]
+fn an_external_input_conflicts_with_git_observation_flags() {
+    let (_dir, root) = repo(true);
+    std::fs::write(root.join("event.json"), r#"{"schema_version":1}"#).unwrap();
+    let (code, _out, err) =
+        run(harness(&root).args(["revalidate", "--input", "event.json", "--changed"]));
+    assert_ne!(code, Some(0), "{err}");
+}
