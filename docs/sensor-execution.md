@@ -61,6 +61,14 @@ copies only the listed inherited keys. Include executable/runtime selectors
 such as PATH and, on Windows, SystemRoot where needed. Stdin is closed;
 sensors are noninteractive. No environment dump is recorded.
 
+Under a coverage session (`cargo llvm-cov`), a cleared environment also
+receives a redirected `LLVM_PROFILE_FILE` (the null device): the allowlisted
+child still reads no session state, and an instrumented child cannot write the
+default `default_*.profraw` beside the sources. Scrubbed spawn sites outside
+the sensor path (design-review reviewers, job executors) redirect the same way;
+the `nested-build-isolation` skill documents the rule and the
+`no_profraw_litter_beside_sources` guard enforces it in the `coverage` sensor.
+
 The top-level `[env]` table in `do-harness.toml` sets variables applied to
 every sensor process; values override inherited variables of the same name.
 `do-harness setup web` writes the web pack's `WEB_AUDIT_*` values there. As
