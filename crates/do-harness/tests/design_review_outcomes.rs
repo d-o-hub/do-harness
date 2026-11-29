@@ -52,7 +52,8 @@ fn design_review_flawed_design_yields_findings_with_clean_marker_probe() {
                 "TEMP",
                 "TMP",
                 "SYSTEMROOT",
-                "SystemRoot"
+                "SystemRoot",
+                "LLVM_PROFILE_FILE"
             ]
             .contains(&name),
             "unexpected inherited key {name}"
