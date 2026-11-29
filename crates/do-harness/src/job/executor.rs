@@ -80,6 +80,7 @@ pub fn run(invocation: &Invocation<'_>) -> ExecutorObservation {
             command.env(key, value);
         }
     }
+    crate::spawn_env::redirect_coverage_profile(&mut command);
     command
         .env("DO_HARNESS_JOB_ID", invocation.job_id)
         .env("DO_HARNESS_JOB_ATTEMPT", invocation.attempt.to_string())
