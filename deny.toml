@@ -29,9 +29,19 @@ yanked = "deny"
 # retirement checkpoint live in scripts/check-audit.sh and
 # plans/dependency-checkpoints.md. Revisit by 2027-03-25; retire by upgrading
 # rmcp to a release that drops chrono.
+# RUSTSEC-2026-0620: `curve25519-dalek` 4.1.3 scalar-multiplication arithmetic
+# bug in the AVX-512 backend (advisory 2026-11-29, fix >=5.1.0). Reachable only
+# through guardian-proxy's optional `agt-governance` feature via
+# `agent-governance` = "=3.2.2", whose `ed25519-dalek` 2.x requires
+# curve25519-dalek ^4, so the fix is unreachable until the deliberate AGT SDK
+# pin migrates to `agentmesh` (gated by chore-agt-promotion, currently hold).
+# Revisit at the 2027-02-15 AGT GA checkpoint recorded in
+# plans/dependency-checkpoints.md; retire with that migration, never re-date
+# past it silently.
 ignore = [
   { id = "RUSTSEC-2024-0449", reason = "unmaintained, not a vulnerability; reachable only transitively via serde_yaml 0.9, see plans/serde-yaml-migration.md" },
   { id = "RUSTSEC-2026-0543", reason = "unmaintained, not a vulnerability; reachable only through rmcp -> schemars in the optional mcp-surface feature, see plans/dependency-checkpoints.md" },
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 arithmetic bug, fix >=5.1.0 unreachable through the pinned agent-governance 3.2.2 (ed25519-dalek 2.x requires curve25519-dalek ^4); reachable only in guardian-proxy's optional agt-governance feature; retire with the chore-agt-promotion migration, see plans/dependency-checkpoints.md" },
 ]
 
 [bans]
