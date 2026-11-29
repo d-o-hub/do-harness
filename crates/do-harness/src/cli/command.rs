@@ -41,6 +41,31 @@ pub enum Command {
     /// List sensor names.
     #[command(visible_alias = "ls")]
     List(#[command(flatten)] super::actions::ListArgs),
+    /// Report which scenarios, sensors, and checks an observed change
+    /// invalidates, without running anything.
+    ///
+    /// Revalidation is advisory: it maps working-tree or committed-range
+    /// changes onto the optional requirement-to-scenario mapping and the
+    /// sensor `when-changed` contract, and reports affected scenario and
+    /// sensor identifiers, invalidation reasons, and the next required
+    /// checks. Evidence verdicts and freshness stay owned by `verify` and
+    /// `status`. While a scenario mapping is configured, a change no declared
+    /// input accounts for conservatively requires the full configured sensor
+    /// set; the report always exits 0.
+    Revalidate {
+        /// Report scope for this development signal set (default: all sensors).
+        #[arg(long, value_name = "SET")]
+        set: Option<String>,
+        /// Observe working-tree changes.
+        #[arg(long)]
+        changed: bool,
+        /// Observe the committed range `merge-base(<REF>, HEAD)..HEAD`.
+        #[arg(long, value_name = "REF")]
+        since: Option<String>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
     /// Explain which sensors the current change selects, without running them.
     Explain {
         /// Explain this development signal set (default: all sensors).

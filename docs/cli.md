@@ -431,6 +431,46 @@ in `changed_files` and `discovery_error`.
   `base_sha`, `head_sha`, and `merge_base_sha`.
 - `--format <Format>`: Output format (`text` or `json`).
 
+### `revalidate`
+<!-- BEGIN GENERATED: cli-contract revalidate -->
+`do-harness revalidate [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--set <SET>` | no | — | — | Report scope for this development signal set (default: all sensors) |
+| `--changed` | no | — | — | Observe working-tree changes |
+| `--since <REF>` | no | — | — | Observe the committed range `merge-base(<REF>, HEAD)..HEAD` |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract revalidate -->
+Reports which scenarios, sensors, and checks an observed change invalidates,
+without executing anything. The scope is advisory: verdicts and freshness
+stay owned by `verify` and `status`.
+
+- `--set <SET>`: Report scope for this development signal set (default: all
+  sensors).
+- `--changed`: Observe working-tree changes.
+- `--since <REF>`: Observe the committed range
+  `merge-base(<REF>, HEAD)..HEAD`.
+- `--format <Format>`: Output format (`text` or `json`).
+
+While the signal set has a requirement-to-scenario mapping
+(`plans/verification-scenarios.json`), the report lists every scenario the
+observed change invalidates (`mapping-changed`, `requirement-source-changed`,
+or `sensor-input-changed`), and a change no declared input accounts for
+conservatively requires the full configured sensor set: the report says
+`scope: full` with the offending path as the reason. Without a mapping the
+report stays at sensor granularity, matching `verify --changed` selection.
+JSON output carries `scope`, `full_scope_reasons`, `affected_scenarios`,
+`selected`, `skipped`, and `next_checks`; the command always exits 0.
+
+A CI recipe maps a `pull_request` synchronize event onto the ordinary CLI:
+check out the pull request head, run
+`do-harness revalidate --set verification --since origin/main --format json`,
+and hand `next_checks` to the workflow; the pull request head is re-read from
+the authoritative provider at that point, so repeated or out-of-order event
+deliveries converge on the same report. No listener, queue, or polling daemon
+is involved, and the report never runs a job by itself.
+
 ### `lint`
 <!-- BEGIN GENERATED: cli-contract lint -->
 `do-harness lint [OPTIONS]`
