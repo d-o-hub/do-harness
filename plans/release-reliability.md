@@ -280,11 +280,19 @@ not authorized, so a fixture replay is mechanics evidence only.
 
 The Python producer was replaced by `timeline --capture`; the sidecar, digest and
 scope validation are the same contract, now executed by the binary that produced
-the evidence. Nine cases pass, including same-second captures across worktrees
-with the same task id, resumed runs, byte-exact binding, a conflicting binding,
-and capture/render mutual exclusion. The branch
-`issue-649-native-capture` extends PR #669's branch and needs an authorized push
-(or a rebase of #669 onto it); no external action was taken here.
+the evidence. On this branch, merged with `origin/main` at `516ecc7` (which
+already carries #669 and #685), the focused suites run green:
+
+| Gate | Result |
+| --- | --- |
+| `cargo nextest run -p do-harness -E 'binary(timeline_capture) \| binary(timeline)'` | 11 tests, 11 passed |
+| `cargo +1.85.0 check --workspace` | clean (MSRV floor) |
+
+The cases cover same-second captures across worktrees with the same task id,
+resumed runs, byte-exact binding, a conflicting binding, capture/render mutual
+exclusion, a red capture that still exits 1, and rendering the association from
+both `--evidence` and the captured `--status` snapshot. Adoption is not claimed:
+no adopter has used it yet, and that is the remaining evidence from the issue.
 
 ## 10. Skill-eval state observed while landing this work
 
