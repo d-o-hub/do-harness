@@ -181,7 +181,7 @@ that is the cost an operator actually pays.
 | --- | --- | --- | --- |
 | task guards (#638), `task add` ×20 | 0.26 s | 0.26 s | below noise: one small policy read inside the existing transaction |
 | task guards (#638), `task advance` ×5 (guard refuses) | 0.06 s | 0.12 s | ≈ +12 ms per transition (policy read, policy digest, task-scoped beat lookup) |
-| scenario traceability (#639), Rust self-executing runner (5 cases) | — | 7.3 s for the binary, ≈1.5 s per case (each case spawns the harness, which spawns one child test process) | the runner is a real process per case by construction |
+| scenario traceability (#639), Rust self-executing runner (6 cases) | — | 7.4 s for the binary, ≈1.2 s per case (each case spawns the harness, which spawns one child test process) | the runner is a real process per case by construction |
 | Go adapter (#639), 1250 `go test -json` events | — | 0.32 s (`go run`, cold module cache) | linear in events; one row per test that asserts a branch |
 | Node reporter (#639), 5 tests in 2 files | — | 0.15 s | one row per test that calls `t.diagnostic('SCENARIO_BRANCH: …')` |
 
