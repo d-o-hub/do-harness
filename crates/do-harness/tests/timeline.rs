@@ -5,64 +5,18 @@
 //! source edit that makes it stale, and a rerun that passes — and then asserts
 //! the rendered timeline keeps them distinguishable, keeps the recorded timing,
 //! and opens offline with local links only.
+//!
+//! The fixture itself lives in `tests/support/timeline.rs`, shared with the
+//! capture acceptance binary.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 mod support;
 
+use support::timeline::{EDITED, arg, capture_session, fixture, record_attempt, status};
 use support::{git, harness, run};
-
-/// The fixture's source before the edit: no marker, so the probe fails.
-const SOURCE: &str = "fn plain() {}\n";
-
-/// The edit that flips the sensor and makes the first attempt stale.
-const EDITED: &str = "const MARKER: u8 = 1;\nfn plain() {}\n";
-
-/// A committed workspace plus a directory that holds the saved artifacts.
-///
-/// The fixture is a git repository so a run records an established input
-/// manifest, and the artifacts live outside it so saving an artifact never
-/// changes the workspace the run was measured against.
-struct Fixture {
-    _repo: tempfile::TempDir,
-    _artifacts: tempfile::TempDir,
-    root: PathBuf,
-    artifacts: PathBuf,
-}
-
-impl Fixture {
-    fn evidence(&self, name: &str) -> PathBuf {
-        self.artifacts.join(name)
-    }
-}
-
-fn capture_session(root: &Path, client: &str, session: &str) -> PathBuf {
-    let helper = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../integrations/verification-timeline/capture.py");
-    let (code, stdout, stderr) = run(std::process::Command::new("python3")
-        .env("DO_HARNESS_BIN", env!("CARGO_BIN_EXE_do-harness"))
-        .arg(helper)
-        .args([
-            "--root",
-            arg(root),
-            "--client",
-            client,
-            "--session",
-            session,
-            "--set",
-            "gate",
-            "--task",
-            "1",
-        ]));
-    assert_eq!(code, Some(1), "{stdout}\n{stderr}");
-    let evidence = PathBuf::from(stdout.lines().last().unwrap());
-    assert!(evidence.is_file(), "{stdout}\n{stderr}");
-    evidence
-}
 
 #[test]
 fn timeline_links_explicit_sessions_to_their_exact_attempts() {
@@ -112,71 +66,6 @@ fn timeline_links_explicit_sessions_to_their_exact_attempts() {
         stderr.contains("conflicting session association"),
         "{stderr}"
     );
-}
-
-fn arg(path: &Path) -> &str {
-    path.to_str().expect("utf-8 fixture path")
-}
-
-/// A workspace whose single sensor passes only once `allow` exists.
-fn fixture() -> Fixture {
-    let repo = tempfile::tempdir().unwrap();
-    let root = repo.path().to_path_buf();
-    let artifacts_dir = tempfile::tempdir().unwrap();
-    // The probe is a `git` lookup, not a shell script: a POSIX shell is not part
-    // of the contract a fixture may assume, and `git` is required by every
-    // fixture here anyway. It passes only once the source carries the marker.
-    let config = "[signal-sets]\ngate = [\"probe\"]\n\n[[sensors]]\nname = \"probe\"\n\
-                  argv = [\"git\", \"grep\", \"--quiet\", \"-e\", \"MARKER\", \"--\", \"src\"]\n";
-    std::fs::write(root.join("do-harness.toml"), config).unwrap();
-    std::fs::create_dir_all(root.join("src")).unwrap();
-    std::fs::write(root.join("src/lib.rs"), SOURCE).unwrap();
-    git(&root, &["init", "-q", "-b", "main"]);
-    git(&root, &["add", "."]);
-    git(&root, &["commit", "-q", "-m", "fixture"]);
-    let artifacts = artifacts_dir.path().to_path_buf();
-    Fixture {
-        _repo: repo,
-        _artifacts: artifacts_dir,
-        root,
-        artifacts,
-    }
-}
-
-/// Runs `verify --record` for one attempt and returns its exit code.
-fn record_attempt(root: &Path, evidence: &Path) -> Option<i32> {
-    let (code, stdout, stderr) = run(harness(root)
-        .arg("verify")
-        .arg("--set")
-        .arg("gate")
-        .arg("--record")
-        .arg("--global")
-        .arg("--evidence")
-        .arg(evidence));
-    assert!(
-        code == Some(0) || code == Some(1),
-        "verify must decide pass/fail, not error:\n{stderr}\n{stdout}"
-    );
-    code
-}
-
-/// Captures `status --format json` against one artifact.
-fn status(root: &Path, evidence: &Path) -> Value {
-    let (code, stdout, stderr) = run(harness(root)
-        .arg("status")
-        .arg("--set")
-        .arg("gate")
-        .arg("--evidence")
-        .arg(evidence)
-        .arg("--format")
-        .arg("json"));
-    // Red and stale are verdicts (exit 1), not command failures: the snapshot
-    // is exactly what the timeline must render.
-    assert!(
-        code == Some(0) || code == Some(1),
-        "status must report freshness, not fail:\n{stderr}"
-    );
-    serde_json::from_str(&stdout).expect("status json")
 }
 
 #[test]

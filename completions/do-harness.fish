@@ -930,9 +930,14 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l statu
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l out -d 'Write the rendered timeline here; `-` writes to stdout (default: timeline.html for HTML, stdout for JSON)' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l format -d 'Output format' -r -f -a "html\t'One self-contained HTML page that opens offline'
 json\t'The same timeline as a JSON document'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l client -d 'Client namespace the capturing agent identifies itself with' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l session -d 'Caller-chosen session id; resumed runs reuse it' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l set -d 'Signal set to capture (`verify --set <SET>`)' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l task -d 'Task to attribute the attempt to; recording stays off, so no beat is written' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l capture -d 'Capture one attempt for an explicit agent session instead of rendering'
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand timeline" -s h -l help -d 'Print help (see more with \'--help\')'

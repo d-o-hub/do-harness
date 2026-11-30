@@ -28,7 +28,16 @@ pub struct MigrateArgs {
 #[derive(Debug, clap::Args)]
 pub struct TimelineArgs {
     /// Saved evidence artifact, in attempt order (repeat once per attempt).
-    #[arg(long, value_name = "FILE", required = true, value_hint = ValueHint::FilePath)]
+    ///
+    /// Required to render; mutually exclusive with a capture, which produces
+    /// its own artifact.
+    #[arg(
+        long,
+        value_name = "FILE",
+        required_unless_present = "capture",
+        conflicts_with = "capture",
+        value_hint = ValueHint::FilePath
+    )]
     pub evidence: Vec<PathBuf>,
     /// Captured `status --format json` snapshot (repeat once per observation).
     #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
@@ -43,6 +52,28 @@ pub struct TimelineArgs {
     /// Output format.
     #[arg(long, value_enum, default_value_t = crate::timeline::TimelineFormat::Html)]
     pub format: crate::timeline::TimelineFormat,
+    /// Capture one attempt for an explicit agent session instead of rendering.
+    ///
+    /// The attempt runs `verify` for `--set` in this workspace, writes the
+    /// evidence and its status projection under `.do-harness/timeline/<id>/`,
+    /// binds them to `--client`/`--session`, and prints the sidecar path. The
+    /// verification verdict is the exit code, so a red attempt is captured and
+    /// still reports failure.
+    #[arg(long)]
+    pub capture: bool,
+    /// Client namespace the capturing agent identifies itself with.
+    #[arg(long, value_name = "NAMESPACE", requires = "capture")]
+    pub client: Option<String>,
+    /// Caller-chosen session id; resumed runs reuse it.
+    #[arg(long, value_name = "ID", requires = "capture")]
+    pub session: Option<String>,
+    /// Signal set to capture (`verify --set <SET>`).
+    #[arg(long = "set", value_name = "SET", requires = "capture")]
+    pub signal_set: Option<String>,
+    /// Task to attribute the attempt to; recording stays off, so no beat is
+    /// written.
+    #[arg(long, value_name = "ID", requires = "capture")]
+    pub task: Option<i64>,
 }
 
 /// Arguments for `report` (flattened into the `report` subcommand).

@@ -78,7 +78,7 @@ pub(super) fn read(
     Ok(Some(binding))
 }
 
-fn valid_id(value: &str) -> bool {
+pub(super) fn valid_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= MAX_ID_BYTES
         && value
