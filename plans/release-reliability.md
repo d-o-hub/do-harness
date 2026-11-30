@@ -230,8 +230,9 @@ worktree with the same binary:
 | --- | --- | --- |
 | #583 publication | npm bootstrap + PyPI/npm trusted publishers | approve the bootstrap, enable `PUBLISH_SDK_PYPI`/`PUBLISH_SDK_NPM` after the v0.7.0 receipt, then install `do-harness-sdk==<version>` and `do-harness-sdk@<version>` from fresh destinations |
 | #575 publication | two new crates must exist on crates.io before the CLI can depend on them | one approved package-only release that uploads `do-harness-sensor` (protocol) then `do-harness-sensor-ruff`, with trusted publishers configured |
-| #648 study | six blinded maintainers, 12 sanitized real investigations | recruit and freeze the manifest; no synthetic cases substitute |
-| #658-style provider runs (#458, #499) | provider spend authorization and cost metering | approve the spend ceiling before any live arm runs |
+| #648 study | twelve sanitized real investigations plus eight maintainers (two ground-truth validators, six blinded reviewers) | run `plans/timeline-triage-study.md` unchanged: freeze the manifest and blinded answer key before timing, matched counterbalanced assignment, six-minute cap, 36 observations per arm, bootstrap CI with seed 648 |
+| #458 adopter benchmark | provider spend authorization, a pinned model/client/adapter, cold cache per case and arm | approve the spend ceiling and the 600-second/three-attempt budget before any live arm runs; the paired bootstrap and 21/3/18 accounting are already in place |
+| #499 fresh-context review | a metered, isolation-verified feasibility rerun before the protocol may be `pinned` | approve the metered rerun; the seven existing designs, two repeats per design and arm, and the $0.25 per-session ceiling are frozen in the protocol file |
 
 ## Verified lessons (preventing check, then proof)
 
