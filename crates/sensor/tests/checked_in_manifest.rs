@@ -1,6 +1,8 @@
 //! The checked-in Ruff manifest is the shared fixture between this crate and
 //! the CLI: both must resolve it to the same argv.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use std::path::Path;
 
 #[test]

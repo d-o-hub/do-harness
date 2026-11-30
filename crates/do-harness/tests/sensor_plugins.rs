@@ -170,7 +170,7 @@ fn the_cli_resolves_the_checked_in_ruff_manifest_to_the_documented_argv() {
     let repo = tempfile::tempdir().unwrap();
     let root = repo.path();
     let content = ruff_manifest_content();
-    let entries = vec!["ruff".to_owned(), "check".to_owned(), ".".to_owned()];
+    let entries = ["ruff".to_owned(), "check".to_owned(), ".".to_owned()];
 
     // The CLI must feed exactly that argv to the spawned program, so a `ruff`
     // shim records what it receives. The shim is POSIX-only; the expectation
