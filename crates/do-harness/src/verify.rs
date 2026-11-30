@@ -156,7 +156,7 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
     }
 
     match sensors::verify_selection(&cfg, root, &opts, &selection) {
-        Ok(report) => {
+        Ok(mut report) => {
             let skipped: Vec<String> = opts
                 .blocked
                 .iter()
@@ -203,12 +203,29 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
                 bless_baselines(root, &report, &opts).await?;
             }
 
+            // Scenario disposition is computed before anything is printed: an
+            // enforced mapping that did not demonstrate its branches must not
+            // produce a green report that the artifact then contradicts.
+            let scenario = scenario_mapping
+                .as_ref()
+                .map(|mapping| mapping.evaluate(root, &report));
+            if scenario
+                .as_ref()
+                .is_some_and(crate::scenarios::ScenarioDisposition::blocks)
+            {
+                report.ok = false;
+            }
+            let scenario_rows = scenario
+                .as_ref()
+                .map(|disposition| disposition.results.clone())
+                .unwrap_or_default();
+
             match opts.format {
                 crate::report::VerifyFormat::Junit => {
                     crate::junit::print_junit(&report);
                 }
                 format => {
-                    report::print_report(&report, format.into(), opts.quiet)
+                    report::print_report(&report, format.into(), opts.quiet, &scenario_rows)
                         .map_err(CliError::Verify)?;
                 }
             }
@@ -223,7 +240,7 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
                     started_at,
                     &selection,
                     invalidated_reason.as_deref(),
-                    scenario_mapping.as_ref(),
+                    scenario.as_ref(),
                 )?;
             }
 
@@ -240,6 +257,19 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
                 )))
             } else if report.ok {
                 Ok(())
+            } else if report.failed.is_empty()
+                && scenario
+                    .as_ref()
+                    .is_some_and(crate::scenarios::ScenarioDisposition::blocks)
+            {
+                Err(CliError::Verify(anyhow::anyhow!(
+                    "scenario check(s) failed: {}",
+                    scenario
+                        .as_ref()
+                        .map(crate::scenarios::ScenarioDisposition::blocking)
+                        .unwrap_or_default()
+                        .join(", ")
+                )))
             } else if all_unrunnable(&report) {
                 Err(unrunnable_error(&report))
             } else {

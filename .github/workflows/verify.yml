@@ -733,8 +733,15 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           key: selection-portability
-      - name: Run committed-range selection acceptance
-        run: cargo test --locked -p do-harness --test changes_since --test changes_since_selection
+      - name: Run committed-range selection and portable-fixture acceptance
+        # The scenario and task-guard fixtures spawn the harness binary itself and
+        # write fixture repositories, which is exactly the behaviour that differs
+        # between runners: a shell-based fixture passes on Linux and fails here.
+        # Linux and the Windows shards already run every test target.
+        run: >-
+          cargo test --locked -p do-harness
+          --test changes_since --test changes_since_selection
+          --test scenario_traceability --test task_guards
 
   pr-required:
     name: pr-required

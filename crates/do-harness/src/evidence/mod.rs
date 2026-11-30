@@ -14,7 +14,7 @@ pub(crate) use write::write as write_document;
 
 pub(crate) mod running;
 
-pub const EVIDENCE_SCHEMA_VERSION: u32 = 5;
+pub const EVIDENCE_SCHEMA_VERSION: u32 = 6;
 
 /// Oldest readable fingerprinted schema. v3/v4 parse with defaults, but need
 /// regeneration because they lack the v5 canonical input manifest.
@@ -451,13 +451,20 @@ fn output_sha256(output: &str) -> String {
     hex::encode(Sha256::digest(output.as_bytes()))
 }
 
-/// Parses the last `COVERAGE: <json>` marker in captured output, when present.
-fn coverage_from_output(output: &str) -> Option<serde_json::Value> {
-    output.lines().rev().find_map(|line| {
+/// Parses the final `COVERAGE: <json>` marker in captured output.
+///
+/// The *last* marker wins, and only the last: a sensor that prints a valid
+/// report and then a malformed one must not fall back to the earlier bytes, so a
+/// trailing marker that does not parse yields [`serde_json::Value::Null`] (a
+/// present but unusable marker) instead of being skipped. Consumers treat null
+/// as `unknown`, never as absent.
+pub(crate) fn coverage_from_output(output: &str) -> Option<serde_json::Value> {
+    let rest = output.lines().rev().find_map(|line| {
         line.trim_start()
             .strip_prefix("COVERAGE:")
-            .and_then(|rest| serde_json::from_str(rest.trim()).ok())
-    })
+            .map(|rest| rest.trim())
+    })?;
+    Some(serde_json::from_str(rest).unwrap_or(serde_json::Value::Null))
 }
 
 /// Resolves git commit SHA at runtime or falls back to compile-time env var.
