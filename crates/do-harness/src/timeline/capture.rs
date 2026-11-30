@@ -127,13 +127,16 @@ pub async fn run(
         "workspace": document.root,
         "task_id": task,
     });
+    // The status projection is captured before the binding is written: a capture
+    // that fails here must leave an *unlinked* attempt, never a sidecar naming an
+    // attempt the command reported as failed.
+    capture_status(root, set, &evidence, &directory)
+        .await
+        .map_err(usage)?;
     let mut encoded = serde_json::to_vec_pretty(&binding).map_err(usage)?;
     encoded.push(b'\n');
     crate::managed_path::write_atomic(&sidecar, &encoded)
         .with_context(|| format!("write {}", sidecar.display()))
-        .map_err(usage)?;
-    capture_status(root, set, &evidence, &directory)
-        .await
         .map_err(usage)?;
     // The evidence artifact is the render input and the sidecar's name is
     // derived from it (`<artifact>.session.json`), so the artifact is what an
