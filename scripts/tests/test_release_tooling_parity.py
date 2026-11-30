@@ -170,7 +170,7 @@ class ReleaseToolingParity(unittest.TestCase):
 # A wrong answer here publishes the wrong commit or reports an incomplete
 # release as finished, and neither is observable from a green build.
 
-import subprocess
+import subprocess  # nosec B404 - temporary-repository git children, fixed argv
 import sys
 import tempfile
 import unittest.mock
@@ -181,7 +181,7 @@ import release_identity as ri  # noqa: E402
 
 
 def _git(cwd, *args):
-    subprocess.run(
+    subprocess.run(  # nosec B603 B607 - temporary-repository git, fixed argv
         ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
     )
 
@@ -208,7 +208,7 @@ class Refs:
         _git(self.work, "push", "origin", "main")
 
     def _rev(self, ref):
-        return subprocess.run(
+        return subprocess.run(  # nosec B603 B607 - temporary-repository git
             ["git", "rev-parse", ref],
             cwd=self.work,
             check=True,
@@ -358,7 +358,7 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_an_annotated_tag_resolves_to_its_commit(self):
         self.facts.annotated_tag("v1.2.3")
-        tag_object = subprocess.run(
+        tag_object = subprocess.run(  # nosec B603 B607 - temporary-repository git
             ["git", "rev-parse", "refs/tags/v1.2.3"],
             cwd=self.facts.work,
             check=True,
@@ -372,7 +372,7 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_a_tag_push_compares_the_tag_with_the_pushed_commit(self):
         self.facts.annotated_tag("v1.2.3")
-        tag_object = subprocess.run(
+        tag_object = subprocess.run(  # nosec B603 B607 - temporary-repository git
             ["git", "rev-parse", "refs/tags/v1.2.3"],
             cwd=self.facts.work,
             check=True,
@@ -556,7 +556,8 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_a_403_is_not_read_as_an_absent_release(self):
         def forbidden(*_args, **_kwargs):
-            return subprocess.CompletedProcess(
+            # Constructs a captured result only; no child process is spawned.
+            return subprocess.CompletedProcess(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
                 args=[], returncode=1, stdout="", stderr="gh: Forbidden (HTTP 403)"
             )
 
@@ -567,7 +568,8 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_a_404_is_an_absent_release(self):
         def missing(*_args, **_kwargs):
-            return subprocess.CompletedProcess(
+            # Constructs a captured result only; no child process is spawned.
+            return subprocess.CompletedProcess(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
                 args=[], returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)"
             )
 

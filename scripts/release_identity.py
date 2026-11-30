@@ -31,7 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
+import subprocess  # nosec B404 - read-only git/gh children with fixed argv, no shell
 import sys
 
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
@@ -90,7 +90,7 @@ class GitRefs:
         self.cwd = cwd
 
     def _ls(self, ref: str) -> dict[str, str]:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603 B607 - fixed argv, no shell
             ["git", "ls-remote", self.remote, ref, f"{ref}^{{}}"],
             cwd=self.cwd,
             capture_output=True,
@@ -113,7 +113,7 @@ class GitRefs:
 
     def commit_of_oid(self, oid: str) -> str | None:
         """The commit an object id peels to (an annotated tag names a commit)."""
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603 B607 - fixed argv, no shell
             ["git", "rev-parse", "--verify", f"{oid}^{{commit}}"],
             cwd=self.cwd,
             capture_output=True,
@@ -134,7 +134,7 @@ class GithubApi:
         self.repo = repo
 
     def _get(self, path: str) -> tuple[int, object | None]:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603 B607 - fixed argv, no shell
             ["gh", "api", "--method", "GET", path],
             capture_output=True,
             text=True,
@@ -329,7 +329,6 @@ def receipt(repo: str, tag: str, api: GithubApi) -> str | None:
         return None
     if release["assets"] != expected_assets(tag):
         return None
-    commit = api.commit_sha(tag)
     context = STATUS_PREFIX + tag
     matching = [entry for entry in api.statuses(tag) if entry.get("context") == context]
     if not matching:

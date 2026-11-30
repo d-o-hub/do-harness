@@ -17,6 +17,10 @@ argv = ["ruff", "check", "."]
 "#;
 
 fn main() -> ExitCode {
+    // Only the literal `--manifest` flag is accepted; no argument feeds a
+    // security decision, and `args_os` keeps a non-UTF-8 argument a usage error
+    // rather than a panic.
+    // nosemgrep: rust.lang.security.args-os.args-os
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
         [] => run_ruff(),
