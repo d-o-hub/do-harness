@@ -1,0 +1,18 @@
+[package]
+name = "do-harness-sensor-ruff"
+description = "Installed ruff sensor command for do-harness"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["sensors", "ruff", "lint", "harness", "verification"]
+categories = ["development-tools"]
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+do-harness-sensor.workspace = true

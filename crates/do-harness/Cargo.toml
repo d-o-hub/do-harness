@@ -47,5 +47,6 @@ toml.workspace = true
 tempfile.workspace = true
 do-harness-db = { path = "../db", version = "0.7.0" }
 do-harness-types = { path = "../types", version = "0.7.0" }
+do-harness-sensor = { workspace = true }
 
 [dev-dependencies]

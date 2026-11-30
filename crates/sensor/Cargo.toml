@@ -1,0 +1,18 @@
+[package]
+name = "do-harness-sensor"
+description = "Schema and validation for do-harness installed sensor manifests"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["sensors", "harness", "verification", "manifest", "toml"]
+categories = ["development-tools"]
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+thiserror.workspace = true
+toml.workspace = true

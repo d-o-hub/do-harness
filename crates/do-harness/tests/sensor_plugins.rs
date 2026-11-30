@@ -17,12 +17,29 @@ name = "lint"
 plugin = "example.lint"
 "#;
 
+const PYTHON_RUFF_CONFIG: &str = r#"
+language = "generic"
+[signal-sets]
+verification = ["lint"]
+[[sensors]]
+name = "lint"
+plugin = "python.ruff"
+"#;
+
 fn manifest(root: &Path, program: &str) {
     std::fs::write(
         root.join("sensor-plugin.toml"),
         format!("schema-version = 1\n[[plugins]]\nname = 'example.lint'\nargv = ['{program}']\n"),
     )
     .unwrap();
+}
+
+/// The checked-in raw Ruff manifest, read from the repository.
+fn ruff_manifest_content() -> String {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("integrations/sensor-plugins/ruff/sensor-plugin.toml");
+    std::fs::read_to_string(fixture).unwrap()
 }
 
 #[test]
@@ -73,4 +90,122 @@ fn an_uninstalled_or_conflicting_plugin_is_a_config_error() {
     let (code, _, stderr) = run(harness(root).arg("list"));
     assert_eq!(code, Some(2), "{stderr}");
     assert!(stderr.contains("mutually exclusive"), "{stderr}");
+}
+
+#[test]
+fn an_unknown_manifest_field_is_rejected() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    std::fs::write(root.join("do-harness.toml"), PLUGIN_CONFIG).unwrap();
+    std::fs::write(
+        root.join("sensor-plugin.toml"),
+        "schema-version = 1\n[[plugins]]\nname = 'example.lint'\nargv = ['true']\nunknown = 1\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = run(harness(root).arg("list"));
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("invalid sensor plugin manifest"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_unsupported_schema_version_is_rejected() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    std::fs::write(root.join("do-harness.toml"), PLUGIN_CONFIG).unwrap();
+    std::fs::write(
+        root.join("sensor-plugin.toml"),
+        "schema-version = 2\n[[plugins]]\nname = 'example.lint'\nargv = ['true']\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = run(harness(root).arg("list"));
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("unsupported sensor plugin schema version 2"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn duplicate_sensor_names_are_rejected() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    std::fs::write(root.join("do-harness.toml"), PLUGIN_CONFIG).unwrap();
+    std::fs::write(
+        root.join("sensor-plugin.toml"),
+        "schema-version = 1\n[[plugins]]\nname = 'example.lint'\nargv = ['true']\n[[plugins]]\nname = 'example.lint'\nargv = ['false']\n",
+    )
+    .unwrap();
+    let (code, _, stderr) = run(harness(root).arg("list"));
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(
+        stderr.contains("duplicate sensor plugin 'example.lint'"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn the_root_manifest_resolves_a_python_ruff_plugin() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    std::fs::write(root.join("do-harness.toml"), PYTHON_RUFF_CONFIG).unwrap();
+    std::fs::write(root.join("sensor-plugin.toml"), ruff_manifest_content()).unwrap();
+    let (code, stdout, stderr) = run(harness(root).arg("list"));
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(stdout.trim(), "lint");
+}
+
+#[test]
+fn the_parser_and_cli_agree_on_the_checked_in_ruff_manifest() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let content = ruff_manifest_content();
+
+    let entries = do_harness_sensor::Manifest::parse(&content)
+        .unwrap()
+        .into_entries();
+    assert_eq!(entries["python.ruff"].as_slice(), ["ruff", "check", "."]);
+
+    // The CLI must feed exactly the parsed argv to the spawned program, so a
+    // `ruff` shim records what it receives. The shim is POSIX-only; the
+    // parser contract above is platform-independent.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        std::fs::write(root.join("sensor-plugin.toml"), &content).unwrap();
+        std::fs::write(root.join("do-harness.toml"), PYTHON_RUFF_CONFIG).unwrap();
+        git(root, &["init", "-q"]);
+        git(root, &["add", "--all"]);
+        git(root, &["commit", "-qm", "test: installed ruff sensor"]);
+
+        // Keep the shim and its argv log outside the repo tree: writing a
+        // file under `root` during the run would invalidate the evidence the
+        // verify command itself just produced.
+        let scratch = tempfile::tempdir().unwrap();
+        let shim = scratch.path().join("shim");
+        std::fs::create_dir(&shim).unwrap();
+        let log = scratch.path().join("ruff-argv.log");
+        std::fs::write(
+            shim.join("ruff"),
+            format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", log.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(shim.join("ruff"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+
+        let path = format!("{}:{}", shim.display(), std::env::var("PATH").unwrap());
+        let (code, stdout, stderr) = run(harness(root)
+            .args(["verify", "--set", "verification"])
+            .env("PATH", path));
+        assert_eq!(code, Some(0), "{stdout}\n{stderr}");
+        let recorded: Vec<String> = std::fs::read_to_string(&log)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(recorded, entries["python.ruff"][1..]);
+    }
 }
