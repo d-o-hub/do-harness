@@ -451,12 +451,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
+      # The build holds no signing credential: provenance is attested by
+      # `attest`, which runs only outside a dry run. A dry run must be able to
+      # prove it wrote nothing, and `id-token: write` plus the attestations store
+      # are writes.
       contents: read
-      # Provenance is signed through Sigstore: a token is minted here and the
-      # resulting attestation is stored against the artifact's digest, so no
-      # long-lived signing key exists.
-      id-token: write
-      attestations: write
     steps:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -552,16 +551,6 @@ jobs:
           fi
           rm -rf "dist/$name"
           ls -l dist
-      # actions/attest-build-provenance@v4.2.2
-      - name: Attest the artifact's build provenance
-        # Signed inside the job that produced the archive, so the attestation
-        # names the workflow, ref, and commit that actually built it rather than
-        # a later reaggregation step. `checksums.txt` protects integrity; this
-        # protects origin. Verify with `gh attestation verify <file> --repo …`
-        # (docs/releasing.md, "Verifying a download").
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
-          subject-path: dist/*
       # actions/upload-artifact@v7.0.1
       - name: Upload the release artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -569,6 +558,60 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
+
+  attest:
+    # Build provenance is signed here, after the matrix produced the archives and
+    # only outside a dry run: a dry run writes nothing, while `id-token: write`
+    # mints a token and the attestations store is a write. The subjects are the
+    # five native archives, downloaded by name so a validation log can never ride
+    # into the attested set. `checksums.txt` protects integrity; this protects
+    # origin. Verify with `gh attestation verify <file> --repo ...`
+    # (docs/releasing.md, "Verifying a download").
+    needs: [resolve, build]
+    if: needs.resolve.outputs.mode != 'dry-run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Provenance is signed through Sigstore: a token is minted here and the
+      # resulting attestation is stored against the artifact's digest, so no
+      # long-lived signing key exists.
+      id-token: write
+      attestations: write
+    steps:
+      # actions/download-artifact@v8.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: x86_64-unknown-linux-musl
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: aarch64-unknown-linux-musl
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: x86_64-apple-darwin
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: aarch64-apple-darwin
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: x86_64-pc-windows-msvc
+          path: dist
+          merge-multiple: true
+      # actions/attest-build-provenance@v4.2.2
+      - name: Attest the artifacts' build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
 
   tag-candidate:
     # The only job that creates a release tag, and only for a candidate. The
@@ -671,8 +714,8 @@ jobs:
     # fetches. `v0.1.2` created the Release while `npm-publish` was red, and
     # `v0.7.0` published npm from same-run rebuilds — both orders left the
     # published surface inconsistent for a while.
-    needs: [resolve, preflight, build, tag-ready, publish, registry-validation]
-    if: needs.tag-ready.result == 'success'
+    needs: [resolve, preflight, build, attest, tag-ready, publish, registry-validation]
+    if: needs.tag-ready.result == 'success' && needs.attest.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

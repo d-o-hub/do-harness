@@ -452,8 +452,10 @@ completions change when the CLI surface does, and `prepare` regenerates the page
      `crates/do-harness/tests/release_contract.rs`. It also requires the recorded
      evidence to name the resolved commit.
    - `build` — Linux static-musl (x86_64/aarch64) and macOS (x86_64/arm64)
-     tarballs plus a Windows x86_64 zip, each dogfooded with `init && verify`
-     and each attested for build provenance in the job that produced it.
+     tarballs plus a Windows x86_64 zip, each dogfooded with `init && verify`.
+   - `attest` — every mode except dry run: downloads the five named archives and
+     attests their build provenance. The build matrix holds no signing
+     credential, so a dry run provably writes nothing.
    - `tag-candidate` — candidate mode only: re-proves that the SHA is still the
      current green `main` commit and creates `refs/tags/<tag>` without force.
    - `tag-ready` — read-only, every mode: proves `refs/tags/<tag>^{commit}` is the
@@ -517,12 +519,13 @@ attestations for tag v0.1.2`), so a passing run also proves the release is
 immutable rather than merely present.
 
 `gh attestation verify` checks the **build attestation** created by
-`actions/attest-build-provenance` inside the matrix job that built the archive:
-signed through Sigstore with a token minted for that job, stored against the
-artifact's digest, and verified against this repository's `release.yml`, its ref,
-and its commit. The registry channels carry their own evidence (npm attestations,
-crates.io Trusted Publishing); `docs/provenance-trust-model.md` states what each
-one proves and what it does not.
+`actions/attest-build-provenance` in the `attest` job that follows the build
+matrix (and never runs in a dry run): signed through Sigstore with a token
+minted for that job, stored against the artifact's digest, and verified against
+this repository's `release.yml`, its ref, and its commit. The registry channels
+carry their own evidence (npm attestations, crates.io Trusted Publishing);
+`docs/provenance-trust-model.md` states what each one proves and what it does
+not.
 
 ### Verifying a published release
 

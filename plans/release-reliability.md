@@ -92,6 +92,15 @@ runs the new workflow logic against the old payload and the old payload keeps it
 own policy. Preflight asserts `git rev-parse HEAD == release_sha`, a clean tree,
 and `evidence.release.json.git_sha == release_sha` with `signal_set == "release"`.
 
+A dry run must be able to prove it wrote nothing, so the signing credentials live
+only in `attest`: the build matrix keeps `contents: read` and no
+`id-token`/`attestations` write, and `attest` downloads the five named archives
+and attests them only when `mode != 'dry-run'`. `release` requires `attest`
+success, so an unattested Release cannot be published. The workflow linters
+(`yamllint`, `actionlint`, `action-pins`, `workflow-shell`) prove the shape; the
+no-write property is a workflow-order fact that only the authorized dry run can
+prove (§6).
+
 ## 4. Completion is a receipt, not a tag or a Release
 
 `auto-release` used to derive from `gh release list --exclude-drafts`. A Release
@@ -182,7 +191,8 @@ a skipped enabled SDK channel, and a second upload on reuse are decided by job
 `needs`/`if` edges and by the shell steps that call the helper. What only a real
 run can prove, in this order, each needing authorization:
 
-1. an untagged `release.yml` dry run: five builds, no tag, no publish, no receipt;
+1. an untagged `release.yml` dry run: five builds, no tag, no attestation, no
+   publish, no receipt;
 2. an approved tagged recovery of v0.7.0: unchanged assets, unchanged tag, a
    posted receipt naming that run;
 3. the next authorized candidate release: tag created *after* preflight, every
