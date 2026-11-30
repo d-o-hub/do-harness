@@ -687,6 +687,14 @@ jobs:
           ref: ${{ needs.resolve.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
+      # The control plane, separately: a tagged recovery checks the payload out
+      # at an older commit, whose tree may not carry the resolver at all.
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+          path: control-plane
+          persist-credentials: false
       # actions/download-artifact@v8.0.1
       #
       # The five native target artifacts by name. A merged download would also
@@ -798,7 +806,7 @@ jobs:
         # a recovery that cannot republish stops before any registry effect.
         run: |
           set -euo pipefail
-          state="$(python3 scripts/release_identity.py existing-release \
+          state="$(python3 control-plane/scripts/release_identity.py existing-release \
             --repo "$REPO" --tag "$RELEASE_TAG")"
           case "$state" in
             reusable)
