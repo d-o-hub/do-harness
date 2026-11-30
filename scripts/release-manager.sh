@@ -507,9 +507,15 @@ derive() {
     # proposed. `none` is left alone because it proposes nothing either way, and
     # `pending` is left alone because it means a version is already on `main` and
     # waiting for its tag — `ship`'s step, not a new derivation.
+    # A version already on `main` and waiting for its tag (`pending`) is held
+    # for the same reason: shipping it would put a second unreleased tag ahead of
+    # an unfinished one, and the missing step for the *previous* release is a
+    # completion receipt, not a new version. It still derives `pending-release`
+    # rather than losing the "waiting for a tag" fact, so the next gate with a
+    # complete basis tags it.
     if [ -n "$BASIS" ] && [ "$PUBLISHED_KNOWN" = true ] && ! list_has "$PUBLISHED" "$BASIS"; then
         case "$BUMP" in
-            major | minor | patch)
+            major | minor | patch | pending)
                 BUMP="pending-release"
                 NEXT="$CURRENT"
                 ;;
@@ -1093,11 +1099,16 @@ EOF
     substitute 's/^version *= *"2\.0\.0"/version = "2.1.0"/' "$repo/Cargo.toml"
     expect pending 2.1.0 'an untagged workspace version is pending'
 
-    # `pending` outranks the gate: a version already on `main` is waiting for its
-    # tag, which is `ship`'s step, so an unpublished basis must not suppress it.
+    # The gate outranks `pending` too: a version already on `main` is waiting for
+    # its tag, but tagging it while the *previous* release has no completion
+    # receipt would put a second unreleased version ahead of an unfinished one.
+    # The held state keeps the version, so the next gate with a finished basis
+    # ships it.
     PUBLISHED="v9.9.9"
     PUBLISHED_KNOWN=true
-    expect pending 2.1.0 'the gate leaves a pending tag alone'
+    expect pending-release 2.1.0 'an unfinished previous release holds a pending version'
+    PUBLISHED="v2.0.0"
+    expect pending 2.1.0 'a receipted basis leaves the pending version shippable'
     PUBLISHED=""
     PUBLISHED_KNOWN=false
     # The rename policy (issue #606). A rename of a shipped surface with no

@@ -200,14 +200,7 @@ pub fn status_report(
                     })
                     .as_ref(),
             );
-            scenarios::revise(
-                &mut decision,
-                scenarios
-                    .as_ref()
-                    .is_some_and(crate::scenarios::Mapping::enforces),
-                &document,
-                set,
-            );
+            scenarios::revise(&mut decision, scenarios.as_ref(), &document, set);
             decision
         } else {
             missing_report(set, &paths, covering, facts.side)

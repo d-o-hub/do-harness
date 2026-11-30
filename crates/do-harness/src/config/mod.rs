@@ -312,6 +312,8 @@ pub async fn load_raw(root: &Path, explicit: Option<&Path>) -> Result<(Config, O
 
 mod validate;
 
+pub(crate) use validate::validate_contract_version;
+
 /// Returns the built-in Rust configuration with the full sensor pack and the
 /// feedback/verification/main/release signal sets.
 pub fn rust_default() -> Config {

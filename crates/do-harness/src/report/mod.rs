@@ -273,7 +273,14 @@ pub(crate) fn sensor_verdict_label(
 /// # Errors
 ///
 /// Returns an error when the report cannot be serialized as JSON.
-pub fn print_report(report: &VerifyReport, format: Format, quiet: bool) -> anyhow::Result<()> {
+mod footer;
+
+pub fn print_report(
+    report: &VerifyReport,
+    format: Format,
+    quiet: bool,
+    scenarios: &[crate::scenarios::ScenarioResult],
+) -> anyhow::Result<()> {
     for sensor in &report.sensors {
         let verdict = sensor_verdict_label(
             sensor.execution,
@@ -316,56 +323,9 @@ pub fn print_report(report: &VerifyReport, format: Format, quiet: bool) -> anyho
             }
         }
     }
-    if report.vacuous {
-        let footer = "VACUOUS: no sensors selected; this run is not verification evidence.";
-        if format == Format::Json {
-            eprintln!("{footer}");
-        } else {
-            println!("{footer}");
-        }
-    } else if report.ok {
-        // A reused run is green but produced no fresh observations, so the
-        // unconditional pass footer is replaced by an explicit reuse count.
-        let reused = report
-            .sensors
-            .iter()
-            .filter(|sensor| sensor.execution == Execution::Reused)
-            .count();
-        let footer = if reused == 0 {
-            "All sensors passed.".to_owned()
-        } else {
-            format!("All sensors passed ({reused} reused from unchanged inputs).")
-        };
-        if !quiet {
-            if format == Format::Json {
-                eprintln!("{footer}");
-            } else {
-                println!("{footer}");
-            }
-        }
-    } else if report
-        .sensors
-        .iter()
-        .all(|sensor| sensor.execution == Execution::Planned)
-    {
-        // A plan is not evidence: say so explicitly instead of reporting a
-        // failure count for sensors that were never spawned.
-        let footer = format!(
-            "Dry run: {} sensor(s) planned, 0 executed.",
-            report.sensors.len()
-        );
-        if format == Format::Json {
-            eprintln!("{footer}");
-        } else {
-            println!("{footer}");
-        }
-    } else if !report.failed.is_empty() {
-        let footer = format!("Failed sensors: {}", report.failed.join(", "));
-        eprintln!("{footer}");
-        diag::record(&footer);
-    }
+    footer::print(report, format, quiet, scenarios);
     if format == Format::Json {
-        println!("{}", json_pretty(report)?);
+        footer::emit_json(report, scenarios)?;
     }
     Ok(())
 }

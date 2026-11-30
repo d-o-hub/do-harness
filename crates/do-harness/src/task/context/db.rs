@@ -101,6 +101,7 @@ pub(super) async fn unavailable(
         task: None,
         step: None,
         gating: None,
+        guards: Vec::new(),
         acceptance_criteria: AcceptanceCriteria {
             available: false,
             reason: "not_recorded",

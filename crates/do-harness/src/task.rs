@@ -298,8 +298,8 @@ mod mutations;
 // call sites and the test modules keep addressing them as `task::<name>`. The
 // `preview_*` twins run the same gates for `--dry-run` without mutating.
 pub use mutations::{
-    add_task, advance_task, done_task, fail_task, preview_advance, preview_done, preview_fail,
-    preview_remove, remove_task,
+    add_task, advance_task, done_task, fail_task, preview_add, preview_advance, preview_done,
+    preview_fail, preview_remove, remove_task,
 };
 
 #[cfg(test)]

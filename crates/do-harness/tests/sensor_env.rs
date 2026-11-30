@@ -69,3 +69,65 @@ fi
         String::from_utf8_lossy(&output.stdout)
     );
 }
+
+/// A configured top-level `[env]` value wins over a same-named inherited one,
+/// including when the sensor's environment was filtered by
+/// `environment-allowlist`.
+///
+/// The precedence is intentional (the configuration is the operator's statement
+/// about the sensor) but surprising: #673 reported a caller-provided port being
+/// replaced by the value `do-harness setup web` wrote into `[env]`, with no
+/// diagnostic saying so. The two runs below pin both directions with a neutral
+/// variable, so the rule is documented and tested rather than inferred.
+#[test]
+fn a_configured_env_value_overrides_a_filtered_inherited_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+
+    let sensor = r#"#!/usr/bin/env bash
+set -eu
+printf '%s' "${DO_HARNESS_TEST_PORT:-unset}" > port.txt
+"#;
+    fs::write(root.join("check-port.sh"), sensor).unwrap();
+
+    let configured = r#"language = "generic"
+
+[env]
+DO_HARNESS_TEST_PORT = "3000"
+
+[[sensors]]
+name = "port-probe"
+argv = ["bash", "check-port.sh"]
+environment-allowlist = ["PATH", "DO_HARNESS_TEST_PORT"]
+"#;
+    let inherited_only = r#"language = "generic"
+
+[[sensors]]
+name = "port-probe"
+argv = ["bash", "check-port.sh"]
+environment-allowlist = ["PATH", "DO_HARNESS_TEST_PORT"]
+"#;
+
+    for (config, expected) in [(configured, "3000"), (inherited_only, "3100")] {
+        fs::write(root.join("do-harness.toml"), config).unwrap();
+        let _ = fs::remove_file(root.join("port.txt"));
+        let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+            .arg("--root")
+            .arg(root)
+            .args(["verify", "--only", "port-probe"])
+            .env("DO_HARNESS_TEST_PORT", "3100")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "verify failed: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let seen = fs::read_to_string(root.join("port.txt")).unwrap();
+        assert_eq!(
+            seen, expected,
+            "the sensor must see {expected} for its allowlisted port variable"
+        );
+    }
+}

@@ -21,3 +21,7 @@ paths:
   .github/workflows/release.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
+      # `cache-mode` is a valid workflow key (GitHub: "Controlling cache access
+      # with cache-mode"); the pinned 1.7.7 schema predates it. Scoped to the
+      # message so a genuine typo in the same file still fails.
+      - 'unexpected key "cache-mode" for "workflow" section'

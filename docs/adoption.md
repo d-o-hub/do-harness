@@ -499,6 +499,23 @@ do-harness sensor new ruff --arg ruff --arg check --arg . \
 do-harness verify --only ruff
 ```
 
+### Environment precedence: `[env]` beats an inherited value
+
+A top-level `[env]` table is applied to every sensor process *after* the
+environment is built, so a configured value replaces a same-named inherited one —
+including when the sensor's environment was filtered with
+`environment-allowlist`. A caller's `WEB_AUDIT_BASE_URL=http://127.0.0.1:3100`
+therefore does not reach a web sensor whose `[env]` table pins `3000`, and nothing
+in the report says the value was replaced.
+The configuration is the operator's statement about the sensor, so this is
+deliberate, but it is easy to trip over: if your caller-provided value must win,
+remove that key from `[env]` (or point the caller at the configured value), and
+make sure the sensor inherits the variable under its `environment-allowlist`.
+Whether a sensor sees a value at all is decided by that allowlist; whether the
+configured value wins is decided by `[env]`.
+Simulation does not print effective environment values — an expanded environment
+can contain secrets, so the report stays silent about values on purpose.
+
 `verify` resolves the path-looking arguments in each sensor's `argv` before it
 spawns the command. A missing script or data file fails the sensor instead of
 recording a pass, because an interpreter or wrapper can exit 0 while ignoring
@@ -632,7 +649,9 @@ what is missing (interactive prompt on a TTY; pass `--yes`/`-y` to skip it),
 and appends a `[env]` table to `do-harness.toml` with the
 `WEB_AUDIT_ROUTES` placeholder and the documented defaults. `[env]` values are
 applied to every sensor process, so the web sensors stop SKIPping once the
-dependencies are installed.
+dependencies are installed — and a value written here replaces any same-named
+variable the sensor would otherwise inherit, even a filtered one (see
+[Environment precedence](#environment-precedence-env-beats-an-inherited-value)).
 
 Non-interactive runs without `--yes` print the exact install command and exit
 2 instead of prompting or installing; `--dry-run` reports what would change

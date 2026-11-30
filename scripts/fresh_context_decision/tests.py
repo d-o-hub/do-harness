@@ -48,10 +48,10 @@ def pinned_protocol():
     return protocol
 
 
-def finding(fid, contract="acl.py:grant_delegation"):
-    return {"id": fid, "contract_or_path": contract, "trigger": "trigger",
-            "consequence": "consequence", "evidence": "evidence",
-            "smallest_correction": "correction"}
+def finding(fid, contract="acl.py:grant_delegation", stage="pre_implementation"):
+    return {"id": fid, "stage": stage, "contract_or_path": contract,
+            "trigger": "trigger", "consequence": "consequence",
+            "evidence": "evidence", "smallest_correction": "correction"}
 
 
 def disposition(fid, status="confirmed", defect_id=None, duplicate_of=None):
@@ -131,14 +131,14 @@ def six_design_records(treatment_caught=True, isolation="verified"):
         dispositions = [disposition(d, defect_id=d) for d in caught]
         records.append(make_record(case_id, "baseline"))
         records.append(make_record(case_id, "treatment", findings=findings,
-                                   dispositions=dispositions,
+                                   dispositions=dispositions, order=1,
                                    isolation=isolation))
     for case_id in SOUND:
         records.append(make_record(case_id, "baseline",
                                    outcome="success_zero_findings"))
         records.append(make_record(case_id, "treatment",
                                    outcome="success_zero_findings",
-                                   isolation=isolation))
+                                   order=1, isolation=isolation))
     return records
 
 
@@ -434,6 +434,65 @@ class VerdictTests(unittest.TestCase):
         self.assertGreater(high, 0.5)
         low, high = wilson_interval(0, 6)
         self.assertLess(high, 0.5)
+    def _treatment_record(self, records, case_id):
+        return next(r for r in records if r["case_id"] == case_id and r["arm"] == "treatment")
+    def _reasons(self, report):
+        return [e["reason"] for e in report["excluded_pairs"]]
+    def test_matched_known_direction_corpus_has_no_exclusions(self):
+        report = aggregate(six_design_records(), self._corpus(), pinned_protocol())
+        self.assertEqual((report["verdict"], report["excluded_pairs"], report["total_usage_cost_usd"]), ("GO", [], 0.18))
+    def test_unmatched_pair_excluded_inconclusive(self):
+        records = [r for r in six_design_records() if not (r["case_id"] == FLAWED[0] and r["arm"] == "treatment")]
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn("single-armed", self._reasons(report))
+    def test_duplicate_pair_excluded_inconclusive(self):
+        records = six_design_records() + [copy.deepcopy(self._treatment_record(six_design_records(), FLAWED[0]))]
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn("duplicated", self._reasons(report))
+    def test_same_order_pair_excluded_inconclusive(self):
+        records = six_design_records()
+        self._treatment_record(records, FLAWED[0])["order_in_pair"] = 0
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn("same-order", self._reasons(report))
+    def test_identity_mismatch_pair_excluded_inconclusive(self):
+        records = six_design_records()
+        self._treatment_record(records, FLAWED[0])["identities"]["model_version"] = "other-v2"
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn("identity-mismatch", self._reasons(report))
+    def test_unresolved_adjudication_excluded_inconclusive(self):
+        records = six_design_records()
+        self._treatment_record(records, FLAWED[0])["review"]["findings"].append(finding("F9"))
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn("unresolved adjudication", self._reasons(report))
+    def test_missing_cost_excluded_inconclusive(self):
+        records = six_design_records()
+        self._treatment_record(records, FLAWED[0])["usage"]["currency_cost"] = None
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertTrue(any("currency_cost" in r for r in self._reasons(report)))
+    def test_partial_cost_excluded_inconclusive(self):
+        records = six_design_records()
+        self._treatment_record(records, FLAWED[0])["usage"]["coverage"] = "partial"
+        report = aggregate(records, self._corpus(), pinned_protocol())
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertIn("partial cost", self._reasons(report))
+    def test_pinned_protocol_requires_pinned_at_and_from(self):
+        for mutate in (lambda p: p.pop("pinned_at"),
+                       lambda p: p.update(pinned_from="")):
+            p = pinned_protocol(); mutate(p)
+            with self.assertRaises(ValueError):
+                validate_protocol(p)
+    def test_pinned_protocol_rejects_non_finite_thresholds(self):
+        for key, value in (("max_usage_cost_usd", float("inf")),
+                           ("mwi_advantage_rate", 1.5)):
+            p = pinned_protocol(); p["thresholds"][key] = value
+            with self.assertRaises(ValueError):
+                validate_protocol(p)
 
 
 if __name__ == "__main__":

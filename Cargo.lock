@@ -619,6 +619,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "do-harness-sensor"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+ "toml",
+]
+
+[[package]]
+name = "do-harness-sensor-ruff"
+version = "0.1.0"
+dependencies = [
+ "do-harness-sensor",
+]
+
+[[package]]
 name = "do-harness-types"
 version = "0.7.0"
 dependencies = [

@@ -19,7 +19,9 @@ pub use fresh::{
     FreshTaskInputs, FreshTransition, OBSERVATION_ONLY_PREFIX, transition_with_freshness,
     transition_with_guards,
 };
-pub use guards::{TaskGuardDecision, TaskGuardInput, TaskGuardVerdict, check_task_guards};
+pub use guards::{
+    TaskGuardDecision, TaskGuardInput, TaskGuardVerdict, check_task_guards, observe_task_guards,
+};
 
 pub use do_harness_types::chain_hash;
 
@@ -65,20 +67,57 @@ pub async fn insert_task_with_event(
     conn: &Connection,
     task: &NewTask<'_>,
 ) -> Result<(i64, WorkflowEvent)> {
+    insert_task_with_guard_snapshot(conn, task, || Ok(())).await
+}
+
+/// Inserts a task and its `TaskAdded` event only if the guard facts hold across
+/// the write.
+///
+/// `snapshot` observes the caller's guard facts — the observed contract version
+/// and the policy fingerprint — and is evaluated **inside** the transaction both
+/// before and after the insert. The first call must return `Ok` (a refused guard
+/// makes it return `Err`, which rolls back before anything is written), so a
+/// predicate cannot be satisfied by a fact that changed after the caller checked
+/// it, and the two calls must be equal, so a policy or configuration edit during
+/// the transaction fails closed instead of producing a task whose guard never
+/// held. Retried as a unit on a busy database, exactly like the ungated insert.
+///
+/// # Errors
+/// Returns the snapshot's error, a drift error when the facts changed, or a
+/// database failure. Nothing is committed on any of them.
+pub async fn insert_task_with_guard_snapshot<F, T>(
+    conn: &Connection,
+    task: &NewTask<'_>,
+    snapshot: F,
+) -> Result<(i64, WorkflowEvent)>
+where
+    F: Fn() -> Result<T>,
+    T: Eq,
+{
+    let snapshot = &snapshot;
     crate::error::retry_on_busy(3, move || {
         let conn = conn;
         let task = task;
-        async move { insert_task_with_event_once(conn, task).await }
+        // Copy the shared borrow into each attempt's future; borrowing the
+        // closure's own environment would let a reference escape it.
+        let snapshot = snapshot;
+        async move { insert_task_with_event_once(conn, task, snapshot).await }
     })
     .await
 }
 
 /// Transaction body for [`insert_task_with_event`], retried as a unit on busy.
-async fn insert_task_with_event_once(
+async fn insert_task_with_event_once<F, T>(
     conn: &Connection,
     task: &NewTask<'_>,
-) -> Result<(i64, WorkflowEvent)> {
+    snapshot: &F,
+) -> Result<(i64, WorkflowEvent)>
+where
+    F: Fn() -> Result<T>,
+    T: Eq,
+{
     let tx = crate::tx::begin_immediate(conn).await?;
+    let before = snapshot()?;
     let id = insert_task(&tx, task).await?;
     // Build the command the CLI issued, then let it produce its event: the
     // handler never restates the event fields by hand. The event is the
@@ -93,6 +132,11 @@ async fn insert_task_with_event_once(
     };
     let event = WorkflowEvent::TaskAdded(command.event(id));
     append_event_on(&tx, id, &event).await?;
+    if before != snapshot()? {
+        return Err(DbError::Invariant(
+            "guard facts changed during task insertion".into(),
+        ));
+    }
     tx.commit().await?;
     Ok((id, event))
 }

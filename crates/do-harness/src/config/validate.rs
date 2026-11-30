@@ -110,7 +110,7 @@ impl Config {
 ///
 /// Absent is valid (`None` parses as `0.0.0`); present must be well-formed, so
 /// an adopter cannot pin a contract version the tool cannot compare.
-fn validate_contract_version(version: &str) -> Result<()> {
+pub(crate) fn validate_contract_version(version: &str) -> Result<()> {
     let parts: Vec<&str> = version.split('.').collect();
     if parts.len() != 3
         || parts

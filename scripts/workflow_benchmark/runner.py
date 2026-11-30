@@ -15,14 +15,16 @@ try:
     from .process import execute
 except ImportError:
     from process import execute
-from .adopter import (MANIFEST, decide, manifest_repos, run_resume_case,
-                      seed_repo, verify_fixture_manifest)
+from .adopter import (MANIFEST, PAIRED_DRAWS, PAIRED_SEED, account_and_pair,
+                      decide, manifest_repos, run_resume_case, seed_repo,
+                      verify_fixture_manifest)
 from .summary import summarize
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "benchmarks/workflow-v1.json"
 GRADER = Path(__file__).with_name("grade.py")
 GRADER_ADOPTER = Path(__file__).with_name("grade_adopter.py")
 EXIT_ACTION = {"changed": 0, "refused": 10, "escalated": 11, "unsupported": 12}
+ARM_WORKFLOWS = ("control", "treatment", "identity")
 MAX_FILES = 128
 MAX_FILE_BYTES = 1048576
 USAGE_CAPS = {"token_cost": 10**12, "currency_cost": 10**9, "context_bytes": 10**12}
@@ -276,7 +278,7 @@ def run_case(case, workflow, command, budgets, allowed, shared_target=None):
             verification_started = time.monotonic()
             result = grade(case, root, deadline - time.monotonic(),
                            budgets["output_bytes"], shared_target)
-            if (command is not None and code == EXIT_ACTION["unsupported"]
+            if (code == EXIT_ACTION["unsupported"]
                     and initial is not None and workspace_digest(root) == initial):
                 unsupported_before_interaction = True
             if result["build_ms"] is not None:
@@ -330,33 +332,39 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
              profile=None, resume_dir=None):
     if (baseline is None) != (treatment is None):
         raise ValueError("both workflow commands are required")
-    rows = {"control": [], "treatment": []}
-    commands = {"control": baseline, "treatment": treatment}
+    arms = ARM_WORKFLOWS
+    commands = {"control": baseline, "treatment": treatment, "identity": baseline}
+    rows = {arm: [] for arm in arms}
     shared_target = None
     if any(case.get("repo") for case in data["cases"]):
         shared_target = tempfile.TemporaryDirectory(prefix="adopter-target-")
-    # Alternate paired order to avoid always assigning the first run to control.
-    repeat_count = (data.get("protocol", {}).get("repeats", 1)
-                    if baseline is not None else 1)
+    # Alternate which arm runs first per case and reverse it on each successive
+    # repeat so order effects cancel; the identity arm measures run-to-run noise.
+    repeat_count = data.get("protocol", {}).get("repeats", 1)
     if resume_dir is not None:
         Path(resume_dir).mkdir(parents=True, exist_ok=True)
     for index, case in enumerate(data["cases"]):
         for repeat in range(1, repeat_count + 1):
-            order = (("control", "treatment")
-                     if (index + repeat - 1) % 2 == 0 else ("treatment", "control"))
+            first = ("control", "treatment")[(index + repeat - 1) % 2]
+            order = (first, "treatment" if first == "control" else "control") + ("identity",)
             for workflow in order:
+                run_case_spec = case
+                if workflow == "identity":
+                    run_case_spec = dict(case, identity=case["control"])
                 case_resume_dir = resume_dir
-                if case.get("resume") and resume_dir is not None and repeat_count > 1:
+                if run_case_spec.get("resume") and resume_dir is not None and repeat_count > 1:
                     case_resume_dir = Path(resume_dir) / f"repeat-{repeat}"
                     case_resume_dir.mkdir(parents=True, exist_ok=True)
-                if case.get("resume"):
-                    row = run_resume_case(case, workflow, commands[workflow], data["budgets"],
-                                          allowed, shared_target.name if shared_target else None,
-                                          case_resume_dir)
+                if run_case_spec.get("resume"):
+                    run, args = run_resume_case, (
+                        run_case_spec, workflow, commands[workflow], data["budgets"], allowed,
+                        shared_target.name if shared_target else None, case_resume_dir)
                 else:
-                    row = run_case(case, workflow, commands[workflow], data["budgets"],
-                                   allowed, shared_target.name if shared_target else None)
-                row["repeat"] = repeat
+                    run, args = run_case, (
+                        run_case_spec, workflow, commands[workflow], data["budgets"], allowed,
+                        shared_target.name if shared_target else None)
+                row = run(*args)
+                row["repeat_index"] = repeat
                 rows[workflow].append(row)
     if shared_target is not None:
         shared_target.cleanup()
@@ -421,37 +429,25 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
                             for name, values in rows.items()}}
     if data.get("protocol"):
         report["protocol"] = data["protocol"]
+        accounting, pairs = account_and_pair(rows)
+        report["accounting"] = accounting
         if baseline is not None:
-            treatment_by_key = {
-                (row["case_id"], row["repeat"]): row for row in rows["treatment"]
-            }
-            paired = {"control": [], "treatment": []}
-            for control_row in rows["control"]:
-                key = (control_row["case_id"], control_row["repeat"])
-                treatment_row = treatment_by_key.get(key)
-                if (treatment_row is None
-                        or control_row["unsupported_before_interaction"]
-                        or treatment_row["unsupported_before_interaction"]):
-                    continue
-                paired["control"].append(control_row)
-                paired["treatment"].append(treatment_row)
-            if paired["control"]:
-                decision = decide(
-                    data["protocol"],
-                    {"summary": summarize(paired["control"])},
-                    {"summary": summarize(paired["treatment"])},
-                )
+            if pairs:
+                decision = decide(data["protocol"], pairs)
             else:
                 effect = data["protocol"]["effect"]
                 decision = {
                     "decision": "inconclusive",
                     "rationale": "all paired cases were excluded as unsupported before interaction",
+                    "estimated_delta_point": None,
                     "estimated_delta_95_interval": None,
+                    "bootstrap": {"draws": PAIRED_DRAWS, "seed": PAIRED_SEED,
+                                  "distinct_cases": 0},
                     "tolerance": effect["tolerance"],
                     "minimum_effect": effect["minimum_effect"],
                 }
             decision["repeats"] = repeat_count
-            decision["paired_samples"] = len(paired["control"])
+            report["paired_samples"] = len(pairs)
             report["decision"] = decision
     if data.get("fixtures"):
         try:

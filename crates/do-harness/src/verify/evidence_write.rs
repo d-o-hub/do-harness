@@ -49,7 +49,7 @@ pub(super) fn write_evidence(
     started_at: i64,
     selection: &sensors::ResolvedSelection<'_>,
     invalidated_reason: Option<&str>,
-    scenario_mapping: Option<&crate::scenarios::Mapping>,
+    scenario: Option<&crate::scenarios::ScenarioDisposition>,
 ) -> std::result::Result<(), CliError> {
     let Some(path) = evidence_destination(root, opts) else {
         return Ok(());
@@ -109,12 +109,14 @@ pub(super) fn write_evidence(
     };
     let path = crate::managed_path::evidence_path(root, &path).map_err(CliError::Usage)?;
     let mut doc = evidence::EvidenceDocument::from_run(report, &meta);
-    if let Some(mapping) = scenario_mapping {
-        mapping.record(root, &mut doc);
+    // The rows were computed before the report was printed, so this artifact and
+    // the JSON on stdout describe the same disposition.
+    if let Some(scenario) = scenario {
+        scenario.apply(&mut doc);
     }
     evidence::write_document(root, &path, &mut doc).map_err(CliError::Verify)?;
 
-    if (opts.strict || scenario_mapping.is_some_and(crate::scenarios::Mapping::enforces))
+    if (opts.strict || scenario.is_some_and(crate::scenarios::ScenarioDisposition::blocks))
         && !(doc.is_strict_clean() && doc.verify_chain(doc.prev_hash.as_deref()))
     {
         eprintln!(
@@ -123,6 +125,15 @@ pub(super) fn write_evidence(
         );
         if all_unrunnable(report) {
             return Err(unrunnable_error(report));
+        }
+        // Name the contract failure instead of the generic "weak evidence": an
+        // enforced scenario that did not pass is the reason this artifact is
+        // not clean, and the operator needs the scenario ids to act.
+        if let Some(blocking) = scenario.filter(|disposition| disposition.blocks()) {
+            return Err(CliError::Verify(anyhow::anyhow!(
+                "scenario check(s) failed: {}",
+                blocking.blocking().join(", ")
+            )));
         }
         return Err(CliError::Verify(anyhow::anyhow!("weak evidence")));
     }
