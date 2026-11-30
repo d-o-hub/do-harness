@@ -4,10 +4,25 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use do_harness_sensor::{MANIFEST_NAME, ManifestError};
+use serde::Deserialize;
 use toml::Value;
 
-const MANIFEST: &str = MANIFEST_NAME;
+const MANIFEST: &str = "sensor-plugin.toml";
+const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct Manifest {
+    schema_version: u32,
+    plugins: Vec<Plugin>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plugin {
+    name: String,
+    argv: Vec<String>,
+}
 
 pub(super) fn resolve(root: &Path, document: &mut Value) -> Result<bool> {
     let Some(sensors) = document.get_mut("sensors").and_then(Value::as_array_mut) else {
@@ -56,10 +71,37 @@ fn load_manifest(root: &Path) -> Result<BTreeMap<String, Vec<String>>> {
     }
     let content = std::fs::read_to_string(&path)
         .with_context(|| format!("cannot read sensor plugin manifest {}", path.display()))?;
-    let manifest = do_harness_sensor::Manifest::parse(&content).map_err(|error| match error {
-        ManifestError::InvalidToml { source } => anyhow::Error::new(source)
-            .context(format!("invalid sensor plugin manifest {}", path.display())),
-        other => anyhow::anyhow!("{other}"),
-    })?;
-    Ok(manifest.into_entries())
+    let manifest: Manifest = toml::from_str(&content)
+        .with_context(|| format!("invalid sensor plugin manifest {}", path.display()))?;
+    if manifest.schema_version != SCHEMA_VERSION {
+        bail!(
+            "unsupported sensor plugin schema version {}",
+            manifest.schema_version
+        );
+    }
+    let mut entries = BTreeMap::new();
+    for plugin in manifest.plugins {
+        if plugin.name.is_empty()
+            || !plugin
+                .name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+        {
+            bail!("invalid sensor plugin name '{}'", plugin.name);
+        }
+        if plugin
+            .argv
+            .first()
+            .is_none_or(|program| program.trim().is_empty())
+        {
+            bail!(
+                "sensor plugin '{}' must declare a program in argv",
+                plugin.name
+            );
+        }
+        if entries.insert(plugin.name.clone(), plugin.argv).is_some() {
+            bail!("duplicate sensor plugin '{}'", plugin.name);
+        }
+    }
+    Ok(entries)
 }
