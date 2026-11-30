@@ -75,7 +75,11 @@ the `nested-build-isolation` skill documents the rule and the
 `no_profraw_litter_beside_sources` guard enforces it in the `coverage` sensor.
 
 The top-level `[env]` table in `do-harness.toml` sets variables applied to
-every sensor process; values override inherited variables of the same name.
+every sensor process; values override inherited variables of the same name, and
+they are applied *after* `environment-allowlist` copying, so a configured value
+wins even when the caller's value was filtered out. Whether a variable reaches the
+sensor at all is the allowlist's decision; which value wins is `[env]`'s. Remove
+the key from `[env]` to let the caller's value through.
 `do-harness setup web` writes the web pack's `WEB_AUDIT_*` values there. As
 with any environment, values that reach retained output are redacted per the
 secret-name rules below.
