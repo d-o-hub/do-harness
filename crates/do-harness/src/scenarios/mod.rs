@@ -258,11 +258,9 @@ impl Mapping {
                     scenario.expected
                 );
                 match (&scenario.sensor, &scenario.test_id) {
-                    (None, None) => {
-                        // Declared but unmapped: nothing to bind and nothing to
-                        // prove. Reported as `unmapped`, never passed.
-                        continue;
-                    }
+                    // Declared but unmapped: nothing to bind and nothing to
+                    // prove. Reported as `unmapped`, never passed.
+                    (None, None) => {}
                     (Some(sensor), Some(test_id)) => {
                         ensure!(
                             set.contains(sensor),
@@ -437,7 +435,7 @@ impl ScenarioDisposition {
         if self.enforced && self.blocks() {
             "fail".clone_into(&mut document.summary.verdict);
         }
-        document.scenario_results = self.results.clone();
+        document.scenario_results.clone_from(&self.results);
     }
 }
 

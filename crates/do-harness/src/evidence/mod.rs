@@ -459,11 +459,10 @@ fn output_sha256(output: &str) -> String {
 /// present but unusable marker) instead of being skipped. Consumers treat null
 /// as `unknown`, never as absent.
 pub(crate) fn coverage_from_output(output: &str) -> Option<serde_json::Value> {
-    let rest = output.lines().rev().find_map(|line| {
-        line.trim_start()
-            .strip_prefix("COVERAGE:")
-            .map(|rest| rest.trim())
-    })?;
+    let rest = output
+        .lines()
+        .rev()
+        .find_map(|line| line.trim_start().strip_prefix("COVERAGE:").map(str::trim))?;
     Some(serde_json::from_str(rest).unwrap_or(serde_json::Value::Null))
 }
 

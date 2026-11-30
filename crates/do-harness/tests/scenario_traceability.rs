@@ -55,10 +55,11 @@ fn repo(sensors: &[Sensor<'_>], mapping: &str) -> (tempfile::TempDir, PathBuf) {
             "--ignored".to_owned(),
             "--nocapture".to_owned(),
         ]);
-        config.push_str(&format!(
-            "[[sensors]]\nname = \"{}\"\nargv = [{argv}]\nwhen-changed = [\"src/**/*.rs\"]\n",
-            sensor.name
-        ));
+        config.push_str("[[sensors]]\nname = \"");
+        config.push_str(sensor.name);
+        config.push_str("\"\nargv = [");
+        config.push_str(&argv);
+        config.push_str("]\nwhen-changed = [\"src/**/*.rs\"]\n");
     }
     std::fs::write(root.join("do-harness.toml"), config).unwrap();
     git(&root, &["init", "-q"]);
@@ -286,7 +287,9 @@ fn guard_repo(contract_version: Option<&str>) -> (tempfile::TempDir, PathBuf) {
     .unwrap();
     let mut config = String::from("language = \"generic\"\n");
     if let Some(version) = contract_version {
-        config.push_str(&format!("contract_version = \"{version}\"\n"));
+        config.push_str("contract_version = \"");
+        config.push_str(version);
+        config.push_str("\"\n");
     }
     std::fs::write(root.join("do-harness.toml"), config).unwrap();
     (dir, root)
@@ -342,4 +345,44 @@ fn scenario_guard_reject() {
 fn scenario_guard_malformed() {
     emit(r#"{"id":"scenario_guard_malformed","branch":"accept","outcome":"passed"}"#);
     println!("COVERAGE: {{not json");
+}
+
+/// A dry run executes nothing, so it can never satisfy an enforced scenario —
+/// and it must not write an artifact that a later `status` could read as green.
+#[test]
+fn an_enforced_mapping_is_never_passed_by_a_dry_run() {
+    let mapping = format!(
+        r#"{{"schema_version":1,"signal_set":"verification","enforce":true,
+        "requirements":[{{"id":"guard.add","source":"plans/contract.md",
+        "scenarios":[{}]}}]}}"#,
+        binding(
+            "guard.add.accept",
+            "guard",
+            "scenario_guard_accept",
+            "accept"
+        )
+    );
+    let (_dir, root) = repo(
+        &[Sensor {
+            name: "guard",
+            child: "scenario_guard_accept",
+        }],
+        &mapping,
+    );
+    let (code, out, err) = run(harness(&root).args([
+        "verify",
+        "--set",
+        "verification",
+        "--dry-run",
+        "--format",
+        "json",
+    ]));
+    assert_eq!(code, Some(1), "{out}\n{err}");
+    assert!(
+        !root.join(".do-harness/evidence.verification.json").exists(),
+        "a dry run must write no evidence a later status could read"
+    );
+    // The sensor itself never ran, so the row cannot be a pass.
+    let report = status(&root, 1);
+    assert_eq!(report["state"], "missing", "{report}");
 }
