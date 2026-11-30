@@ -54,6 +54,14 @@ on:
 permissions:
   contents: read
 
+# A release must not be able to write the default-branch cache scope: the
+# payload is a commit pin, and a cache written by it could later be restored by
+# a privileged workflow. `read` keeps the warming benefit of a restore while
+# the scoped cache token refuses every save (GitHub: "Controlling cache access
+# with cache-mode"). The save is skipped with an informational message, so
+# `Swatinem/rust-cache` still restores what a push workflow cached.
+cache-mode: read
+
 env:
   CARGO_BUILD_JOBS: "2"
   CARGO_INCREMENTAL: "0"

@@ -101,6 +101,39 @@ success, so an unattested Release cannot be published. The workflow linters
 no-write property is a workflow-order fact that only the authorized dry run can
 prove (§6).
 
+### The CodeQL cache-poisoning alerts are a model false positive
+
+PR #685's first CodeQL analysis reported 14 `actions/cache-poisoning/poisonable-step`
+alerts, all on `release.yml`'s payload checkouts. Two independent upstream
+reports establish the cause, both fetched and read on 2026-11-30:
+
+- [github/codeql#23176](https://github.com/github/codeql/issues/23176) is the
+  same shape: a resolver proves a trusted `main` commit, and the checkout is
+  reported anyway because `UntrustedCheckoutQuery.qll` classifies any
+  `needs.*.outputs.*` field whose name matches `head|sha|commit` as a PR-head
+  source, independently of the taint flow. A CodeQL maintainer replied that the
+  report is acknowledged as a false positive and that fixing it "is not a
+  current product priority".
+- [github/codeql#23006](https://github.com/github/codeql/issues/23006) shows the
+  query also ignores the backend-enforced `cache-mode` (fix in progress in
+  [github/codeql#22613](https://github.com/github/codeql/pull/22613)).
+
+What our own model proves, and what the query cannot see: candidate mode requires
+the checkout to be the *current* green `main` commit with a successful
+`verify.yml` push run; recovery resolves an existing tag's peeled commit and the
+Release's immutable asset set; both paths require repository write access to
+dispatch. The real capability the query is about — saving into the default-branch
+cache scope — is removed by the workflow's new `cache-mode: read`
+([GitHub: cache-mode](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#controlling-cache-access-with-cache-mode)):
+the scoped cache token refuses every save, and a skipped save only logs an
+informational message. `actionlint` 1.7.7 predates the key, so its scoped ignore
+lives in `.github/actionlint.yaml` beside the existing `queue` ignore.
+
+Residual uncertainty, stated rather than hidden: the deployed query does not yet
+credit `cache-mode`, so the pull-request check stays red until the alerts are
+dismissed as false positives or the upstream fix ships. A dismissal records this
+reasoning on the alert; it does not change what the workflow is allowed to do.
+
 ## 4. Completion is a receipt, not a tag or a Release
 
 `auto-release` used to derive from `gh release list --exclude-drafts`. A Release
