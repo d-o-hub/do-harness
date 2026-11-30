@@ -221,3 +221,51 @@ fn a_captured_status_snapshot_agrees_with_its_artifact() {
     .unwrap();
     assert_eq!(binding["task_id"], 1);
 }
+
+/// One captured attempt renders the same association from its artifact alone
+/// and together with the status snapshot captured beside it, and rendering
+/// writes nothing back to either file.
+#[test]
+fn a_capture_renders_from_its_evidence_and_with_its_status_snapshot() {
+    let fixture = fixture();
+    let root = &fixture.root;
+    let (code, _, stderr) = run(harness(root).args(["task", "add", "render capture"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let evidence = capture_session(root, "client-a", "session-render");
+    let status = evidence.parent().unwrap().join("status.json");
+    let before = (
+        std::fs::read(&evidence).unwrap(),
+        std::fs::read(&status).unwrap(),
+    );
+    for args in [
+        vec!["timeline", "--evidence", arg(&evidence), "--format", "json"],
+        vec![
+            "timeline",
+            "--evidence",
+            arg(&evidence),
+            "--status",
+            arg(&status),
+            "--format",
+            "json",
+        ],
+    ] {
+        let (code, stdout, stderr) = run(harness(root).args(&args));
+        assert_eq!(code, Some(0), "{args:?}\n{stdout}\n{stderr}");
+        let report: Value = serde_json::from_str(&stdout).unwrap();
+        let attempt = &report["attempts"][0];
+        assert_eq!(attempt["task_id"], 1, "{report}");
+        assert_eq!(attempt["session"]["client"], "client-a", "{report}");
+        assert_eq!(
+            attempt["session"]["session_id"], "session-render",
+            "{report}"
+        );
+    }
+    assert_eq!(
+        before,
+        (
+            std::fs::read(&evidence).unwrap(),
+            std::fs::read(&status).unwrap()
+        ),
+        "rendering must not rewrite the captured artifact or its status snapshot"
+    );
+}
