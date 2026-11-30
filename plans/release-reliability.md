@@ -143,11 +143,24 @@ SDK registry variables are enabled only after that receipt exists.
 
 ## 6. Live proof still required
 
-The repository-local resolver proof is hermetic (temporary Git refs, captured API
-shapes) and covers: annotated tag vs same-name branch, a moved `main`, a SHA
-mismatch, an unreadable remote, an existing Release that is mutable or
-differently asseted, a 403 that is not a 404, and every incomplete receipt shape.
-What only a real run can prove, in this order, each needing authorization:
+The repository-local proof is hermetic (temporary Git refs, captured API shapes).
+Covered by a test, one case per line:
+
+| Fact | Case |
+| --- | --- |
+| an annotated tag and a same-name branch resolve to the tag's commit | `test_an_annotated_tag_resolves_to_its_commit`, `test_a_branch_sharing_a_tags_name_never_resolves_the_tag` |
+| a candidate must be the current green `main` commit | `test_candidate_requires_the_green_current_main_commit`, `test_candidate_refuses_a_moved_main`, `test_candidate_refuses_an_ungated_commit` |
+| a candidate never moves an existing tag | `test_candidate_refuses_an_existing_tag`, `test_candidate_refuses_a_guessed_tag_shape` |
+| a dispatch must run on `main`; a tag push compares the tag with the committed SHA | `test_dispatch_must_run_on_main`, `test_a_tag_push_compares_the_tag_with_the_pushed_commit` |
+| an unreadable remote or API is never a verdict, and 403 is not 404 | `test_an_unreadable_remote_is_not_a_verdict`, `test_a_403_is_not_read_as_an_absent_release`, `test_a_404_is_an_absent_release` |
+| an existing Release must be immutable with exactly the expected assets | `test_existing_release_must_be_immutable_and_exactly_asseted` |
+| a receipt needs the exact assets, a success status from the bot, and a successful release run at that commit | `test_receipt_requires_a_complete_verified_release`, `test_receipt_refuses_every_incomplete_shape`, `test_receipt_treats_a_malformed_target_as_unreadable` |
+
+Not expressible hermetically, because they are workflow ordering rather than
+resolver facts — a failed or missing build, an untagged dry run writing nothing,
+a skipped enabled SDK channel, and a second upload on reuse are decided by job
+`needs`/`if` edges and by the shell steps that call the helper. What only a real
+run can prove, in this order, each needing authorization:
 
 1. an untagged `release.yml` dry run: five builds, no tag, no publish, no receipt;
 2. an approved tagged recovery of v0.7.0: unchanged assets, unchanged tag, a
