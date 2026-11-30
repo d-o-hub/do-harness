@@ -1,6 +1,6 @@
 # Canonical evidence freshness
 
-Evidence schema v5 adds `input_manifest`, identified by
+Evidence schema v6 adds scenario traceability rows; v5 added `input_manifest`, identified by
 `sha256-canonical-inputs-v2`. Verify, status, input reuse and task transitions
 share the identity. Manifests name selected sensors, declarations, digests,
 revision and branch. A resolved `--since` selection (mode, requested ref, and
@@ -63,7 +63,9 @@ which refuses to write a region another handle has locked.
 Create `plans/verification-scenarios.json` to map specific requirements to
 executed tests for one named verification signal set. The schema names a
 repository-relative specification file, a unique requirement and scenario
-ID, a sensor in the set, an exact runner test ID, and the expected branch.
+ID, a sensor in the set, an exact runner test ID, and the expected branch. The
+mapping is read as one bounded (256 KiB) regular file; a symlinked, oversized, or
+invalid policy is a configuration error rather than an empty inventory.
 
 <!-- example: id=evidence_scenario_mapping classification=illustrative reason="Versioned scenario mapping for an optional verification set" -->
 ```json
@@ -74,28 +76,61 @@ ID, a sensor in the set, an exact runner test ID, and the expected branch.
   "requirements": [{
     "id": "task.advance",
     "source": "plans/task-policy.md",
+    "required_branches": ["accept", "reject"],
     "scenarios": [{
       "id": "task.advance.stale",
       "expected": "reject",
       "sensor": "task-contract",
       "test_id": "task_contract::rejects_stale_evidence"
+    }, {
+      "id": "task.advance.fresh",
+      "expected": "accept",
+      "sensor": "task-contract",
+      "test_id": "task_contract::accepts_fresh_evidence"
     }]
   }]
 }
 ```
 
-Adapt the runner's actual results to a final `COVERAGE:` JSON line. Give it
-`scenario_schema_version` of `1` and a `tests` array. Each test record carries
-its `id`, observed `branch` (`accept` or `reject`), and `outcome` (`passed`,
-`failed`, or `skipped`). A passing sensor without the mapped test produces
-`not_run` or `unknown`. The evidence artifact and `status --format json`
-expose the recorded outcomes in `scenario_results`. A stale status means
-those outcomes describe an earlier input snapshot.
+`required_branches` lists the branches the requirement must demonstrate; a
+declared branch with no scenario is invalid configuration, not a silently absent
+row. One scenario per branch per requirement, and `sensor`/`test_id` are declared
+together or not at all. A scenario declared without a binding is inventoried as
+`unmapped`: it is reported, never counted as passed, and it binds no sensor, so it
+contributes nothing to change selection.
 
-`enforce` defaults to false. Turning it on requires every mapped scenario to
-pass for that set. Specification and mapping files contribute to freshness and
-change selection for the bound sensors. This reporting contract trusts the
-configured sensor process to report the actual test execution and outcome.
+Adapt the runner's actual results to a final `COVERAGE:` JSON line. Give it
+`scenario_schema_version` of `1` and a `tests` array of at most 4096 rows. Each
+test record carries its `id`, observed `branch` (`accept` or `reject`), and
+`outcome` (`passed`, `failed`, or `skipped`). Only the *last* marker is read: a
+trailing marker that does not parse is `unknown` rather than a fallback to an
+earlier valid report, and a report with duplicate or invalid ids, a wrong schema
+version, or too many rows is `unknown` for that sensor. A passing sensor whose
+report omits the mapped test produces `not_run`; a scenario the sensor never
+executed (not selected, reused, skipped, or zero tests) is `not_run` too. Only an
+executed, passing sensor that reports the exact test id on the expected branch
+yields `passed`.
+
+The evidence artifact, `verify --format json`, and `status --format json` expose
+the same rows in `scenario_results` — computed once, before the report is
+printed, so the printed verdict and the sealed artifact cannot disagree. A stale
+status means those outcomes describe an earlier input snapshot.
+
+`enforce` defaults to false and applies to exactly the declared signal set.
+Turning it on requires every declared scenario to pass: `unmapped`, `unknown`,
+`skipped`, `not_run`, and `failed` all keep the set red, `verify` exits 1 with
+`scenario check(s) failed`, and `status` reports `scenario_checks_failed`.
+Advisory mappings report the identical rows and change no verdict. An enforced
+set is only green with rows for the *exact configured inventory*: a subset or a
+superset recorded under a different mapping is `scenario_evidence_missing`, not
+green. Specification and mapping files contribute to freshness and change
+selection for the bound sensors. This reporting contract trusts the configured
+sensor process to report the actual test execution and outcome — it is a
+traceability check, not an execution sandbox.
+
+Evidence schema v6 is the first to carry this shape (`unmapped`, optional
+`sensor`/`test_id`). v3–v5 artifacts still parse and still qualify; freshness
+stays a fingerprint decision, so an older artifact is read, not rejected.
 
 Task advance and completion check current required named-sensor input
 identities, task method/index, and the latest task-scoped beat's status, exit
@@ -122,16 +157,36 @@ to the method as a whole.
     "subtask": "verify-sensors",
     "all": [{"predicate": "sensor.fresh_pass", "sensor": "test"}],
     "otherwise": "reject"
+  }, {
+    "method": "vertical-event-slice",
+    "transition": "add",
+    "all": [{"predicate": "config.contract_version", "version": "0.2.0"}],
+    "otherwise": "reject"
   }]
 }
 ```
 
-The predicate reads the latest beat recorded for the task and checks it against
-the current sensor inputs. A fresh nonzero exit rejects the predicate. Missing,
-unbound, or stale evidence yields an unknown result. Enforced bindings require
-every predicate to pass inside the task write transaction. `"mode": "advisory"`
-prints the same observations while the existing task gates decide the outcome.
-Dry runs evaluate the same bindings without advancing or completing the task.
+An `add` binding is method-level (it cannot name a subtask) and may only use
+`config.contract_version`: a task that does not exist yet has no task-scoped
+evidence, so `sensor.fresh_pass` there is a configuration error. A matching
+declared `contract_version` is `satisfied`; a different one is `rejected`
+(`contract_version_mismatch`); an absent or unreadable one is `unknown`
+(`contract_version_unavailable`), which fails closed. `task add --dry-run`
+performs the same validation and the same guard with no migration and no write,
+and the real insert re-evaluates the guard inside its transaction, so a policy or
+version edit during the write rolls the task and its event back.
+
+The `sensor.fresh_pass` predicate reads the latest beat recorded for the task and
+checks it against the current sensor inputs. A fresh nonzero exit rejects the
+predicate. Missing, unbound, or stale evidence yields an unknown result. Enforced
+bindings require every predicate to pass, in declaration order, inside the task
+write transaction; a policy larger than 256 KiB, a symlinked or non-regular file,
+a duplicate binding, and an empty conjunction are configuration errors.
+`"mode": "advisory"` prints the same observations while the existing task gates
+decide the outcome, and it never overrides them. Dry runs evaluate the same
+bindings without advancing or completing the task. `task context` reports the
+same typed rows read-only, through the same evaluator, so diagnostics can never
+disagree with the transition they explain.
 The current pilot uses local task evidence for advances and completion. Its
 policy file defines observations to require and grants no external authority.
 

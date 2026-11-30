@@ -68,11 +68,16 @@ fn evaluate(
     }
 }
 
-/// Evaluate task-scoped guard evidence without changing the task.
+/// Read the task-scoped guard verdicts without enforcing them.
+///
+/// This is the observation half of [`check_task_guards`], shared with read-only
+/// projections (`task context`) so diagnostics see exactly the rows an enforced
+/// transition would evaluate. It never writes and never fails on an unsatisfied
+/// predicate — only on a database error.
 ///
 /// # Errors
-/// Returns an error on database failure or if an enforced predicate cannot pass.
-pub async fn check_task_guards(
+/// Returns an error when a task-scoped beat cannot be read.
+pub async fn observe_task_guards(
     conn: &Connection,
     id: i64,
     inputs: &[TaskGuardInput],
@@ -89,6 +94,25 @@ pub async fn check_task_guards(
             reason,
         });
     }
+    Ok(decisions)
+}
+
+/// Evaluate task-scoped guard evidence without changing the task.
+///
+/// The enforced half of the guard: it observes the same rows
+/// [`observe_task_guards`] returns and then refuses a transition when an
+/// enforced predicate is not `Satisfied`. The observation is kept in the error
+/// path's vocabulary (`rejected`/`unknown` plus the stable reason) so a caller
+/// can report *why* without re-reading beats.
+///
+/// # Errors
+/// Returns an error on database failure or if an enforced predicate cannot pass.
+pub async fn check_task_guards(
+    conn: &Connection,
+    id: i64,
+    inputs: &[TaskGuardInput],
+) -> Result<Vec<TaskGuardDecision>> {
+    let decisions = observe_task_guards(conn, id, inputs).await?;
     let failures = decisions
         .iter()
         .filter_map(|decision| {

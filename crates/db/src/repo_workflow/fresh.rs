@@ -170,4 +170,65 @@ mod tests {
         );
         assert_eq!(crate::list_all_events(&conn).await.unwrap().len(), 1);
     }
+
+    fn new_task(title: &str) -> crate::NewTask<'_> {
+        crate::NewTask {
+            title,
+            method: None,
+            subtask_index: 0,
+            precondition: None,
+            parent_id: None,
+        }
+    }
+
+    /// A guard fact that changes across the insert is a race, not a pass: the
+    /// task, its event, and the policy identity are written together or not at
+    /// all.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_guard_fact_change_rolls_back_the_insert() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = crate::connect_and_migrate(dir.path()).await.unwrap();
+        let observations = Cell::new(0);
+        let result = crate::insert_task_with_guard_snapshot(&conn, &new_task("drift"), || {
+            observations.set(observations.get() + 1);
+            Ok(observations.get())
+        })
+        .await;
+        assert!(
+            result.is_err(),
+            "a changed guard fact must refuse the insert"
+        );
+        assert_eq!(observations.get(), 2, "both observations are taken");
+        assert_eq!(crate::list_tasks(&conn).await.unwrap(), Vec::new());
+        assert_eq!(crate::list_all_events(&conn).await.unwrap(), Vec::new());
+    }
+
+    /// A snapshot that refuses on its first observation writes nothing at all:
+    /// the refusal happens inside the transaction, before the row.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_refused_guard_snapshot_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = crate::connect_and_migrate(dir.path()).await.unwrap();
+        let result = crate::insert_task_with_guard_snapshot(&conn, &new_task("refused"), || {
+            Err::<(), _>(DbError::Invariant("guard refused".into()))
+        })
+        .await;
+        assert!(result.is_err());
+        assert_eq!(crate::list_tasks(&conn).await.unwrap(), Vec::new());
+        assert_eq!(crate::list_all_events(&conn).await.unwrap(), Vec::new());
+    }
+
+    /// The ungated insert still stores a task and its event, so the wrapper
+    /// cannot make every write depend on a guard.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_ungated_insert_still_writes_the_task_and_its_event() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = crate::connect_and_migrate(dir.path()).await.unwrap();
+        let (id, event) = crate::insert_task_with_event(&conn, &new_task("plain"))
+            .await
+            .unwrap();
+        assert_eq!(id, 1);
+        assert!(matches!(event, WorkflowEvent::TaskAdded(_)));
+        assert_eq!(crate::list_all_events(&conn).await.unwrap().len(), 1);
+    }
 }

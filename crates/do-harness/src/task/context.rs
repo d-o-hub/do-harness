@@ -29,6 +29,7 @@ const MAX_FAILURES: usize = 10;
 const MAX_TRACES: usize = 10;
 const MAX_CHANGED_PATHS: usize = 20;
 const MAX_SKILLS: usize = 5;
+const MAX_GUARD_ROWS: usize = 16;
 const MAX_FIELD_CHARS: usize = 240;
 
 /// One bounded section plus what the budget dropped.
@@ -258,6 +259,21 @@ pub struct Unknown {
     pub reason: &'static str,
 }
 
+/// One applicable task guard and its task-scoped verdict.
+#[derive(Debug, Clone, Serialize)]
+pub struct GuardRow {
+    /// The predicate the binding evaluates (`sensor.fresh_pass`).
+    pub predicate: &'static str,
+    /// The sensor the guard requires fresh evidence from.
+    pub sensor: String,
+    /// Whether a non-`satisfied` verdict blocks the transition.
+    pub enforce: bool,
+    /// `satisfied`, `rejected`, or `unknown`.
+    pub verdict: &'static str,
+    /// Stable machine-readable reason.
+    pub reason: &'static str,
+}
+
 /// The complete `task context --format json` document.
 #[derive(Debug, Clone, Serialize)]
 pub struct ContextDocument {
@@ -273,6 +289,12 @@ pub struct ContextDocument {
     pub step: Option<StepView>,
     /// Gating criteria, absent when the task cannot be read.
     pub gating: Option<Gating>,
+    /// Guards that apply to this task's next transition, with the verdict the
+    /// enforced writer would compute. Read-only observations, never commands,
+    /// and omitted when the method declares none. The field is additive: a
+    /// reader of `schema_version` 1 that ignores it loses nothing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guards: Vec<GuardRow>,
     /// Product acceptance criteria (always unavailable today).
     pub acceptance_criteria: AcceptanceCriteria,
     /// Freshness summary.

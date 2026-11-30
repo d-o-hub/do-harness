@@ -147,6 +147,11 @@ pub async fn task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Result<
             precondition,
         } => {
             if dry_run {
+                // The same method/title/parent validation and the same `add`
+                // guard as the real path, with no migration and no write: a dry
+                // run that reports success for a task the insert would refuse is
+                // worse than no dry run.
+                task::preview_add(root, &title, method.as_deref(), parent).await?;
                 println!("Dry run: would add task: {title}");
                 return Ok(());
             }

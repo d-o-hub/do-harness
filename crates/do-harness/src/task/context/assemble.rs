@@ -9,7 +9,7 @@ use super::actions::{evidence_view, failures, next_action, traces};
 use super::workspace::{clean, ranked_skills, workspace_view};
 use super::{
     AcceptanceCriteria, Budget, CONTEXT_SCHEMA_VERSION, ContextDocument, Database, Gating,
-    MAX_FIELD_CHARS, SensorFreshness, StepView, TaskIdentity, Unknown,
+    GuardRow, MAX_FIELD_CHARS, MAX_GUARD_ROWS, SensorFreshness, StepView, TaskIdentity, Unknown,
 };
 
 /// Assembles the full projection for an existing task.
@@ -23,6 +23,7 @@ pub(super) async fn assemble(
 ) -> Result<ContextDocument> {
     let scope = format!("task:{id}");
     let (step, gating) = step_and_gating(root, conn, task, id).await?;
+    let (guards, guard_gap) = guard_rows(root, conn, task, id).await;
     let evidence = evidence_view(&gating, id);
     let next_action = next_action(task, &step, &gating, &evidence, id);
     let failures = failures(conn, &scope).await?;
@@ -66,6 +67,12 @@ pub(super) async fn assemble(
             reason: "catalog_unreadable",
         });
     }
+    if let Some(reason) = guard_gap {
+        unknowns.push(Unknown {
+            section: "guards",
+            reason,
+        });
+    }
 
     Ok(ContextDocument {
         schema_version: CONTEXT_SCHEMA_VERSION,
@@ -85,6 +92,7 @@ pub(super) async fn assemble(
         }),
         step: Some(step),
         gating: Some(gating),
+        guards,
         acceptance_criteria: AcceptanceCriteria {
             available: false,
             reason: "not_recorded",
@@ -206,6 +214,78 @@ async fn step_and_gating(
             reason,
         },
     ))
+}
+
+/// Reads the guards that apply to this task's next transition.
+///
+/// The rows come from the same evaluator the enforced writer uses
+/// (`observe_task_guards` over the policy-derived inputs), so a diagnostic can
+/// never disagree with the transition it explains. Nothing here writes, and a
+/// task-scoped beat that cannot be read becomes an `unknown` gap rather than a
+/// silent empty list.
+async fn guard_rows(
+    root: &Path,
+    conn: &do_harness_db::Connection,
+    task: &TaskRecord,
+    id: i64,
+) -> (Vec<GuardRow>, Option<&'static str>) {
+    if matches!(task.status, TaskState::Done | TaskState::Failed) || task.method.is_none() {
+        return (Vec::new(), None);
+    }
+    let bytes = match std::fs::read(root.join("do-harness.toml")) {
+        Ok(bytes) => Some(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return (Vec::new(), Some("policy_unreadable")),
+    };
+    let cfg = match &bytes {
+        Some(bytes) => match std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| crate::config::parse_at(root, text).ok())
+        {
+            Some(cfg) => cfg,
+            None => return (Vec::new(), Some("policy_unreadable")),
+        },
+        None => crate::config::rust_default(),
+    };
+    let Ok(methods) = crate::methods::load_methods_sync(root) else {
+        return (Vec::new(), Some("method_policy_unreadable"));
+    };
+    let index = usize::try_from(task.subtask_index).unwrap_or(usize::MAX);
+    let past_all =
+        crate::methods::find_method(&methods, task.method.as_deref().unwrap_or_default())
+            .is_none_or(|method| index >= method.subtasks.len());
+    let Ok((_, inputs)) =
+        crate::task::guards::snapshot(root, task, past_all, &methods, &cfg, bytes.as_deref())
+    else {
+        return (Vec::new(), Some("guard_policy_unreadable"));
+    };
+    if inputs.is_empty() {
+        return (Vec::new(), None);
+    }
+    let Ok(decisions) = do_harness_db::observe_task_guards(conn, id, &inputs).await else {
+        return (Vec::new(), Some("guard_evidence_unreadable"));
+    };
+    let mut rows: Vec<GuardRow> = decisions
+        .into_iter()
+        .map(|decision| GuardRow {
+            predicate: "sensor.fresh_pass",
+            sensor: decision.sensor,
+            enforce: decision.enforce,
+            verdict: match decision.verdict {
+                do_harness_db::TaskGuardVerdict::Satisfied => "satisfied",
+                do_harness_db::TaskGuardVerdict::Rejected => "rejected",
+                do_harness_db::TaskGuardVerdict::Unknown => "unknown",
+            },
+            reason: decision.reason,
+        })
+        .collect();
+    let gap = if rows.len() > MAX_GUARD_ROWS {
+        rows.truncate(MAX_GUARD_ROWS);
+        Some("guards_truncated")
+    } else {
+        None
+    };
+    (rows, gap)
 }
 
 /// A step/gating pair for a task whose current step cannot be resolved.

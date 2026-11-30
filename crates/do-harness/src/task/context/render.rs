@@ -24,6 +24,7 @@ fn text(doc: &ContextDocument) -> String {
     let mut out = String::new();
     header(&mut out, doc);
     gating(&mut out, doc);
+    guards(&mut out, doc);
     summary(&mut out, doc);
     failures(&mut out, doc);
     traces(&mut out, doc);
@@ -51,6 +52,24 @@ fn header(out: &mut String, doc: &ContextDocument) {
             total,
             step.sensor.as_deref().unwrap_or("-"),
             step.state
+        );
+    }
+}
+
+fn guards(out: &mut String, doc: &ContextDocument) {
+    if doc.guards.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "guards:");
+    for guard in &doc.guards {
+        let _ = writeln!(
+            out,
+            "  guard {}({}) {}: {}/{}",
+            guard.predicate,
+            guard.sensor,
+            if guard.enforce { "enforce" } else { "advisory" },
+            guard.verdict,
+            guard.reason
         );
     }
 }
