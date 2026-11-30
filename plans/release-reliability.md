@@ -159,7 +159,9 @@ Covered by a test, one case per line:
 | a dispatch must run on `main`; a tag push compares the tag with the committed SHA | `test_dispatch_must_run_on_main`, `test_a_tag_push_compares_the_tag_with_the_pushed_commit` |
 | an unreadable remote or API is never a verdict, and 403 is not 404 | `test_an_unreadable_remote_is_not_a_verdict`, `test_a_403_is_not_read_as_an_absent_release`, `test_a_404_is_an_absent_release` |
 | an existing Release must be immutable with exactly the expected assets | `test_existing_release_must_be_immutable_and_exactly_asseted` |
-| a receipt needs the exact assets, a success status from the bot, and a successful release run at that commit | `test_receipt_requires_a_complete_verified_release`, `test_receipt_refuses_every_incomplete_shape`, `test_receipt_treats_a_malformed_target_as_unreadable` |
+| a receipt needs the exact assets, a success status from the bot, and a successful `release.yml` run at that status's target | `test_receipt_requires_a_complete_verified_release`, `test_receipt_refuses_every_incomplete_shape`, `test_receipt_treats_a_malformed_target_as_unreadable` |
+| a dispatched run reports the dispatched ref, not the release commit, so a receipt must not compare them | `test_receipt_accepts_a_dispatched_run_whose_head_is_the_dispatch_ref` |
+| `auto-release.yml` cannot stand in for `release.yml` as a receipt's target | `test_receipt_refuses_every_incomplete_shape` (the file name is compared, not a substring) |
 
 Not expressible hermetically, because they are workflow ordering rather than
 resolver facts — a failed or missing build, an untagged dry run writing nothing,

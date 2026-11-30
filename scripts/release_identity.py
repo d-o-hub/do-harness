@@ -347,10 +347,19 @@ def receipt(repo: str, tag: str, api: GithubApi) -> str | None:
     if not match or f"/{repo}/" not in target:
         raise FactsError(f"status {context} targets {target!r}, not a run of {repo}")
     run = api.run(match.group(1))
-    if run.get("conclusion") != "success" or run.get("head_sha") != commit:
+    if run.get("conclusion") != "success":
         return None
+    # The run's `head_sha` is deliberately NOT compared with the tag's commit: a
+    # `workflow_dispatch` run reports the dispatched ref (`main`), not the commit
+    # it released, so an equality test would reject every candidate and recovery
+    # receipt as soon as `main` advanced. The binding is the status placement —
+    # it is written on the tag's commit by the only job that resolves that tag —
+    # plus the run's own identity below.
     workflow_path = str(run.get("path") or "")
-    if RELEASE_WORKFLOW not in workflow_path:
+    # Compare the file name, not a substring: `.github/workflows/auto-release.yml`
+    # contains `release.yml`, and accepting it would let a preparation run stand in
+    # for the pipeline that actually released.
+    if workflow_path.rsplit("/", 1)[-1] != RELEASE_WORKFLOW:
         raise FactsError(f"status {context} targets {workflow_path!r}, not {RELEASE_WORKFLOW}")
     return tag
 

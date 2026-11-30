@@ -497,10 +497,10 @@ class ReleaseIdentity(unittest.TestCase):
                 "releases": {"v1.2.3": complete["release"]},
                 "statuses": [{**status, "state": "failure"}],
             },
-            "success at another sha": {
+            "a run of another workflow": {
                 "releases": {"v1.2.3": complete["release"]},
                 "statuses": [status],
-                "runs": {"42": {**complete["run"], "head_sha": "1" * 40}},
+                "runs": {"42": {**complete["run"], "path": ".github/workflows/auto-release.yml"}},
             },
             "failed run": {
                 "releases": {"v1.2.3": complete["release"]},
@@ -510,8 +510,32 @@ class ReleaseIdentity(unittest.TestCase):
         }
         for label, overrides in cases.items():
             overrides.setdefault("commits", {"v1.2.3": complete["sha"]})
+            if label == "a run of another workflow":
+                with self.assertRaises(ri.FactsError):
+                    ri.receipt("acme/widget", "v1.2.3", Api(**overrides))
+                continue
             api = Api(**overrides)
             self.assertEqual(ri.receipt("acme/widget", "v1.2.3", api), None, label)
+
+    def test_receipt_accepts_a_dispatched_run_whose_head_is_the_dispatch_ref(self):
+        """A `workflow_dispatch` run reports the dispatched ref, not the release
+        commit, so a receipt must not compare them — every candidate and recovery
+        receipt would be rejected as soon as `main` advanced."""
+        complete = _complete_release("v1.2.3", self.facts.main)
+        api = Api(
+            releases={"v1.2.3": complete["release"]},
+            commits={"v1.2.3": complete["sha"]},
+            statuses=[
+                {
+                    "context": complete["context"],
+                    "state": "success",
+                    "creator": {"login": ri.VERIFIED_BY},
+                    "target_url": complete["target"],
+                }
+            ],
+            runs={"42": {**complete["run"], "head_sha": "1" * 40, "event": "workflow_dispatch"}},
+        )
+        self.assertEqual(ri.receipt("acme/widget", "v1.2.3", api), "v1.2.3")
 
     def test_receipt_treats_a_malformed_target_as_unreadable(self):
         complete = _complete_release("v1.2.3", self.facts.main)
