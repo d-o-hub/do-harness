@@ -575,7 +575,6 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "do-harness-db",
- "do-harness-sensor",
  "do-harness-types",
  "fs2",
  "globset",

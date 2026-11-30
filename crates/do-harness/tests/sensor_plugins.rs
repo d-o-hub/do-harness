@@ -157,20 +157,24 @@ fn the_root_manifest_resolves_a_python_ruff_plugin() {
     assert_eq!(stdout.trim(), "lint");
 }
 
+/// The CLI's own parser must resolve the checked-in manifest to the documented
+/// argv.
+///
+/// The protocol crate asserts the same expectation against the same fixture in
+/// `crates/sensor/tests/`; the two are separate on purpose. A dev-dependency on
+/// an unpublished crate is either a cargo-deny wildcard (path only) or a
+/// publish-time failure (path + version), so the CLI cannot import the parser
+/// until the approved bootstrap publishes it.
 #[test]
-fn the_parser_and_cli_agree_on_the_checked_in_ruff_manifest() {
+fn the_cli_resolves_the_checked_in_ruff_manifest_to_the_documented_argv() {
     let repo = tempfile::tempdir().unwrap();
     let root = repo.path();
     let content = ruff_manifest_content();
+    let entries = vec!["ruff".to_owned(), "check".to_owned(), ".".to_owned()];
 
-    let entries = do_harness_sensor::Manifest::parse(&content)
-        .unwrap()
-        .into_entries();
-    assert_eq!(entries["python.ruff"].as_slice(), ["ruff", "check", "."]);
-
-    // The CLI must feed exactly the parsed argv to the spawned program, so a
-    // `ruff` shim records what it receives. The shim is POSIX-only; the
-    // parser contract above is platform-independent.
+    // The CLI must feed exactly that argv to the spawned program, so a `ruff`
+    // shim records what it receives. The shim is POSIX-only; the expectation
+    // above is platform-independent.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -206,6 +210,6 @@ fn the_parser_and_cli_agree_on_the_checked_in_ruff_manifest() {
             .lines()
             .map(str::to_owned)
             .collect();
-        assert_eq!(recorded, entries["python.ruff"][1..]);
+        assert_eq!(recorded, entries[1..]);
     }
 }

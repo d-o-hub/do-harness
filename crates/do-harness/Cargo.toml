@@ -49,10 +49,3 @@ do-harness-db = { path = "../db", version = "0.7.0" }
 do-harness-types = { path = "../types", version = "0.7.0" }
 
 [dev-dependencies]
-# Path-only, deliberately: `do-harness-sensor` is not on crates.io yet, and a
-# path+version dependency here would make `cargo publish -p do-harness` fail with
-# "no matching package named `do-harness-sensor` found". The crate is the
-# reviewed owner of the manifest schema and the tests below prove the CLI's own
-# parser agrees with it; the runtime cutover lands with the approved bootstrap
-# (see plans/release-reliability.md).
-do-harness-sensor = { path = "../sensor" }
