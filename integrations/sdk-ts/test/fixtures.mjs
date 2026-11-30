@@ -136,4 +136,5 @@ export const VERSION = {
   commit: "4f31a1a",
   commit_date: "2026-11-21",
   dirty: false,
+  sdk_schema_version: 1,
 };

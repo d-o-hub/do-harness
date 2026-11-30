@@ -185,6 +185,7 @@ export function parseCliVersion(obj) {
     commit: optional(obj, "commit"),
     commitDate: optional(obj, "commit_date"),
     dirty: Boolean(optional(obj, "dirty", false)),
+    sdkSchemaVersion: optional(obj, "sdk_schema_version"),
   };
 }
 
@@ -331,6 +332,17 @@ export class HarnessClient {
     if (cliMajorMinor !== sdkMajorMinor) {
       throw new CliError(
         `SDK ${SDK_VERSION} targets do-harness ${sdkMajorMinor}.x; installed CLI reports ${cli.version}`,
+        { result: cli },
+      );
+    }
+    const { sdkSchemaVersion } = cli;
+    if (
+      typeof sdkSchemaVersion !== "number" ||
+      !Number.isInteger(sdkSchemaVersion) ||
+      sdkSchemaVersion !== SCHEMA_VERSION
+    ) {
+      throw new CliError(
+        `SDK ${SCHEMA_VERSION} expects CLI envelope schema sdk_schema_version ${SCHEMA_VERSION}; installed CLI reports ${JSON.stringify(sdkSchemaVersion)}`,
         { result: cli },
       );
     }

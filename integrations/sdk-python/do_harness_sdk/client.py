@@ -373,5 +373,12 @@ class HarnessClient:
                 f"installed CLI reports {cli.version}",
                 result=cli,
             )
+        if cli.sdk_schema_version != SCHEMA_VERSION:
+            raise CliError(
+                f"SDK {SCHEMA_VERSION} expects CLI envelope schema "
+                f"sdk_schema_version {SCHEMA_VERSION}; installed CLI reports "
+                f"{cli.sdk_schema_version!r}",
+                result=cli,
+            )
         return cli
 

@@ -83,3 +83,4 @@ def test_cli_version_parses() -> None:
     info = CliVersion.from_json(VERSION)
     assert info.version == "0.4.8"
     assert info.commit == "4f31a1a"
+    assert info.sdk_schema_version == 1

@@ -315,13 +315,20 @@ class CliVersion:
     commit: Optional[str] = None
     commit_date: Optional[str] = None
     dirty: bool = False
+    sdk_schema_version: Optional[int] = None
 
     @classmethod
     def from_json(cls, obj: Any) -> "CliVersion":
+        # The schema integer is tolerated here (missing/non-integer becomes
+        # None) so the envelope still parses; the compatibility gate in
+        # `HarnessClient.assert_schema_compatible` fails closed on it.
+        raw = _opt(obj, "sdk_schema_version")
+        schema = raw if isinstance(raw, int) and not isinstance(raw, bool) else None
         return cls(
             name=str(_require(obj, "name")),
             version=str(_require(obj, "version")),
             commit=_opt(obj, "commit"),
             commit_date=_opt(obj, "commit_date"),
             dirty=bool(_opt(obj, "dirty", False)),
+            sdk_schema_version=schema,
         )

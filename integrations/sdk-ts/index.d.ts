@@ -126,6 +126,8 @@ export interface CliVersion {
   commit: string | null;
   commitDate: string | null;
   dirty: boolean;
+  /** Envelope schema revision this CLI reports; the SDK requires 1. */
+  sdkSchemaVersion: number | null;
 }
 
 export interface HarnessClientOptions {

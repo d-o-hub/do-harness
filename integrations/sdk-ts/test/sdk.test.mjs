@@ -52,6 +52,27 @@ if (scenario === "version-current" || scenario === "version-mismatch") {
   print(bad);
   process.exit(0);
 }
+if (scenario === "version-no-schema") {
+  const bad = structuredClone(@VERSION@);
+  delete bad.sdk_schema_version;
+  bad.version = @SDK_VERSION@;
+  print(bad);
+  process.exit(0);
+}
+if (scenario === "version-wrong-schema") {
+  const bad = structuredClone(@VERSION@);
+  bad.sdk_schema_version = 2;
+  bad.version = @SDK_VERSION@;
+  print(bad);
+  process.exit(0);
+}
+if (scenario === "version-noninteger-schema") {
+  const bad = structuredClone(@VERSION@);
+  bad.sdk_schema_version = "oops";
+  bad.version = @SDK_VERSION@;
+  print(bad);
+  process.exit(0);
+}
 const cmd = process.argv.slice(2);
 if (cmd[0] === "verify") print(@VERIFY_OK@);
 else if (cmd[0] === "status") print(@STATUS_GREEN@);
@@ -224,11 +245,53 @@ test("version parses", () => {
   assert.equal(info.name, "do-harness");
   assert.equal(info.version, "0.4.8");
   assert.equal(info.dirty, false);
+  assert.equal(info.sdkSchemaVersion, 1);
 });
 
 test("assertSchemaCompatible matches", () => {
   withScenario("version-current", () => {
-    assert.equal(client().assertSchemaCompatible().version, SDK_VERSION);
+    const cli = client().assertSchemaCompatible();
+    assert.equal(cli.version, SDK_VERSION);
+    assert.equal(cli.sdkSchemaVersion, SCHEMA_VERSION);
+  });
+});
+
+test("assertSchemaCompatible fails when schema field is missing", () => {
+  withScenario("version-no-schema", () => {
+    assert.throws(
+      () => client().assertSchemaCompatible(),
+      (err) => {
+        assert.ok(err instanceof CliError);
+        assert.match(err.message, /sdk_schema_version/);
+        return true;
+      },
+    );
+  });
+});
+
+test("assertSchemaCompatible fails on wrong schema value", () => {
+  withScenario("version-wrong-schema", () => {
+    assert.throws(
+      () => client().assertSchemaCompatible(),
+      (err) => {
+        assert.ok(err instanceof CliError);
+        assert.match(err.message, /sdk_schema_version/);
+        return true;
+      },
+    );
+  });
+});
+
+test("assertSchemaCompatible fails on non-integer schema", () => {
+  withScenario("version-noninteger-schema", () => {
+    assert.throws(
+      () => client().assertSchemaCompatible(),
+      (err) => {
+        assert.ok(err instanceof CliError);
+        assert.match(err.message, /sdk_schema_version/);
+        return true;
+      },
+    );
   });
 });
 
