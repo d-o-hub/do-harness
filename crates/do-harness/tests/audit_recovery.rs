@@ -191,3 +191,161 @@ fn a_failing_cleanup_does_not_abort_the_final_retry() {
         );
     }
 }
+
+/// The advisory policy of this repository is a repository-local file, not a
+/// flag list inside the shipped helper.
+///
+/// `cargo audit` reads `.cargo/audit.toml` from the directory it runs in, so the
+/// two views below describe this repository only: an adopting project keeps its
+/// own file (or none) and gets the plain verdict. `cargo-audit` reads every
+/// entry in `Cargo.lock`, optional features included, so its list is the
+/// superset; `cargo-deny` resolves a smaller graph and reports an unused ignore
+/// as a warning, so `deny.toml` may hold fewer entries but never one that
+/// `.cargo/audit.toml` does not also carry.
+#[test]
+fn the_repository_advisory_policy_lives_in_one_scoped_file() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let deny: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("deny.toml")).expect("deny.toml is readable"))
+            .expect("deny.toml parses");
+    let audit: toml::Value = toml::from_str(
+        &fs::read_to_string(root.join(".cargo/audit.toml")).expect(".cargo/audit.toml exists"),
+    )
+    .expect(".cargo/audit.toml parses");
+
+    let mut deny_ids: Vec<String> = deny["advisories"]["ignore"]
+        .as_array()
+        .expect("deny.toml ignores are a table array")
+        .iter()
+        .map(|entry| {
+            entry["id"]
+                .as_str()
+                .expect("every deny.toml ignore carries an id")
+                .to_owned()
+        })
+        .collect();
+    let mut audit_ids: Vec<String> = audit["advisories"]["ignore"]
+        .as_array()
+        .expect(".cargo/audit.toml ignores are a string array")
+        .iter()
+        .map(|entry| {
+            entry
+                .as_str()
+                .expect("every .cargo/audit.toml ignore is a bare id")
+                .to_owned()
+        })
+        .collect();
+    deny_ids.sort();
+    deny_ids.dedup();
+    audit_ids.sort();
+    audit_ids.dedup();
+    for id in &deny_ids {
+        assert!(
+            audit_ids.contains(id),
+            "deny.toml ignores {id} but .cargo/audit.toml does not, so `cargo audit` reports it"
+        );
+    }
+    assert!(
+        !audit_ids.is_empty(),
+        "the repository's accepted advisories must be recorded, not dropped"
+    );
+}
+
+/// A fake `cargo audit` that waives `RUSTSEC-2026-0620` only when the audited
+/// directory opts in — either the helper passes `--ignore` (which would waive it
+/// in every adopter) or the directory holds a `.cargo/audit.toml` naming it.
+fn fake_audit_cargo(bin: &Path, calls: &Path) {
+    fs::create_dir_all(bin).unwrap();
+    let script = bin.join("cargo");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = \"audit\" ] && [ \"$2\" = \"--version\" ]; then\n  echo 'cargo-audit 0.0.0'\n  exit 0\nfi\n\
+             echo \"$@\" >> \"{log}\"\n\
+             case \"$*\" in\n  *--ignore*) echo 'waived by an inline flag'; exit 0 ;;\nesac\n\
+             if grep -q 'RUSTSEC-2026-0620' ./.cargo/audit.toml 2>/dev/null; then\n  exit 0\nfi\n\
+             echo 'Crate: curve25519-dalek'\necho 'ID: RUSTSEC-2026-0620'\nexit 1\n",
+            log = calls.display(),
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Runs the native helper with `--root <root>` against the fake `cargo`.
+fn run_native_audit(root: &Path, cargo_home: &Path, bin: &Path) -> (bool, String) {
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .arg("--root")
+        .arg(root)
+        .args(["helpers", "audit"])
+        .env("PATH", path)
+        .env("CARGO_HOME", cargo_home)
+        .env_remove("CI")
+        .env_remove("DO_HARNESS_REQUIRE_TOOLS")
+        .output()
+        .expect("spawn the native audit helper");
+    let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+    combined.push_str(&String::from_utf8_lossy(&output.stderr));
+    (output.status.success(), combined)
+}
+
+#[test]
+fn an_adopting_project_is_never_waived_by_this_repositorys_policy() {
+    let sandbox = tempfile::tempdir().unwrap();
+    let bin = sandbox.path().join("bin");
+    let calls = sandbox.path().join("calls.log");
+    let cargo_home = sandbox.path().join("cargo-home");
+    fs::create_dir_all(&cargo_home).unwrap();
+    fake_audit_cargo(&bin, &calls);
+
+    // The adopter fixture is a clean repository: a manifest, a lockfile, and no
+    // `.cargo/audit.toml`. The same advisory the do-harness repo accepts must be
+    // reported here, or a repository-specific exception escaped into the tool.
+    let adopter = sandbox.path().join("adopter");
+    fs::create_dir_all(adopter.join("src")).unwrap();
+    fs::write(
+        adopter.join("Cargo.toml"),
+        "[package]\nname = \"adopter\"\nversion = \"0.0.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    fs::write(adopter.join("Cargo.lock"), "").unwrap();
+    fs::write(adopter.join("src/lib.rs"), "").unwrap();
+
+    let (adopter_ok, adopter_output) = run_native_audit(&adopter, &cargo_home, &bin);
+    assert!(
+        !adopter_ok,
+        "an adopter without its own policy must not inherit this repository's ignores: {adopter_output}"
+    );
+    assert!(
+        adopter_output.contains("RUSTSEC-2026-0620"),
+        "the adopter's own verdict must surface the advisory: {adopter_output}"
+    );
+
+    let logged = fs::read_to_string(&calls).unwrap();
+    assert!(
+        !logged.contains("--ignore"),
+        "the helper must pass no `--ignore` to any audited project, saw: {logged}"
+    );
+    assert!(
+        logged.contains("--deny") && logged.contains("warnings"),
+        "the helper keeps the strict `--deny warnings` verdict, saw: {logged}"
+    );
+
+    // The repository itself is green because its own file names the advisory.
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (repo_ok, repo_output) = run_native_audit(&repo, &cargo_home, &bin);
+    assert!(
+        repo_ok,
+        "this repository's .cargo/audit.toml must apply to its own audits: {repo_output}"
+    );
+}

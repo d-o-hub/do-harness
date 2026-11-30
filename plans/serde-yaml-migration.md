@@ -22,7 +22,8 @@ every open PR at once, the finding is temporarily ignored — never silenced —
 while the migration lands:
 
 - `deny.toml` `[advisories] ignore = [{ id = "RUSTSEC-2024-0449", reason = "..." }]` (revisit by 2027-03-25; cargo-deny 0.20.2 has no stable `expiry` field, so the date lives in comments)
-- `scripts/check-audit.sh` `--ignore RUSTSEC-2024-0449`
+- `.cargo/audit.toml` `[advisories].ignore` entry `RUSTSEC-2024-0449` (this repository only;
+  `do-harness helpers audit` passes no `--ignore` to any project)
 - decision header in `plans/invariants.json` (category `supply-chain`)
 
 ## Next action
@@ -32,7 +33,7 @@ parsing now uses `serde_norway` 0.9.42 (one-line call-site change; `cargo tree
 -i unsafe-libyaml` on default features shows no path). Remaining: `serde_yaml`
 stays as a `guardian-proxy`-optional dependency because the retired
 `agent-governance` 3.2.2 SDK names `serde_yaml::Value` in its
-`execute_with_governance` signature, so the `deny.toml` + `scripts/check-audit.sh`
+`execute_with_governance` signature, so the `deny.toml` + `.cargo/audit.toml`
 `RUSTSEC-2024-0449` ignores stay until the SDK drops `serde_yaml` or the
 `chore-agt-promotion` decision removes the feature. Delete both ignore entries
 and the invariants decision in the same PR that clears the last edge.

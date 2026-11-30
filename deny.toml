@@ -6,6 +6,15 @@
 #   direction rules).
 
 [advisories]
+# This block and .cargo/audit.toml are two views of one policy: cargo-deny reads
+# deny.toml, cargo-audit reads .cargo/audit.toml, and both are scoped to THIS
+# repository. `cargo-audit` scans every `Cargo.lock` entry, optional features
+# included, so its list is the superset; cargo-deny resolves a smaller graph and
+# reports an unused ignore as `advisory-not-detected` (a warning, exit 0), so an
+# entry may appear here only if `.cargo/audit.toml` carries it too — the
+# `audit_recovery` test enforces that direction. The audit sensor's
+# `when-changed` covers `.cargo/audit.toml`, and `do-harness helpers audit` never
+# passes `--ignore`, so an adopting project inherits neither list.
 # Note: cargo-deny unconditionally denies vulnerabilities. `unsound` and `unmaintained`
 # scope options are "all" | "workspace" | "transitive" | "none".
 unsound = "all"
@@ -14,7 +23,7 @@ yanked = "deny"
 # RUSTSEC-2024-0449: `unsafe-libyaml` 0.2.11 is unmaintained (upstream
 # dtolnay/unsafe-libyaml is archived), reachable only transitively via
 # `serde_yaml` 0.9. The advisory records maintenance status, not a reported
-# vulnerability. Rationale in scripts/check-audit.sh; the migration that
+# vulnerability. Rationale in .cargo/audit.toml; the migration that
 # retires this entry is tracked in plans/serde-yaml-migration.md and
 # plans/invariants.json. Table form (not a bare string) so the ignore carries
 # its reason in the policy itself. (cargo-deny has no stable machine-readable
@@ -26,7 +35,7 @@ yanked = "deny"
 # RUSTSEC-2026-0543: `chrono` 0.4.45 is unmaintained (advisory 2026-09-14),
 # reachable only through `rmcp` -> `schemars` in guardian-proxy's optional
 # `mcp-surface` feature; no default build links it. Rationale and the dated
-# retirement checkpoint live in scripts/check-audit.sh and
+# retirement checkpoint live in .cargo/audit.toml and
 # plans/dependency-checkpoints.md. Revisit by 2027-03-25; retire by upgrading
 # rmcp to a release that drops chrono.
 # RUSTSEC-2026-0620: `curve25519-dalek` 4.1.3 scalar-multiplication arithmetic

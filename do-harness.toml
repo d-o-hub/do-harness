@@ -298,7 +298,7 @@ when-changed = ["plans/*-epic.md", "plans/invariants.json", "crates/guardian-pro
 [[sensors]]
 name = "audit"
 argv = ["do-harness", "helpers", "audit"]
-when-changed = ["Cargo.toml", "Cargo.lock", "scripts/check-audit.sh", "scripts/lib.sh"]
+when-changed = ["Cargo.toml", "Cargo.lock", ".cargo/audit.toml", "scripts/check-audit.sh", "scripts/lib.sh"]
 
 [[sensors]]
 # Named constants over magic numbers (AGENTS.md section 5), mechanised. A
