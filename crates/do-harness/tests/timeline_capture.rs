@@ -183,3 +183,41 @@ fn a_resumed_capture_gets_a_new_attempt_and_an_incomplete_run_binds_nothing() {
         "a capture that produced no evidence must leave no attempt directory: {leftovers:?}"
     );
 }
+
+/// The status snapshot beside a capture must describe the artifact it was
+/// captured with: a green attempt records a green snapshot, not one that reads
+/// stale the moment it is written.
+#[test]
+fn a_captured_status_snapshot_agrees_with_its_artifact() {
+    let fixture = fixture();
+    let root = &fixture.root;
+    let (code, stdout, stderr) = run(harness(root).args(["task", "add", "green capture"]));
+    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
+    // The probe passes once the source carries the marker, so this capture is
+    // green and must exit 0.
+    std::fs::write(root.join("src/lib.rs"), support::timeline::EDITED).unwrap();
+    let (code, stdout, stderr) = run(harness(root).args([
+        "timeline",
+        "--capture",
+        "--client",
+        "client-a",
+        "--session",
+        "session-green",
+        "--set",
+        "gate",
+        "--task",
+        "1",
+    ]));
+    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
+    let evidence = PathBuf::from(stdout.lines().last().unwrap());
+    let snapshot: Value = serde_json::from_slice(
+        &std::fs::read(evidence.parent().unwrap().join("status.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(snapshot["state"], "green", "{snapshot}");
+    let binding: Value = serde_json::from_slice(
+        &std::fs::read(evidence.with_extension("json.session.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(binding["task_id"], 1);
+}

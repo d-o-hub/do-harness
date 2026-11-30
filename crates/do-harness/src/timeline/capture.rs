@@ -132,7 +132,9 @@ pub async fn run(
     crate::managed_path::write_atomic(&sidecar, &encoded)
         .with_context(|| format!("write {}", sidecar.display()))
         .map_err(usage)?;
-    capture_status(root, set, &evidence, &directory).map_err(usage)?;
+    capture_status(root, set, &evidence, &directory)
+        .await
+        .map_err(usage)?;
     // The evidence artifact is the render input and the sidecar's name is
     // derived from it (`<artifact>.session.json`), so the artifact is what an
     // operator needs on stdout — not a path they would have to strip.
@@ -146,10 +148,24 @@ pub async fn run(
 ///
 /// The projection is captured even when it is red or stale: the timeline reads
 /// freshness from it, and a red attempt is exactly what a triage study needs.
-fn capture_status(root: &Path, set: &str, evidence: &Path, directory: &Path) -> anyhow::Result<()> {
-    let (cfg, config_bytes) = (crate::config::load_sync(root)?, None);
-    let report =
-        crate::status::status_report(root, &cfg, config_bytes, Some(set), Some(evidence), None)?;
+async fn capture_status(
+    root: &Path,
+    set: &str,
+    evidence: &Path,
+    directory: &Path,
+) -> anyhow::Result<()> {
+    // The raw policy bytes, not just the parsed config: the agreement check
+    // recomputes the artifact's policy fingerprint from them, so passing `None`
+    // would record a snapshot that reads as stale the moment it is written.
+    let (cfg, config_bytes) = crate::config::load_raw(root, None).await?;
+    let report = crate::status::status_report(
+        root,
+        &cfg,
+        config_bytes.as_deref(),
+        Some(set),
+        Some(evidence),
+        None,
+    )?;
     let mut encoded = crate::report::json_pretty(&report)?.into_bytes();
     encoded.push(b'\n');
     crate::managed_path::write_atomic(&directory.join("status.json"), &encoded)
