@@ -175,9 +175,11 @@ naming the surviving proposal. The sweep matches that full shape only, so a
 differently-shaped human branch (`release/v2-docs`) is never touched; a branch named
 exactly like a derivation (`release/v1.2.3`) is treated as the workflow's own,
 because that ref is the one it force-pushes and deletes itself. Merging that pull
-request tags the version and starts the release after the next successful main
-gate. Two paths stay deliberate: the override, when the derived version is not
-the one you want, and the recovery, when a release fails halfway.
+request puts the version on `main`; the next successful main gate's `ship` job
+dispatches a candidate release, and `release.yml` creates the tag only after
+strict preflight and every native build pass. Two paths stay deliberate: the
+override, when the derived version is not the one you want, and the recovery,
+when a release fails halfway.
 
 `scripts/release-manager.sh` is the single source of truth for the derivation and
 the bump. `status` reports it, `next` emits it as JSON, and `prepare <version>`
@@ -230,8 +232,8 @@ deliberate decision, as does the declaration of a stable public API at `1.0.0`.
 
 For example, a feature and a fix after `v0.4.8` derive `v0.5.0`. A fix-only
 range derives `v0.4.9`. Editing the version in
-the release pull request overrides it, because `ship` tags whatever version is on
-`main`. The override is a property of the open pull request, not of the branch:
+the release pull request overrides it, because `ship` dispatches whatever version
+is on `main`. The override is a property of the open pull request, not of the branch:
 a later push to `main` re-derives and force-pushes the branch, discarding the
 edit, so merge an overridden proposal before new commits land.
 ### Ambiguous changes: renames

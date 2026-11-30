@@ -309,7 +309,7 @@ def _candidate(tag: str, candidate_sha: str, refs: GitRefs, api: GithubApi) -> d
     return {"mode": "candidate", "release_sha": candidate_sha, "release_tag": tag}
 
 
-def require_main(repo: str, sha: str, refs: GitRefs, api: GithubApi) -> None:
+def require_main(sha: str, refs: GitRefs, api: GithubApi) -> None:
     """Pass only for the commit that is both current main and green on a push."""
     require_sha(sha, "the candidate commit")
     head = refs.commit_of_ref(MAIN_REF)
@@ -401,7 +401,7 @@ def main(argv: list[str]) -> int:
             print(json.dumps(facts))
             return 0
         if args.command == "require-main":
-            require_main(args.repo, args.sha, refs, api)
+            require_main(args.sha, refs, api)
             return 0
         if args.command == "receipt":
             settled = receipt(args.repo, args.tag, api)

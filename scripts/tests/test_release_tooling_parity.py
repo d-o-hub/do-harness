@@ -421,7 +421,7 @@ class ReleaseIdentity(unittest.TestCase):
                 Api(green=[self.facts.main]),
             )
         with self.assertRaises(ri.FactsError):
-            ri.require_main("acme/widget", self.facts.main, refs, Api(green=[self.facts.main]))
+            ri.require_main(self.facts.main, refs, Api(green=[self.facts.main]))
 
     def test_existing_release_must_be_immutable_and_exactly_asseted(self):
         self.facts.lightweight_tag("v1.2.3")
@@ -438,14 +438,12 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_require_main_refuses_a_moved_or_ungated_main(self):
         refs = self.facts.refs()
-        ri.require_main("acme/widget", self.facts.main, refs, Api(green=[self.facts.main]))
+        ri.require_main(self.facts.main, refs, Api(green=[self.facts.main]))
         with self.assertRaises(ri.Refusal):
-            ri.require_main("acme/widget", self.facts.main, refs, Api(green=[]))
+            ri.require_main(self.facts.main, refs, Api(green=[]))
         self.facts.commit("two")
         with self.assertRaises(ri.Refusal):
-            ri.require_main(
-                "acme/widget", self.facts.main, self.facts.refs(), Api(green=[self.facts.main])
-            )
+            ri.require_main(self.facts.main, self.facts.refs(), Api(green=[self.facts.main]))
 
     def test_receipt_requires_a_complete_verified_release(self):
         complete = _complete_release("v1.2.3", self.facts.main)

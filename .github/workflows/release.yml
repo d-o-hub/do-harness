@@ -407,6 +407,10 @@ jobs:
 
   build:
     needs: [resolve, preflight]
+    # Adding a target here also means adding it to the artifact download in
+    # `release` and to `expected_assets` in `scripts/release_identity.py`; the
+    # allowlist is duplicated by design (the workflow cannot import the
+    # resolver), and a release with a different asset set is refused.
     strategy:
       fail-fast: false
       matrix:

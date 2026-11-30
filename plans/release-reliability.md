@@ -129,11 +129,16 @@ SDK registry variables are enabled only after that receipt exists.
   `node --test integrations/npm/test/win32-download.test.mjs` is the negative
   control. There is no `do-harness-win32-x64` platform package on npm; the meta
   package publishes anyway, and the wrapper downloads the ZIP from the Release.
-- **v0.6.0 multi-artifact cycle (#607).** The immutable
-  [v0.6.0 Release](https://github.com/d-o-hub/do-harness/releases/tag/v0.6.0)
-  carries `## Consumer Impact` and `## Artifacts` and all six expected assets;
-  the notes are immutable and are not amended. Children #602/#603/#604/#605/#606
-  are closed with their own landed proof.
+- **v0.6.0 multi-artifact cycle (#607).** Re-verified directly rather than quoted:
+  `gh release view v0.6.0 --json isImmutable,assets,body` reports `isImmutable:
+  true`, exactly six assets (`checksums.txt` plus the five archives) and both
+  `## Consumer Impact` and `## Artifacts` in the body. The notes are immutable and
+  are not amended. All five children (#602/#603/#604/#605/#606) are CLOSED, each
+  with its own landed proof.
+- **The bootstrap receipt is genuinely missing.** `gh api
+  repos/.../commits/v0.7.0/statuses` returns no `release/verified/v0.7.0`
+  context, and the Release is immutable with six assets — so an approved tagged
+  recovery has something real to add and nothing to republish.
 - **SDKs (#583).** Neither registry has `do-harness-sdk`; the repository has no
   `PUBLISH_SDK_PYPI`/`PUBLISH_SDK_NPM` variables. A successful offline
   `scripts/check-sdk-pack.sh --dist` run is package-shape evidence, not
@@ -241,6 +246,8 @@ worktree with the same binary:
 
 | Work | Blocked on | Exact next authorized action |
 | --- | --- | --- |
+| #565 closure | authorized tracker change: the Windows npm wrapper proof is a run receipt, not a repo change | close #565 citing [45988734559](https://github.com/d-o-hub/do-harness/actions/runs/45988734559) (`do-harness 0.6.0` with isolated npm and binary caches), #613/#626, and `node --test integrations/npm/test/win32-download.test.mjs` as the negative control |
+| #607 closure | authorized tracker change: the v0.6.0 cycle and its children are already proved | close the tracker after confirming #602/#603/#604/#605/#606 are closed with their own proof, the immutable v0.6.0 Release still carries `Consumer Impact` and `Artifacts` plus all six assets, and this register records the cycle |
 | #583 publication | npm bootstrap + PyPI/npm trusted publishers | approve the bootstrap, enable `PUBLISH_SDK_PYPI`/`PUBLISH_SDK_NPM` after the v0.7.0 receipt, then install `do-harness-sdk==<version>` and `do-harness-sdk@<version>` from fresh destinations |
 | #575 publication | two new crates must exist on crates.io before the CLI can depend on them | one approved package-only release that uploads `do-harness-sensor` (protocol) then `do-harness-sensor-ruff`, with trusted publishers configured |
 | #648 study | twelve sanitized real investigations plus eight maintainers (two ground-truth validators, six blinded reviewers) | run `plans/timeline-triage-study.md` unchanged: freeze the manifest and blinded answer key before timing, matched counterbalanced assignment, six-minute cap, 36 observations per arm, bootstrap CI with seed 648 |
