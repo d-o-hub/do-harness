@@ -167,17 +167,17 @@ fn the_root_manifest_resolves_a_python_ruff_plugin() {
 /// until the approved bootstrap publishes it.
 #[test]
 fn the_cli_resolves_the_checked_in_ruff_manifest_to_the_documented_argv() {
-    let repo = tempfile::tempdir().unwrap();
-    let root = repo.path();
-    let content = ruff_manifest_content();
-    let entries = ["ruff".to_owned(), "check".to_owned(), ".".to_owned()];
-
     // The CLI must feed exactly that argv to the spawned program, so a `ruff`
     // shim records what it receives. The shim is POSIX-only; the expectation
     // above is platform-independent.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path();
+        let content = ruff_manifest_content();
+        let entries = ["ruff".to_owned(), "check".to_owned(), ".".to_owned()];
 
         std::fs::write(root.join("sensor-plugin.toml"), &content).unwrap();
         std::fs::write(root.join("do-harness.toml"), PYTHON_RUFF_CONFIG).unwrap();
