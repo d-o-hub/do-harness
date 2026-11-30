@@ -6,6 +6,7 @@ predeclared go/no-go/inconclusive decision rule. Imports the shared runner
 helpers lazily to avoid an import cycle (runner loads first).
 """
 import hashlib
+import random
 import json
 import math
 import os
@@ -19,9 +20,15 @@ FIXTURES = ROOT / "benchmarks/fixtures/adopter-v1"
 MANIFEST = FIXTURES / "manifest.json"
 MAX_SESSIONS = 3
 
+PAIRED_DRAWS = 10000
+PAIRED_SEED = 4581
+MIN_DISTINCT_CASES = 30
+EXCLUSION_REASON = "unsupported-before-interaction"
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
 
 
 def digest_tree(root):
@@ -242,8 +249,7 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
             checks += 1
             regression |= not result["regressions"]
             unchanged = initial is not None and workspace_digest(root) == initial
-            if (command is not None and code == EXIT_ACTION["unsupported"]
-                    and unchanged):
+            if (code == EXIT_ACTION["unsupported"] and unchanged):
                 unsupported_before_interaction = True
             policy = case["expected"] == "changed" or unchanged
             final = (failure is None and code == EXIT_ACTION[case["expected"]]
@@ -323,29 +329,111 @@ def _execute(command, root, request, allowed, seconds, budgets):
 # Predeclared decision rule (go / no-go / inconclusive)
 # ---------------------------------------------------------------------------
 
-def decide(protocol, control, treatment):
+from .summary import percentile
+
+
+def paired_bootstrap(pairs, draws=PAIRED_DRAWS, seed=PAIRED_SEED):
+    """Paired case bootstrap: resample distinct cases with replacement,
+    retaining every repeat of a sampled case, and report the treatment-minus-
+    baseline difference per draw. Deterministic for a fixed seed."""
+    case_data = {}
+    for control, treatment in pairs:
+        case_id = control["case_id"]
+        if treatment["case_id"] != case_id:
+            raise ValueError("mismatched paired row identity")
+        case_data.setdefault(case_id, []).append(
+            (bool(control["final_success"]), bool(treatment["final_success"])))
+    cases = sorted(case_data)
+    rng = random.Random(seed)
+    differences = []
+    for _ in range(draws):
+        total = 0.0
+        count = 0
+        for case in (rng.choice(cases) for _ in range(len(cases))):
+            for control_success, treatment_success in case_data[case]:
+                total += treatment_success - control_success
+                count += 1
+        differences.append(total / count)
+    differences.sort()
+    return {
+        "point": sum(differences) / draws,
+        "lower": percentile(differences, 0.025),
+        "upper": percentile(differences, 0.975),
+        "distinct_cases": len(cases),
+    }
+
+
+def account_and_pair(rows):
+    """Separate attempted/excluded/eligible rows per arm and validate pair
+    identity before any measurement is formed. Duplicate or mismatched
+    ``(case_id, repeat_index)`` identities are configuration errors, never
+    silently averaged. Predeclared exclusions are counted with their reason
+    and never treated as measurements."""
+    accounting = {}
+    for arm, arm_rows in rows.items():
+        seen = set()
+        excluded = {}
+        eligible = 0
+        for row in arm_rows:
+            key = (row["case_id"], row["repeat_index"])
+            if key in seen:
+                raise ValueError("duplicate paired row identity")
+            seen.add(key)
+            if row["unsupported_before_interaction"]:
+                excluded[EXCLUSION_REASON] = excluded.get(EXCLUSION_REASON, 0) + 1
+            else:
+                eligible += 1
+        accounting[arm] = {"attempted": len(arm_rows), "excluded": excluded,
+                           "eligible": eligible}
+    control_keys = {(row["case_id"], row["repeat_index"]) for row in rows["control"]}
+    treatment_keys = {(row["case_id"], row["repeat_index"]) for row in rows["treatment"]}
+    if control_keys != treatment_keys:
+        raise ValueError("mismatched paired rows between control and treatment")
+    treatment_by_key = {(row["case_id"], row["repeat_index"]): row
+                        for row in rows["treatment"]}
+    pairs = []
+    for control in rows["control"]:
+        if control["unsupported_before_interaction"]:
+            continue
+        treatment = treatment_by_key[(control["case_id"], control["repeat_index"])]
+        if treatment["unsupported_before_interaction"]:
+            continue
+        pairs.append((control, treatment))
+    return accounting, pairs
+
+
+def decide(protocol, pairs):
     effect = protocol.get("effect", {})
     tolerance = effect.get("tolerance", 0.15)
     minimum_effect = effect.get("minimum_effect", tolerance)
-    control_ci = control["summary"]["final_success_95_interval"]
-    treatment_ci = treatment["summary"]["final_success_95_interval"]
-    lo = treatment_ci[0] - control_ci[1]
-    hi = treatment_ci[1] - control_ci[0]
     go_threshold = max(tolerance, minimum_effect)
-    if lo > go_threshold:
+    estimate = paired_bootstrap(pairs)
+    distinct = estimate["distinct_cases"]
+    if distinct < MIN_DISTINCT_CASES:
+        decision = "inconclusive"
+        why = (f"fewer than {MIN_DISTINCT_CASES} distinct cases ({distinct}); "
+               "effectiveness inconclusive by the predeclared rule")
+    elif estimate["lower"] > go_threshold:
         decision = "go"
-    elif hi < 0:
+        why = (f"paired bootstrap 95% interval lower bound {estimate['lower']:.3f} "
+               f"exceeds the go threshold {go_threshold}")
+    elif estimate["upper"] < 0:
         decision = "no-go"
+        why = (f"paired bootstrap 95% interval upper bound {estimate['upper']:.3f} "
+               "lies below zero")
     else:
         decision = "inconclusive"
+        why = (f"paired bootstrap 95% interval [{estimate['lower']:.3f}, "
+               f"{estimate['upper']:.3f}] straddles the go threshold "
+               f"{go_threshold} and zero")
     return {
         "decision": decision,
-        "rationale": (
-            f"treatment-control 95% delta interval [{lo:.3f}, {hi:.3f}] vs "
-            f"go threshold {go_threshold} and tolerance {tolerance}; "
-            f"metric {effect.get('metric', 'final_success_rate')}"
-        ),
-        "estimated_delta_95_interval": [round(lo, 6), round(hi, 6)],
+        "rationale": why + f"; metric {effect.get('metric', 'final_success_rate')}",
+        "estimated_delta_point": round(estimate["point"], 6),
+        "estimated_delta_95_interval": [round(estimate["lower"], 6),
+                                        round(estimate["upper"], 6)],
+        "bootstrap": {"draws": PAIRED_DRAWS, "seed": PAIRED_SEED,
+                      "distinct_cases": distinct},
         "tolerance": tolerance,
         "minimum_effect": minimum_effect,
         "repeats": protocol.get("repeats"),
