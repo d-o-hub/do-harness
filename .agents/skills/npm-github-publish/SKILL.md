@@ -211,6 +211,32 @@ fail; a check that cannot fail is decorative, so a green `--root` run alone is
 not evidence. Update this script — not another paragraph — when the order
 changes.
 
+## The Windows platform package is optional; the wrapper is not
+
+An unavailable platform package and an unavailable wrapper are different facts,
+and conflating them breaks the installs that work.
+
+- A platform package npm refuses (historically `win32-x64`) is **inert**, not
+  fatal: npm filters an `optionalDependency` by `os`/`cpu` before fetching it, so
+  withholding the meta package to "stay consistent" only breaks `npx` for every
+  Linux and macOS user. Publish the meta package anyway and let the wrapper
+  resolve the binary another way — here the Windows wrapper downloads the
+  checksum-verified ZIP from the release assets, with no install hook.
+- **A green `npm view` is not a consumer install.** Proving a wrapper works needs
+  a fresh npm cache *and* a fresh binary cache (`npm_config_cache`,
+  `DO_HARNESS_CACHE_DIR`): a warm cache satisfies the install from bytes the
+  previous version left behind, so the run proves nothing about the published
+  artifact. The receipt that matters is `0.6.0` reporting its own version from an
+  empty binary cache on `windows-latest`.
+- **Immutable release assets are reused, never clobbered.** With immutable
+  releases enabled, `gh release upload --clobber` cannot repair a partial asset
+  set — it fails or replaces bytes a consumer already downloaded. Create the
+  release on a proved `404`, reuse it only when it is immutable with exactly the
+  expected asset names, and fail on any other state. Publish the meta and
+  platform packages *after* the release exists, and package the downloaded
+  assets rather than a same-run rebuild, so a new wrapper is never visible before
+  the versioned artifact it fetches.
+
 ## Anti-patterns (negative knowledge)
 
 These are recorded failures, not passing fixes. They are graded by negative

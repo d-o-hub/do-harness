@@ -158,25 +158,6 @@ What only a real run can prove, in this order, each needing authorization:
 Until then, the v0.7.0 success remains evidence about the *old* pipeline, and
 this file says so rather than presenting it as proof of the new one.
 
-## Verified lessons (preventing check, then proof)
-
-Every row names the check that would catch the regression. "Observed" means this
-session ran it; "unverified" means the check exists but its scenario has not been
-run here.
-
-| Lesson | Preventing check | Status |
-| --- | --- | --- |
-| A configured top-level `[env]` value overwrites a same-named inherited variable for every sensor, even under a filtered environment | `sensor_plugins` env fixture: parent port 3100, config 3000, real sensor reports 3000; removing the key reports 3100 | observed (see §7) |
-| A repository's dependency exception must not become an adopter's waiver | `audit_recovery` adopter fixture | observed |
-| `cargo audit` reads `.cargo/audit.toml` from its working directory only | repo-root green vs `crates/do-harness` red under `cargo audit --deny warnings` | observed |
-| Registry-ready packages need consumer install proof and explicit schema negotiation | SDK `assert_schema_compatible` fixture plus a live exact-version install | negotiation observed; live install blocked on publication |
-| A passing structural validation or a named runner is not execution proof | scenario mapping: `unmapped`/`skipped`/zero-test rows stay red under `enforce` | see §7 |
-| A phase-changing guard and its write need one transaction | `do-harness-db` `snapshot_race` plus the task-guard fixture matrix | see §7 |
-| A timestamp and a task ID are not session identity | timeline capture: same second, equal task ID, separate attempts/worktrees | see §7 |
-| Fixture replay, incomplete pairs, inherited context, and unknown cost are not effectiveness evidence | benchmark/aggregation self-tests refusing unmatched pairs and missing cost | see §7 |
-| Never retry a deterministic preflight red; a workflow-only failure is a dispatch, a payload failure is a forward fix | `release_identity` candidate refusal + `ship` printing recovery instead of dispatching | observed |
-| Distinguish the selected workflow definition from the resolved immutable payload | preflight's `HEAD == release_sha` assertion plus the evidence `git_sha` equality | observed (hermetic); live proof in §6 |
-
 ## 7. Slice measurements
 
 Wall clock on this workstation (Linux, debug binary unless noted), not a promise
@@ -205,7 +186,45 @@ the committed fixture matrix:
 Five additional refusals on the same fixture matrix, and the ordinary flow
 inserts/advances in every one of them — which is the point of an opt-in guard.
 
-## 8. Blocked prerequisites (explicit, not silently skipped)
+## 8. Experiment mechanics (no live observations)
+
+Both effectiveness experiments were corrected to refuse the accounting that
+cannot support a verdict. Neither produced a measurement here: provider spend is
+not authorized, so a fixture replay is mechanics evidence only.
+
+| Experiment | Landed | Refuses | Live prerequisite |
+| --- | --- | --- | --- |
+| #458 adopter benchmark | fresh workspace per repeat, `(case_id, repeat_index)` pair identity, order counterbalanced per case and reversed per repeat, a third identity arm, paired 10,000-draw case bootstrap (seed 4581), GO/NO_GO/INCONCLUSIVE on the interval, `< 30` distinct cases always INCONCLUSIVE, and attempted/excluded/eligible rows per arm (21/3/18) | duplicate or mismatched pairs; an effect claimed from seven cases | provider authorization, a pinned model/client/adapter, cold cache per case and arm, user-approved spend, 600 s and three attempts |
+| #499 fresh-context review | matched pairs only (equal frozen identity, opposite order positions), excluded-with-reason reporting, summed cost with the per-session cap, `stage` on findings, finite cost for a completed measurement, `pinned_at`/`pinned_from` before `pinned` | duplicates, single arms, same-order pairs, unresolved adjudication, missing or partial cost, unverified isolation — each yields INCONCLUSIVE with the reason | a metered, isolation-verified feasibility rerun before any protocol is pinned |
+
+`--corpus benchmarks/adopter-v1.json` (provider-free) still reports
+`inconclusive` with `distinct_cases: 7`, which is the rule working, not a result.
+
+## 9. Timeline capture (#649)
+
+The Python producer was replaced by `timeline --capture`; the sidecar, digest and
+scope validation are the same contract, now executed by the binary that produced
+the evidence. Nine cases pass, including same-second captures across worktrees
+with the same task id, resumed runs, byte-exact binding, a conflicting binding,
+and capture/render mutual exclusion. The branch
+`issue-649-native-capture` extends PR #669's branch and needs an authorized push
+(or a rebase of #669 onto it); no external action was taken here.
+
+## 10. Skill-eval state observed while landing this work
+
+`do-harness eval --strict-fixtures` is red in this checkout for reasons that
+predate the change, and the same failures reproduce on a pristine `origin/main`
+worktree with the same binary:
+
+- `harness` case 1 fails on missing `Cargo.toml`/`src/lib.rs` in its walkthrough
+  fixture (a fixture setup problem, not a grading change);
+- `pr-triage` case 2 fails on a fixture string (`not a readiness report`);
+- `issue-to-pr` and `pr-triage` also report `grader-DRIFT` against this
+  checkout's local bless baselines, which predate their graders' last commits
+  (2026-11-11 and later). `--bless` is the documented remedy and was deliberately
+  not run: it would record a baseline for graders this change did not touch.
+
+## 11. Blocked prerequisites (explicit, not silently skipped)
 
 | Work | Blocked on | Exact next authorized action |
 | --- | --- | --- |
@@ -213,3 +232,22 @@ inserts/advances in every one of them — which is the point of an opt-in guard.
 | #575 publication | two new crates must exist on crates.io before the CLI can depend on them | one approved package-only release that uploads `do-harness-sensor` (protocol) then `do-harness-sensor-ruff`, with trusted publishers configured |
 | #648 study | six blinded maintainers, 12 sanitized real investigations | recruit and freeze the manifest; no synthetic cases substitute |
 | #658-style provider runs (#458, #499) | provider spend authorization and cost metering | approve the spend ceiling before any live arm runs |
+
+## Verified lessons (preventing check, then proof)
+
+Every row names the check that would catch the regression. "Observed" means this
+session ran it; "unverified" means the check exists but its scenario has not been
+run here.
+
+| Lesson | Preventing check | Status |
+| --- | --- | --- |
+| A configured top-level `[env]` value overwrites a same-named inherited variable for every sensor, even under a filtered environment | `sensor_plugins` env fixture: parent port 3100, config 3000, real sensor reports 3000; removing the key reports 3100 | observed (see §7) |
+| A repository's dependency exception must not become an adopter's waiver | `audit_recovery` adopter fixture | observed |
+| `cargo audit` reads `.cargo/audit.toml` from its working directory only | repo-root green vs `crates/do-harness` red under `cargo audit --deny warnings` | observed |
+| Registry-ready packages need consumer install proof and explicit schema negotiation | SDK `assert_schema_compatible` fixture plus a live exact-version install | negotiation observed; live install blocked on publication |
+| A passing structural validation or a named runner is not execution proof | scenario mapping: `unmapped`/`skipped`/zero-test/malformed rows stay red under `enforce` | observed (§7) |
+| A phase-changing guard and its write need one transaction | `do-harness-db` `a_guard_fact_change_rolls_back_the_insert` plus the task-guard fixture matrix | observed (§7) |
+| A timestamp and a task ID are not session identity | timeline capture: same second, equal task ID, separate attempts/worktrees | observed (§9) |
+| Fixture replay, incomplete pairs, inherited context, and unknown cost are not effectiveness evidence | benchmark/aggregation self-tests refusing unmatched pairs and missing cost | observed as a refusal (§8); no live measurement |
+| Never retry a deterministic preflight red; a workflow-only failure is a dispatch, a payload failure is a forward fix | `release_identity` candidate refusal + `ship` printing recovery instead of dispatching | observed |
+| Distinguish the selected workflow definition from the resolved immutable payload | preflight's `HEAD == release_sha` assertion plus the evidence `git_sha` equality | observed (hermetic); live proof in §6 |
