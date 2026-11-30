@@ -247,6 +247,37 @@ worktree with the same binary:
 | #458 adopter benchmark | provider spend authorization, a pinned model/client/adapter, cold cache per case and arm | approve the spend ceiling and the 600-second/three-attempt budget before any live arm runs; the paired bootstrap and 21/3/18 accounting are already in place |
 | #499 fresh-context review | a metered, isolation-verified feasibility rerun before the protocol may be `pinned` | approve the metered rerun; the seven existing designs, two repeats per design and arm, and the $0.25 per-session ceiling are frozen in the protocol file |
 
+## 12. Gates run for this branch
+
+Recorded because a green claim is only as good as the command that produced it.
+Every line was run on this workstation against the branch head, with the binary
+built from that tree:
+
+| Gate | Result |
+| --- | --- |
+| `cargo nextest run --workspace --no-fail-fast` | 2077 tests, 2077 passed, 3 skipped |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo +1.85.0 check --workspace` | clean (MSRV floor) |
+| `do-harness verify --set verification --strict` | all 47 sensors passed |
+| `do-harness status --set verification` | green, reason `current` |
+| `python3 scripts/tests/test_release_tooling_parity.py` | 25 tests, OK |
+| `bash scripts/release-manager.sh --self-test` | passed |
+| `bash scripts/verify-published.sh --self-test` | passed |
+| `bash scripts/check-package-contract.sh` | OK |
+| `check-yamllint` / `actionlint` / `action-pins` / `shell` / `workflow-shell` | all clean, 0 findings |
+| `check-artifact-versions` | adoption contract 0.2.0 -> 0.2.1, rust pack 0.1.2 -> 0.1.3 |
+| `python3 scripts/workflow-benchmark.py --self-test` | 25 tests, OK |
+| `python3 scripts/fresh-context-decision.py --self-test` | 33 tests, OK |
+| `python3 scripts/check-workflow-shell.py` | 115 run blocks in 8 workflows |
+| `node --test integrations/scenario-runners/node/reporter.test.mjs` | 3 tests, OK |
+| `cd integrations/scenario-runners/go && go test ./...` | OK |
+| `do-harness eval --strict-fixtures` | red for pre-existing reasons (§10); not a gate this change can turn green |
+
+`contract-first` needed the documented `Contract-schema: additive-only` trailer:
+the changed config files add a visibility widening and a parser delegation, not a
+key or a field, so bumping `CONFIG_SCHEMA_VERSION` would make this binary write
+files older binaries refuse for no benefit.
+
 ## Verified lessons (preventing check, then proof)
 
 Every row names the check that would catch the regression. "Observed" means this
