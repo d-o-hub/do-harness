@@ -124,5 +124,11 @@ not.
 
 - The symptom is environment-dependent by construction: if a failure appears
   only under `cargo llvm-cov`, suspect inherited state before code.
+- A test that asserts *no* environment entry is added flips under
+  instrumentation: the ambient `LLVM_PROFILE_FILE` makes the redirect
+  legitimate, so the uninstrumented premise is false inside the coverage
+  session. Branch the assertion on `spawn_env::coverage_profile_redirect()`
+  (the instrumentation condition) instead of asserting an uninstrumented
+  world.
 - A sanitized child that still fails is a real failure — the isolation is what
   made it visible, not what caused it.
