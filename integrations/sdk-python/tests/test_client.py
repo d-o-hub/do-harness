@@ -133,12 +133,32 @@ def test_version_parses(client: HarnessClient) -> None:
 
 def test_schema_compatible_matches(fake_harness, monkeypatch) -> None:
     monkeypatch.setenv("FAKE_SCENARIO", "version-current")
-    assert HarnessClient().assert_schema_compatible().version == __version__
+    cli = HarnessClient().assert_schema_compatible()
+    assert cli.version == __version__
+    assert cli.sdk_schema_version == SCHEMA_VERSION
 
 
 def test_schema_compatible_mismatch(fake_harness, monkeypatch) -> None:
     monkeypatch.setenv("FAKE_SCENARIO", "version-mismatch")
     with pytest.raises(CliError, match=r"installed CLI reports 999\.0\.0"):
+        HarnessClient().assert_schema_compatible()
+
+
+def test_schema_compatible_missing_field_fails(fake_harness, monkeypatch) -> None:
+    monkeypatch.setenv("FAKE_SCENARIO", "version-no-schema")
+    with pytest.raises(CliError, match=r"sdk_schema_version"):
+        HarnessClient().assert_schema_compatible()
+
+
+def test_schema_compatible_wrong_value_fails(fake_harness, monkeypatch) -> None:
+    monkeypatch.setenv("FAKE_SCENARIO", "version-wrong-schema")
+    with pytest.raises(CliError, match=r"sdk_schema_version"):
+        HarnessClient().assert_schema_compatible()
+
+
+def test_schema_compatible_noninteger_fails(fake_harness, monkeypatch) -> None:
+    monkeypatch.setenv("FAKE_SCENARIO", "version-noninteger-schema")
+    with pytest.raises(CliError, match=r"sdk_schema_version"):
         HarnessClient().assert_schema_compatible()
 
 

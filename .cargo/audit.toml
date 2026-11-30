@@ -1,0 +1,43 @@
+# .cargo/audit.toml — RustSec advisory policy for THIS repository only.
+#
+# `do-harness helpers audit` runs `cargo audit` in the audited project's root
+# and passes no `--ignore` flags, so the advisory policy of a repository is a
+# property of that repository: an adopting project without its own
+# `.cargo/audit.toml` gets the plain advisory verdict, never this list.
+#
+# Each entry is a bare id because cargo-audit 0.22 rejects the
+# `{ id = "...", reason = "..." }` table form cargo-deny accepts; the reason
+# therefore lives in the comment directly above it, and the dated retirement
+# checkpoint lives in plans/dependency-checkpoints.md.
+
+[advisories]
+ignore = [
+  # RUSTSEC-2026-0097 — `rand` 0.8.5 is unsound with a custom logger that
+  # re-enters `ThreadRng` during reseed. Reachable only through the optional
+  # pre-GA `agent-governance` 3.2.2 feature (guardian-proxy `agt-governance`),
+  # never compiled in a default build, and that crate pins `rand = "=0.8.5"`, so
+  # no compatible upgrade exists before the deliberate AGT promotion migrates to
+  # `agentmesh`. Retire with chore-agt-promotion.
+  "RUSTSEC-2026-0097",
+  # RUSTSEC-2024-0449 — `unsafe-libyaml` 0.2.11 is unmaintained (upstream
+  # dtolnay/unsafe-libyaml archived). The default frontmatter path migrated to
+  # `serde_norway`; the remaining lockfile edge is the retired
+  # `agent-governance` 3.2.2 SDK's own `serde_yaml` 0.9 dependency. Advisory
+  # records maintenance status, not a reported vulnerability. Retire with the
+  # migration tracked in plans/serde-yaml-migration.md (2027-03-25 expiry).
+  "RUSTSEC-2024-0449",
+  # RUSTSEC-2026-0543 — `chrono` 0.4.45 is unmaintained (advisory 2026-09-14),
+  # reachable only through `rmcp` -> `schemars` in guardian-proxy's optional
+  # `mcp-surface` feature; no default build links it. Retire by upgrading `rmcp`
+  # to a release that drops chrono (2027-03-25 checkpoint).
+  "RUSTSEC-2026-0543",
+  # RUSTSEC-2026-0620 — `curve25519-dalek` 4.1.3 scalar-multiplication
+  # arithmetic bug in the AVX-512 backend (advisory 2026-11-29, fix >= 5.1.0).
+  # Reachable only through guardian-proxy's optional `agt-governance` feature
+  # via `agent-governance` 3.2.2, whose `ed25519-dalek` 2.x requires
+  # curve25519-dalek ^4, so the fix is unreachable until the AGT promotion
+  # migrates to `agentmesh`; that backend also needs a nightly build with
+  # runtime backend selection, while every gated build here is stable. Retire
+  # with the 2027-02-15 AGT GA checkpoint, never re-date past it silently.
+  "RUSTSEC-2026-0620",
+]

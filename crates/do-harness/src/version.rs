@@ -19,6 +19,12 @@ pub struct VersionInfo {
     pub commit_date: Option<&'static str>,
     /// Whether the build tree had uncommitted changes.
     pub dirty: bool,
+    /// Envelope contract revision that versions the SDK-consumed CLI JSON
+    /// envelopes (the `version`/`verify`/`status` documents the SDKs parse).
+    /// This is NOT the evidence artifact version. The SDKs compare this
+    /// integer to their own `SCHEMA_VERSION` and fail closed on mismatch, so it
+    /// is bumped only when a breaking shape change lands in the CLI.
+    pub sdk_schema_version: u8,
 }
 
 impl VersionInfo {
@@ -44,6 +50,7 @@ impl VersionInfo {
             commit,
             commit_date,
             dirty,
+            sdk_schema_version: 1,
         }
     }
 
@@ -99,6 +106,7 @@ mod tests {
             commit: Some("a1b2c3d"),
             commit_date: Some("2026-08-19"),
             dirty: false,
+            sdk_schema_version: 1,
         };
         assert_eq!(info.to_string(), "do-harness 0.1.0 (a1b2c3d 2026-08-19)");
         assert_eq!(info.version_suffix(), "0.1.0 (a1b2c3d 2026-08-19)");
@@ -112,6 +120,7 @@ mod tests {
             commit: Some("a1b2c3d"),
             commit_date: Some("2026-08-19"),
             dirty: true,
+            sdk_schema_version: 1,
         };
         assert_eq!(
             info.to_string(),
@@ -128,6 +137,7 @@ mod tests {
             commit: None,
             commit_date: None,
             dirty: false,
+            sdk_schema_version: 1,
         };
         assert_eq!(info.to_string(), "do-harness 0.1.0");
         assert_eq!(info.version_suffix(), "0.1.0");
@@ -141,6 +151,7 @@ mod tests {
             commit: Some("a1b2c3d"),
             commit_date: Some("2026-08-19"),
             dirty: false,
+            sdk_schema_version: 1,
         };
         let json = info.format(Format::Json);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -149,6 +160,8 @@ mod tests {
         assert_eq!(value["commit"], "a1b2c3d");
         assert_eq!(value["commit_date"], "2026-08-19");
         assert_eq!(value["dirty"], false);
+        assert_eq!(value["sdk_schema_version"], 1);
+        assert!(value["sdk_schema_version"].is_number());
     }
 
     #[test]
@@ -159,6 +172,7 @@ mod tests {
             commit: None,
             commit_date: None,
             dirty: false,
+            sdk_schema_version: 1,
         };
         let json = info.format(Format::Json);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -167,5 +181,7 @@ mod tests {
         assert!(value["commit"].is_null());
         assert!(value["commit_date"].is_null());
         assert_eq!(value["dirty"], false);
+        assert_eq!(value["sdk_schema_version"], 1);
+        assert!(value["sdk_schema_version"].is_number());
     }
 }

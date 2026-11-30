@@ -11,19 +11,15 @@ use std::path::Path;
 
 use crate::helpers::{HelperError, require_tools};
 
-/// Advisory IDs ignored by policy (reasons live in `scripts/check-audit.sh`
-/// and `deny.toml`; the flags die with the pins they guard).
-const IGNORED_ADVISORIES: [&str; 4] = [
-    "RUSTSEC-2026-0097",
-    "RUSTSEC-2024-0449",
-    "RUSTSEC-2026-0543",
-    "RUSTSEC-2026-0620",
-];
-
 /// Retry delay before the cache-recovery path, in seconds.
 const AUDIT_RETRY_DELAY_SECS: u64 = 2;
 
-/// Runs `cargo audit` with the policy ignores and `$@`.
+/// Runs `cargo audit` in `root` with `--deny warnings` and `$@`.
+///
+/// Advisory policy is a property of the audited repository, never of this
+/// helper: `cargo audit` reads `.cargo/audit.toml` from the directory it runs
+/// in, so an adopting project's own ignores apply and this repository's do not.
+/// Passing `--ignore` here would waive an advisory in every audited project.
 fn run_audit(root: &Path, args: &[String]) -> (bool, String) {
     let mut command = std::process::Command::new("cargo");
     command
@@ -31,9 +27,6 @@ fn run_audit(root: &Path, args: &[String]) -> (bool, String) {
         .arg("audit")
         .arg("--deny")
         .arg("warnings");
-    for advisory in IGNORED_ADVISORIES {
-        command.arg("--ignore").arg(advisory);
-    }
     command.args(args);
     crate::helpers::run_captured(command)
 }

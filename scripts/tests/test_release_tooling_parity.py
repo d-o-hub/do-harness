@@ -161,5 +161,421 @@ class ReleaseToolingParity(unittest.TestCase):
         self.assertEqual(compare(verify, release), [])
 
 
+# --- the release control plane (scripts/release_identity.py) -----------------
+#
+# `resolve` decides which commit a release run may act on, and `receipt` decides
+# whether a release is finished. Both consume remote facts, so the cases below
+# drive the real functions against temporary Git refs and captured API shapes:
+# a same-name branch and tag, an annotated tag, a moved main, an unreadable API.
+# A wrong answer here publishes the wrong commit or reports an incomplete
+# release as finished, and neither is observable from a green build.
+
+import subprocess
+import sys
+import tempfile
+import unittest.mock
+
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import release_identity as ri  # noqa: E402
+
+
+def _git(cwd, *args):
+    subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    )
+
+
+class Refs:
+    """A temporary repository plus a bare remote carrying its refs."""
+
+    def __init__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.work = self.root / "work"
+        self.remote = self.root / "remote.git"
+        self.work.mkdir()
+        _git(self.work, "init", "--initial-branch=main")
+        _git(self.work, "config", "user.email", "release@example.invalid")
+        _git(self.work, "config", "user.name", "Release Test")
+        _git(self.work, "config", "commit.gpgsign", "false")
+        (self.work / "file").write_text("one\n", encoding="utf-8")
+        _git(self.work, "add", "file")
+        _git(self.work, "commit", "-m", "one")
+        self.main = self._rev("HEAD")
+        _git(self.work, "init", "--bare", str(self.remote))
+        _git(self.work, "remote", "add", "origin", str(self.remote))
+        _git(self.work, "push", "origin", "main")
+
+    def _rev(self, ref):
+        return subprocess.run(
+            ["git", "rev-parse", ref],
+            cwd=self.work,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def commit(self, message):
+        (self.work / "file").write_text(message + "\n", encoding="utf-8")
+        _git(self.work, "commit", "-am", message)
+        _git(self.work, "push", "origin", "main")
+        return self._rev("HEAD")
+
+    def lightweight_tag(self, tag, ref="HEAD"):
+        _git(self.work, "tag", tag, ref)
+        _git(self.work, "push", "origin", f"refs/tags/{tag}")
+
+    def annotated_tag(self, tag, ref="HEAD"):
+        _git(self.work, "tag", "-a", tag, "-m", tag, ref)
+        _git(self.work, "push", "origin", f"refs/tags/{tag}")
+
+    def branch_named(self, name, ref="HEAD"):
+        _git(self.work, "branch", name, ref)
+        _git(self.work, "push", "origin", f"refs/heads/{name}")
+
+    def refs(self):
+        return ri.GitRefs(str(self.remote), cwd=str(self.work))
+
+    def close(self):
+        self.tmp.cleanup()
+
+
+class Api:
+    """A GitHub API stub with the four read shapes the resolver consumes."""
+
+    def __init__(self, green=(), releases=None, statuses=None, runs=None,
+                 commits=None, runner_sha=None):
+        self.green = set(green)
+        self.releases = dict(releases or {})
+        self.commit_statuses = list(statuses or [])
+        self.runs = dict(runs or {})
+        self.commits = dict(commits or {})
+        self.runner_sha = runner_sha
+
+    def green_main_push(self, sha):
+        return sha in self.green
+
+    def release(self, tag):
+        return self.releases.get(tag)
+
+    def commit_sha(self, ref):
+        if ref in self.commits:
+            return self.commits[ref]
+        raise ri.FactsError(f"commit for {ref} does not exist")
+
+    def statuses(self, ref):
+        return self.commit_statuses
+
+    def run(self, run_id):
+        if run_id in self.runs:
+            return self.runs[run_id]
+        raise ri.FactsError(f"workflow run {run_id} does not exist")
+
+
+RUN_URL = "https://github.com/acme/widget/actions/runs/42"
+
+
+def _complete_release(tag, sha):
+    return {
+        "tag": tag,
+        "sha": sha,
+        "status": "success",
+        "context": f"release/verified/{tag}",
+        "target": RUN_URL,
+        "run": {
+            "conclusion": "success",
+            "head_sha": sha,
+            "path": ".github/workflows/release.yml",
+        },
+        "release": {"draft": False, "immutable": True, "assets": ri.expected_assets(tag)},
+    }
+
+
+class ReleaseIdentity(unittest.TestCase):
+    def setUp(self):
+        self.facts = Refs()
+        self.addCleanup(self.facts.close)
+
+    def resolve(self, api, **overrides):
+        args = {
+            "repo": "acme/widget",
+            "event": "workflow_dispatch",
+            "event_ref": "refs/heads/main",
+            "event_sha": self.facts.main,
+            "tag": "",
+            "candidate_sha": "",
+            "publish": False,
+        }
+        args.update(overrides)
+        return ri.resolve(refs=self.facts.refs(), api=api, **args)
+
+    def test_candidate_requires_the_green_current_main_commit(self):
+        facts = self.resolve(Api(green=[self.facts.main]), candidate_sha=self.facts.main, tag="v1.2.3")
+        self.assertEqual(facts["mode"], "candidate")
+        self.assertEqual(facts["release_sha"], self.facts.main)
+        self.assertEqual(facts["release_tag"], "v1.2.3")
+
+    def test_candidate_refuses_a_moved_main(self):
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(green=[self.facts.main]), candidate_sha="0" * 40, tag="v1.2.3")
+
+    def test_candidate_refuses_an_ungated_commit(self):
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(green=[]), candidate_sha=self.facts.main, tag="v1.2.3")
+
+    def test_candidate_refuses_an_existing_tag(self):
+        self.facts.lightweight_tag("v1.2.3")
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(green=[self.facts.main]), candidate_sha=self.facts.main, tag="v1.2.3")
+
+    def test_candidate_refuses_a_guessed_tag_shape(self):
+        for tag in ("1.2.3", "v1.2", "v1.2.3-rc1", "v1.2.3 "):
+            with self.assertRaises(ri.Refusal):
+                self.resolve(Api(green=[self.facts.main]), candidate_sha=self.facts.main, tag=tag)
+
+    def test_dispatch_must_run_on_main(self):
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(), event_ref="refs/heads/release/next")
+
+    def test_dry_run_captures_the_event_commit_and_never_publishes(self):
+        facts = self.resolve(Api())
+        self.assertEqual(facts["mode"], "dry-run")
+        self.assertEqual(facts["release_sha"], self.facts.main)
+        self.assertEqual(facts["release_tag"], "")
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(), publish=True)
+
+    def test_recovery_refuses_a_missing_tag(self):
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(), tag="v1.2.3")
+
+    def test_a_branch_sharing_a_tags_name_never_resolves_the_tag(self):
+        self.facts.branch_named("v9.9.9")
+        with self.assertRaises(ri.Refusal):
+            self.resolve(Api(), tag="v9.9.9")
+        self.assertIsNotNone(self.facts.refs().commit_of_ref("refs/heads/v9.9.9"))
+
+    def test_an_annotated_tag_resolves_to_its_commit(self):
+        self.facts.annotated_tag("v1.2.3")
+        tag_object = subprocess.run(
+            ["git", "rev-parse", "refs/tags/v1.2.3"],
+            cwd=self.facts.work,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        self.assertNotEqual(tag_object, self.facts.main)
+        facts = self.resolve(Api(), tag="v1.2.3")
+        self.assertEqual(facts["mode"], "tagged")
+        self.assertEqual(facts["release_sha"], self.facts.main)
+
+    def test_a_tag_push_compares_the_tag_with_the_pushed_commit(self):
+        self.facts.annotated_tag("v1.2.3")
+        tag_object = subprocess.run(
+            ["git", "rev-parse", "refs/tags/v1.2.3"],
+            cwd=self.facts.work,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        facts = self.resolve(
+            Api(),
+            event="push",
+            event_ref="refs/tags/v1.2.3",
+            event_sha=tag_object,
+        )
+        self.assertEqual(facts["release_sha"], self.facts.main)
+        moved = self.facts.commit("two")
+        with self.assertRaises(ri.Refusal):
+            self.resolve(
+                Api(),
+                event="push",
+                event_ref="refs/tags/v1.2.3",
+                event_sha=moved,
+            )
+
+    def test_a_tag_push_cannot_name_a_candidate(self):
+        self.facts.lightweight_tag("v1.2.3")
+        with self.assertRaises(ri.Refusal):
+            self.resolve(
+                Api(),
+                event="push",
+                event_ref="refs/tags/v1.2.3",
+                event_sha=self.facts.main,
+                candidate_sha=self.facts.main,
+            )
+
+    def test_an_unreadable_remote_is_not_a_verdict(self):
+        refs = ri.GitRefs("/nonexistent/repository.git", cwd=str(self.facts.work))
+        with self.assertRaises(ri.FactsError):
+            ri.resolve(
+                "acme/widget",
+                "workflow_dispatch",
+                "refs/heads/main",
+                self.facts.main,
+                "v1.2.3",
+                self.facts.main,
+                False,
+                refs,
+                Api(green=[self.facts.main]),
+            )
+        with self.assertRaises(ri.FactsError):
+            ri.require_main(self.facts.main, refs, Api(green=[self.facts.main]))
+
+    def test_existing_release_must_be_immutable_and_exactly_asseted(self):
+        self.facts.lightweight_tag("v1.2.3")
+        complete = _complete_release("v1.2.3", self.facts.main)["release"]
+        state = self.resolve(Api(releases={"v1.2.3": complete}), tag="v1.2.3")
+        self.assertEqual(state["mode"], "tagged")
+        for broken in (
+            {**complete, "draft": True},
+            {**complete, "immutable": False},
+            {**complete, "assets": complete["assets"] - {"checksums.txt"}},
+        ):
+            with self.assertRaises(ri.Refusal):
+                self.resolve(Api(releases={"v1.2.3": broken}), tag="v1.2.3")
+
+    def test_require_main_refuses_a_moved_or_ungated_main(self):
+        refs = self.facts.refs()
+        ri.require_main(self.facts.main, refs, Api(green=[self.facts.main]))
+        with self.assertRaises(ri.Refusal):
+            ri.require_main(self.facts.main, refs, Api(green=[]))
+        self.facts.commit("two")
+        with self.assertRaises(ri.Refusal):
+            ri.require_main(self.facts.main, self.facts.refs(), Api(green=[self.facts.main]))
+
+    def test_receipt_requires_a_complete_verified_release(self):
+        complete = _complete_release("v1.2.3", self.facts.main)
+        self.assertEqual(ri.receipt("acme/widget", "v1.2.3", Api()), None)
+        self.assertEqual(
+            ri.receipt(
+                "acme/widget",
+                "v1.2.3",
+                Api(
+                    releases={"v1.2.3": complete["release"]},
+                    commits={"v1.2.3": complete["sha"]},
+                    statuses=[
+                        {
+                            "context": complete["context"],
+                            "state": complete["status"],
+                            "creator": {"login": ri.VERIFIED_BY},
+                            "target_url": complete["target"],
+                        }
+                    ],
+                    runs={"42": complete["run"]},
+                ),
+            ),
+            "v1.2.3",
+        )
+
+    def test_receipt_refuses_every_incomplete_shape(self):
+        complete = _complete_release("v1.2.3", self.facts.main)
+        status = {
+            "context": complete["context"],
+            "state": "success",
+            "creator": {"login": ri.VERIFIED_BY},
+            "target_url": complete["target"],
+        }
+        cases = {
+            "draft": {"releases": {"v1.2.3": {**complete["release"], "draft": True}}},
+            "mutable": {"releases": {"v1.2.3": {**complete["release"], "immutable": False}}},
+            "asset drift": {
+                "releases": {
+                    "v1.2.3": {
+                        **complete["release"],
+                        "assets": complete["release"]["assets"] - {"checksums.txt"},
+                    }
+                }
+            },
+            "no status": {"releases": {"v1.2.3": complete["release"]}},
+            "foreign status": {
+                "releases": {"v1.2.3": complete["release"]},
+                "statuses": [{**status, "creator": {"login": "someone"}}],
+            },
+            "red status": {
+                "releases": {"v1.2.3": complete["release"]},
+                "statuses": [{**status, "state": "failure"}],
+            },
+            "a run of another workflow": {
+                "releases": {"v1.2.3": complete["release"]},
+                "statuses": [status],
+                "runs": {"42": {**complete["run"], "path": ".github/workflows/auto-release.yml"}},
+            },
+            "failed run": {
+                "releases": {"v1.2.3": complete["release"]},
+                "statuses": [status],
+                "runs": {"42": {**complete["run"], "conclusion": "failure"}},
+            },
+        }
+        for label, overrides in cases.items():
+            overrides.setdefault("commits", {"v1.2.3": complete["sha"]})
+            if label == "a run of another workflow":
+                with self.assertRaises(ri.FactsError):
+                    ri.receipt("acme/widget", "v1.2.3", Api(**overrides))
+                continue
+            api = Api(**overrides)
+            self.assertEqual(ri.receipt("acme/widget", "v1.2.3", api), None, label)
+
+    def test_receipt_accepts_a_dispatched_run_whose_head_is_the_dispatch_ref(self):
+        """A `workflow_dispatch` run reports the dispatched ref, not the release
+        commit, so a receipt must not compare them — every candidate and recovery
+        receipt would be rejected as soon as `main` advanced."""
+        complete = _complete_release("v1.2.3", self.facts.main)
+        api = Api(
+            releases={"v1.2.3": complete["release"]},
+            commits={"v1.2.3": complete["sha"]},
+            statuses=[
+                {
+                    "context": complete["context"],
+                    "state": "success",
+                    "creator": {"login": ri.VERIFIED_BY},
+                    "target_url": complete["target"],
+                }
+            ],
+            runs={"42": {**complete["run"], "head_sha": "1" * 40, "event": "workflow_dispatch"}},
+        )
+        self.assertEqual(ri.receipt("acme/widget", "v1.2.3", api), "v1.2.3")
+
+    def test_receipt_treats_a_malformed_target_as_unreadable(self):
+        complete = _complete_release("v1.2.3", self.facts.main)
+        api = Api(
+            releases={"v1.2.3": complete["release"]},
+            commits={"v1.2.3": complete["sha"]},
+            statuses=[
+                {
+                    "context": complete["context"],
+                    "state": "success",
+                    "creator": {"login": ri.VERIFIED_BY},
+                    "target_url": "https://example.invalid/not-a-run",
+                }
+            ],
+        )
+        with self.assertRaises(ri.FactsError):
+            ri.receipt("acme/widget", "v1.2.3", api)
+
+    def test_a_403_is_not_read_as_an_absent_release(self):
+        def forbidden(*_args, **_kwargs):
+            return subprocess.CompletedProcess(
+                args=[], returncode=1, stdout="", stderr="gh: Forbidden (HTTP 403)"
+            )
+
+        api = ri.GithubApi("acme/widget")
+        with unittest.mock.patch.object(ri.subprocess, "run", forbidden):
+            with self.assertRaises(ri.FactsError):
+                api.release("v1.2.3")
+
+    def test_a_404_is_an_absent_release(self):
+        def missing(*_args, **_kwargs):
+            return subprocess.CompletedProcess(
+                args=[], returncode=1, stdout="", stderr="gh: Not Found (HTTP 404)"
+            )
+
+        api = ri.GithubApi("acme/widget")
+        with unittest.mock.patch.object(ri.subprocess, "run", missing):
+            self.assertIsNone(api.release("v1.2.3"))
+            self.assertEqual(ri.validate_existing_release(api, "v1.2.3"), "absent")
+
+
 if __name__ == "__main__":
     unittest.main()

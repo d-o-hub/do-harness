@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/db", "crates/types", "crates/do-harness", "crates/guardian-proxy"]
+members = ["crates/db", "crates/types", "crates/do-harness", "crates/guardian-proxy", "crates/sensor", "crates/sensor-ruff"]
 # Third-party code retains its own lint/test baseline and release version.
 exclude = ["vendor/libsql"]
 
@@ -15,6 +15,8 @@ repository = "https://github.com/d-o-hub/do-harness"
 # The version survives Cargo package normalization; consumers receive the same
 # teardown fix as checkout builds without a workspace-local patch.
 libsql = { package = "do-harness-libsql", version = "0.9.31", path = "vendor/libsql", default-features = false }
+do-harness-sensor = { path = "crates/sensor", version = "0.1.0" }
+do-harness-sensor-ruff = { path = "crates/sensor-ruff", version = "0.1.0" }
 tokio = { version = "1", features = ["rt", "macros", "fs", "process", "sync", "time"] }
 anyhow = "1"
 serde = "1"

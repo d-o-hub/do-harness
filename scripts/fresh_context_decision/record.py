@@ -9,6 +9,8 @@ unresolved), so a recorded measurement can be combined across the shared
 machinery without translation.
 """
 
+import math
+
 from .corpus import EXPERIMENT, SCHEMA_VERSION
 
 ARMS = ("baseline", "treatment")
@@ -26,6 +28,7 @@ PROVENANCE_VALUES = ("provider-observed", "adapter-reported", "estimated",
                      "unavailable")
 COVERAGE_VALUES = ("full", "partial", "none")
 ISOLATION_EVIDENCE = ("verified", "unverified")
+STAGE_VALUES = ("pre_implementation", "post_implementation")
 FINDING_FIELDS = ("id", "contract_or_path", "trigger", "consequence",
                   "evidence", "smallest_correction")
 TIMING_FIELDS = ("packet_prep", "reviewer_startup", "review", "disposition",
@@ -66,6 +69,8 @@ def validate_run_record(record):
         for field in FINDING_FIELDS:
             _require(isinstance(finding.get(field), str) and finding[field].strip(),
                      "finding missing %s" % field)
+        _require(finding.get("stage") in STAGE_VALUES,
+                 "finding missing or invalid stage")
     finding_ids = [f["id"] for f in review.get("findings", [])]
     _require(len(finding_ids) == len(set(finding_ids)), "duplicate finding ids")
     for disposition in review.get("dispositions", []):
@@ -110,8 +115,12 @@ def validate_run_record(record):
         _require(value is None or (type(value) is int and value >= 0),
                  "invalid %s" % key)
     value = usage.get("currency_cost")
-    _require(value is None or (type(value) in (int, float) and value >= 0),
-             "invalid currency_cost")
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    valid = value is None or (is_number and math.isfinite(value) and value >= 0)
+    _require(valid, "invalid currency_cost")
+    if review.get("outcome") in COMPLETED_OUTCOMES:
+        _require(is_number and math.isfinite(value) and value >= 0,
+                 "completed measurement requires finite non-negative currency_cost")
 
     ident = record.get("identities")
     _require(isinstance(ident, dict), "missing identities")

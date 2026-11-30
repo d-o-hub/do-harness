@@ -64,6 +64,24 @@ if scenario == "version-mismatch":
     bad["version"] = "999.0.0"
     print(json.dumps(bad))
     sys.exit(0)
+if scenario == "version-no-schema":
+    bad = json.loads('@VERSION@')
+    del bad["sdk_schema_version"]
+    bad["version"] = @SDK_VERSION@
+    print(json.dumps(bad))
+    sys.exit(0)
+if scenario == "version-wrong-schema":
+    bad = json.loads('@VERSION@')
+    bad["sdk_schema_version"] = 2
+    bad["version"] = @SDK_VERSION@
+    print(json.dumps(bad))
+    sys.exit(0)
+if scenario == "version-noninteger-schema":
+    bad = json.loads('@VERSION@')
+    bad["sdk_schema_version"] = "oops"
+    bad["version"] = @SDK_VERSION@
+    print(json.dumps(bad))
+    sys.exit(0)
 
 cmd = sys.argv[1:]
 if cmd[:1] == ["verify"]:

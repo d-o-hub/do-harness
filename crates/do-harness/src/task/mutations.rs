@@ -71,7 +71,69 @@ pub async fn remove_task(root: &Path, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// Method, title, and parent validation shared by `add` and its `--dry-run`
+/// twin. Returns the loaded method catalog so the caller evaluates the `add`
+/// guard against the same policy it validated.
+async fn validate_new_task(
+    root: &Path,
+    title: &str,
+    method: Option<&str>,
+    parent_id: Option<i64>,
+    conn: Option<&do_harness_db::Connection>,
+) -> Result<Vec<do_harness_types::Method>> {
+    if title.trim().is_empty() {
+        anyhow::bail!("task title cannot be empty");
+    }
+    let methods = crate::methods::load_methods(root).await?;
+    if let Some(method_name) = method {
+        if crate::methods::find_method(&methods, method_name).is_none() {
+            anyhow::bail!("unknown method '{method_name}': not in plans/methods.json");
+        }
+    }
+    if let Some(parent) = parent_id {
+        let exists = match conn {
+            Some(conn) => do_harness_db::get_task(conn, parent).await?.is_some(),
+            // A preview never migrates or opens a writer: the read-only handle
+            // proves the parent exists without creating the database as a side
+            // effect of a dry run.
+            None => match do_harness_db::connect_read_only(do_harness_db::db_path(root)).await {
+                Ok(conn) => do_harness_db::get_task(&conn, parent).await?.is_some(),
+                Err(_) => false,
+            },
+        };
+        if !exists {
+            anyhow::bail!("parent task {parent} not found");
+        }
+    }
+    Ok(methods)
+}
+
+/// Previews an `add` for `--dry-run`: the same gate, no migration and no write.
+///
+/// The `add` guard is evaluated here exactly as the real path evaluates it, so a
+/// dry run cannot report success for a task the insert would refuse.
+///
+/// # Errors
+///
+/// Returns the same refusals [`add_task`] would produce.
+pub async fn preview_add(
+    root: &Path,
+    title: &str,
+    method: Option<&str>,
+    parent_id: Option<i64>,
+) -> Result<()> {
+    let methods = validate_new_task(root, title, method, parent_id, None).await?;
+    let cfg = crate::config::load(root, None).await?;
+    super::guards::evaluate_add(root, method, &methods, &cfg)?;
+    Ok(())
+}
+
 /// Inserts a new task in `pending` state with `subtask_index = 0`.
+///
+/// The `add` guard is evaluated before the write and again inside the insert
+/// transaction: the transaction's two observations must agree, so a policy or
+/// `contract_version` edit that lands mid-write fails closed instead of storing a
+/// task whose guard never held.
 pub async fn add_task(
     root: &Path,
     title: &str,
@@ -79,22 +141,11 @@ pub async fn add_task(
     parent_id: Option<i64>,
     precondition: Option<&str>,
 ) -> Result<(i64, WorkflowEvent)> {
-    if title.trim().is_empty() {
-        anyhow::bail!("task title cannot be empty");
-    }
     let conn = do_harness_db::connect_and_migrate(root).await?;
-    if let Some(method_name) = method {
-        let methods = crate::methods::load_methods(root).await?;
-        if crate::methods::find_method(&methods, method_name).is_none() {
-            anyhow::bail!("unknown method '{method_name}': not in plans/methods.json");
-        }
-    }
-    if let Some(parent) = parent_id {
-        if do_harness_db::get_task(&conn, parent).await?.is_none() {
-            anyhow::bail!("parent task {parent} not found");
-        }
-    }
-    do_harness_db::insert_task_with_event(
+    let methods = validate_new_task(root, title, method, parent_id, Some(&conn)).await?;
+    let cfg = crate::config::load(root, None).await?;
+    super::guards::evaluate_add(root, method, &methods, &cfg)?;
+    do_harness_db::insert_task_with_guard_snapshot(
         &conn,
         &do_harness_db::NewTask {
             title,
@@ -102,6 +153,23 @@ pub async fn add_task(
             subtask_index: 0,
             precondition,
             parent_id,
+        },
+        || {
+            let methods = crate::methods::load_methods_sync(root).map_err(|err| {
+                do_harness_db::DbError::Invariant(format!(
+                    "cannot establish current method policy: {err}"
+                ))
+            })?;
+            let cfg = crate::config::load_sync(root).map_err(|err| {
+                do_harness_db::DbError::Invariant(format!("cannot establish current config: {err}"))
+            })?;
+            // Advisory rows were already reported by the pre-check; this call
+            // re-observes and re-enforces inside the transaction.
+            let facts = super::guards::add_facts(root, method, &methods, &cfg)
+                .map_err(|err| do_harness_db::DbError::Invariant(format!("{err:#}")))?;
+            super::guards::ensure_add_allowed(&facts)
+                .map_err(|err| do_harness_db::DbError::Invariant(format!("{err:#}")))?;
+            Ok(facts)
         },
     )
     .await
