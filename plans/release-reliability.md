@@ -1,0 +1,215 @@
+# Release reliability and the open-issue register
+
+> **Status:** active register — append a row per incident or experiment, never
+> rewrite history
+> **Scope:** `plans/` (volatile status and project-specific evidence), not a
+> shipped guide. Shipped rules distilled from this file live in
+> `docs/releasing.md`, `.agents/skills/harness/references/heuristics.md`, and the
+> two skill files named in "Verified lessons".
+
+The release pipeline's failures are not one bug. They are a chain: a workflow fix
+applied to a payload that cannot pass, a tag created before the proof, a policy
+exception that leaked into every adopting repository, and a "published" verdict
+that no consumer had checked. This file records each incident with the evidence
+that identified it, the fix that removed the cause, and the receipt that proves
+the fix.
+
+## 1. v0.7.0 dispatch failures
+
+| Run | Reported sensors | Checkout | Diagnosis |
+| --- | --- | --- | --- |
+| [46271849158](https://github.com/d-o-hub/do-harness/actions/runs/46271849158) | `coverage` | `fb476cc5` | `profraw_litter::no_profraw_litter_beside_sources`: scrubbed instrumented children wrote `default_*.profraw` beside the sources |
+| [46298656265](https://github.com/d-o-hub/do-harness/actions/runs/46298656265) | `coverage`, `audit` | `fb476cc5` | same, plus `RUSTSEC-2026-0620` |
+| [46307511635](https://github.com/d-o-hub/do-harness/actions/runs/46307511635) | `coverage`, `audit` | `fb476cc5` | same |
+| [46379007922](https://github.com/d-o-hub/do-harness/actions/runs/46379007922) | `coverage`, `audit` | `fb476cc5` | same |
+| [46379069436](https://github.com/d-o-hub/do-harness/actions/runs/46379069436) | none (green) | `606df20e` | re-cut tag `v0.7.0` after #674/#676 |
+
+What the four red runs establish, and what they do not:
+
+- **The dispatch workflow SHA and the payload SHA are different facts.** Every
+  red run executed a newer `release.yml` against `fb476cc5`. Three of the four
+  failed identically because the *payload* was unfixable by re-dispatch. A
+  workflow-file fix cannot repair a deterministic payload failure, and a green
+  re-run of the same payload is not possible at all.
+- **First evidenced fix per sensor.** `coverage`: #674 redirected the profile at
+  every scrubbed spawn site (`design_review` env_clear, `job` executor env_clear,
+  `sensor` environment allowlist) instead of mutating the environment globally;
+  #676 made the redirect test itself instrumentation-safe. `audit`:
+  see §2.
+- **The green run is not proof of the new behaviour.** `v0.7.0` was released from
+  a re-cut tag that included the fixes, with the *old* pipeline shape (tag first,
+  proof second). It proves the sources; it does not prove `resolve` /
+  `tag-candidate` / `release-complete`, which need the live proof in §6.
+
+Prohibited remedies, recorded because each was tempting: skipping
+`profraw_litter`, deleting source-tree profiles to make the sensor green,
+downgrading the audit gate, or treating a newer workflow file as a patch for an
+older payload.
+
+## 2. Advisory policy that applied to every adopter
+
+The native `do-harness helpers audit` helper passed four hardcoded
+`--ignore` flags (`RUSTSEC-2026-0097`, `RUSTSEC-2024-0449`,
+`RUSTSEC-2026-0543`, `RUSTSEC-2026-0620`). Because the helper is shipped surface,
+an adopting repository's audit silently waived those four advisories — a
+repository-specific exception applied as a universal one.
+
+Fix: the ignore list moved into this repository's `.cargo/audit.toml`
+(`[advisories].ignore`, bare ids with the rationale in adjacent comments, since
+cargo-audit 0.22 rejects the `{ id, reason }` table form cargo-deny accepts). The
+helper now passes only `--deny warnings`; `deny.toml` keeps the parallel
+cargo-deny list, which may be smaller because cargo-deny resolves a smaller graph
+and reports an unused ignore as `advisory-not-detected`. Evidence:
+
+- `cargo audit --deny warnings` is green at the repo root and red from
+  `crates/do-harness`, proving cargo-audit reads the file from the directory it
+  runs in and does not walk ancestors.
+- `audit_recovery::the_repository_advisory_policy_lives_in_one_scoped_file`
+  keeps the two policy views coherent (every `deny.toml` ignore is also in
+  `.cargo/audit.toml`).
+- `audit_recovery::an_adopting_project_is_never_waived_by_this_repositorys_policy`
+  runs the real helper against a clean adopter fixture: the same advisory is
+  reported, and the logged argv contains no `--ignore`.
+
+`RUSTSEC-2026-0620` (`curve25519-dalek` 4.1.3, AVX-512 arithmetic bug) is
+reachable only through guardian-proxy's optional `agt-governance` feature via the
+pinned `agent-governance` 3.2.2, whose `ed25519-dalek` 2.x requires
+curve25519-dalek ^4; the >= 5.1.0 fix is unreachable until the AGT migration. That
+retirement stays the existing 2027-02-15 checkpoint in
+`plans/dependency-checkpoints.md`, not a global `--ignore`.
+
+## 3. Ordering: tag before proof, assets before npm
+
+Two independent inversions, both fixed in `release.yml`:
+
+| Inversion | Symptom | Fix |
+| --- | --- | --- |
+| the tag existed before preflight ran | a deterministic payload failure left a tag that could only be retried (four times for v0.7.0) | `tag-candidate` writes the tag after strict preflight and all five builds; `resolve` refuses a candidate that is not the current green `main` commit or whose tag exists |
+| npm was published from same-run rebuilds, after the Release but from `dist/` artifacts | a wrapper could be visible before the versioned asset it downloads, and the packaged bytes were not the published ones | `npm-publish` runs after `release` and packages `gh release download <tag>` assets; the Release is created on a proved 404 or reused only when immutable with exactly five archives plus `checksums.txt` |
+
+`resolve` also drives every checkout from `release_sha`, so a recovery dispatch
+runs the new workflow logic against the old payload and the old payload keeps its
+own policy. Preflight asserts `git rev-parse HEAD == release_sha`, a clean tree,
+and `evidence.release.json.git_sha == release_sha` with `signal_set == "release"`.
+
+## 4. Completion is a receipt, not a tag or a Release
+
+`auto-release` used to derive from `gh release list --exclude-drafts`. A Release
+with an empty or halved asset set counted as finished. Now:
+
+- `release-complete` requires `verify-published`, `verify-windows-npm`, and every
+  *enabled* SDK channel to be proved from the consumer's side, then posts
+  `release/verified/<tag>` on the release commit with its own run as the target.
+  A skipped SDK channel is accepted only while its `PUBLISH_*` variable is off.
+- `scripts/release_identity.py receipt` returns the tag only for an immutable,
+  non-draft Release with exactly the expected assets, a success status from
+  `github-actions[bot]`, and a successful `release.yml` run at that status's
+  target in the same repository. It returns nothing when the facts are readable
+  and something is missing, and exits 2 when they are unreadable — a 403 is not a
+  404.
+- `release-manager.sh next` now also derives `pending-release` for a version that
+  is on `main` and merely waiting for its tag when the previous basis has no
+  receipt: tagging it would put a second unreleased version ahead of an
+  unfinished one.
+
+**Bootstrap (pending authorization).** `v0.7.0` predates the receipt, so the
+first gate after this lands holds instead of proposing. The documented recovery
+is one approved tagged dispatch — `gh workflow run release.yml -f tag=v0.7.0` —
+which reuses the immutable v0.7.0 Release, re-verifies crates.io and npm from the
+consumer side, and posts the receipt. It publishes nothing new and moves no tag.
+SDK registry variables are enabled only after that receipt exists.
+
+## 5. Consumer receipts and registry limits
+
+- **Windows npm wrapper (#565).** Exercised by
+  [45988734559](https://github.com/d-o-hub/do-harness/actions/runs/45988734559)
+  at `do-harness 0.6.0` with an isolated npm cache and an isolated
+  `DO_HARNESS_CACHE_DIR`. #613/#626 implemented the checksum-fail-closed Windows
+  download with no install hook, and
+  `node --test integrations/npm/test/win32-download.test.mjs` is the negative
+  control. There is no `do-harness-win32-x64` platform package on npm; the meta
+  package publishes anyway, and the wrapper downloads the ZIP from the Release.
+- **v0.6.0 multi-artifact cycle (#607).** The immutable
+  [v0.6.0 Release](https://github.com/d-o-hub/do-harness/releases/tag/v0.6.0)
+  carries `## Consumer Impact` and `## Artifacts` and all six expected assets;
+  the notes are immutable and are not amended. Children #602/#603/#604/#605/#606
+  are closed with their own landed proof.
+- **SDKs (#583).** Neither registry has `do-harness-sdk`; the repository has no
+  `PUBLISH_SDK_PYPI`/`PUBLISH_SDK_NPM` variables. A successful offline
+  `scripts/check-sdk-pack.sh --dist` run is package-shape evidence, not
+  publication. Publication needs a one-time npm bootstrap and trusted-publisher
+  grants (human approval at the point of action), and a live install of the exact
+  version from a fresh destination.
+
+## 6. Live proof still required
+
+The repository-local resolver proof is hermetic (temporary Git refs, captured API
+shapes) and covers: annotated tag vs same-name branch, a moved `main`, a SHA
+mismatch, an unreadable remote, an existing Release that is mutable or
+differently asseted, a 403 that is not a 404, and every incomplete receipt shape.
+What only a real run can prove, in this order, each needing authorization:
+
+1. an untagged `release.yml` dry run: five builds, no tag, no publish, no receipt;
+2. an approved tagged recovery of v0.7.0: unchanged assets, unchanged tag, a
+   posted receipt naming that run;
+3. the next authorized candidate release: tag created *after* preflight, every
+   native artifact and registry install verified, and a green receipt.
+
+Until then, the v0.7.0 success remains evidence about the *old* pipeline, and
+this file says so rather than presenting it as proof of the new one.
+
+## Verified lessons (preventing check, then proof)
+
+Every row names the check that would catch the regression. "Observed" means this
+session ran it; "unverified" means the check exists but its scenario has not been
+run here.
+
+| Lesson | Preventing check | Status |
+| --- | --- | --- |
+| A configured top-level `[env]` value overwrites a same-named inherited variable for every sensor, even under a filtered environment | `sensor_plugins` env fixture: parent port 3100, config 3000, real sensor reports 3000; removing the key reports 3100 | observed (see §7) |
+| A repository's dependency exception must not become an adopter's waiver | `audit_recovery` adopter fixture | observed |
+| `cargo audit` reads `.cargo/audit.toml` from its working directory only | repo-root green vs `crates/do-harness` red under `cargo audit --deny warnings` | observed |
+| Registry-ready packages need consumer install proof and explicit schema negotiation | SDK `assert_schema_compatible` fixture plus a live exact-version install | negotiation observed; live install blocked on publication |
+| A passing structural validation or a named runner is not execution proof | scenario mapping: `unmapped`/`skipped`/zero-test rows stay red under `enforce` | see §7 |
+| A phase-changing guard and its write need one transaction | `do-harness-db` `snapshot_race` plus the task-guard fixture matrix | see §7 |
+| A timestamp and a task ID are not session identity | timeline capture: same second, equal task ID, separate attempts/worktrees | see §7 |
+| Fixture replay, incomplete pairs, inherited context, and unknown cost are not effectiveness evidence | benchmark/aggregation self-tests refusing unmatched pairs and missing cost | see §7 |
+| Never retry a deterministic preflight red; a workflow-only failure is a dispatch, a payload failure is a forward fix | `release_identity` candidate refusal + `ship` printing recovery instead of dispatching | observed |
+| Distinguish the selected workflow definition from the resolved immutable payload | preflight's `HEAD == release_sha` assertion plus the evidence `git_sha` equality | observed (hermetic); live proof in §6 |
+
+## 7. Slice measurements
+
+Wall clock on this workstation (Linux, debug binary unless noted), not a promise
+about CI. Every number is a whole-process measurement, so it includes startup:
+that is the cost an operator actually pays.
+
+| Slice | Ordinary flow | Enforcing flow | Delta |
+| --- | --- | --- | --- |
+| task guards (#638), `task add` ×20 | 0.26 s | 0.26 s | below noise: one small policy read inside the existing transaction |
+| task guards (#638), `task advance` ×5 (guard refuses) | 0.06 s | 0.12 s | ≈ +12 ms per transition (policy read, policy digest, task-scoped beat lookup) |
+| scenario traceability (#639), Rust self-executing runner (5 cases) | — | 7.3 s for the binary, ≈1.5 s per case (each case spawns the harness, which spawns one child test process) | the runner is a real process per case by construction |
+| Go adapter (#639), 1250 `go test -json` events | — | 0.32 s (`go run`, cold module cache) | linear in events; one row per test that asserts a branch |
+| Node reporter (#639), 5 tests in 2 files | — | 0.15 s | one row per test that calls `t.diagnostic('SCENARIO_BRANCH: …')` |
+
+Extra violations the enforcing flows found that the ordinary flows accept, from
+the committed fixture matrix:
+
+| Fixture | Ordinary flow | Enforcing flow |
+| --- | --- | --- |
+| advance with no task-scoped beat | advances | `unknown (evidence_missing)` |
+| advance after a failing sensor beat | advances | `rejected (fresh_failure)` |
+| advance after a policy edit (stale digest) | advances | `unknown (evidence_stale)` |
+| add with `contract_version` mismatch | inserted | `rejected (contract_version_mismatch)` |
+| add with no `contract_version` declared | inserted | `unknown (contract_version_unavailable)` |
+
+Five additional refusals on the same fixture matrix, and the ordinary flow
+inserts/advances in every one of them — which is the point of an opt-in guard.
+
+## 8. Blocked prerequisites (explicit, not silently skipped)
+
+| Work | Blocked on | Exact next authorized action |
+| --- | --- | --- |
+| #583 publication | npm bootstrap + PyPI/npm trusted publishers | approve the bootstrap, enable `PUBLISH_SDK_PYPI`/`PUBLISH_SDK_NPM` after the v0.7.0 receipt, then install `do-harness-sdk==<version>` and `do-harness-sdk@<version>` from fresh destinations |
+| #575 publication | two new crates must exist on crates.io before the CLI can depend on them | one approved package-only release that uploads `do-harness-sensor` (protocol) then `do-harness-sensor-ruff`, with trusted publishers configured |
+| #648 study | six blinded maintainers, 12 sanitized real investigations | recruit and freeze the manifest; no synthetic cases substitute |
+| #658-style provider runs (#458, #499) | provider spend authorization and cost metering | approve the spend ceiling before any live arm runs |

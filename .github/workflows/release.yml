@@ -1,26 +1,49 @@
 name: release
 
-# Publishing contract:
-#   - `v*` tag push: preflight verifies the tagged commit, the matrix builds
-#     and dogfoods each target, then the release job publishes the tarballs
-#     plus `checksums.txt` as a GitHub Release. The tag must equal the
-#     `[workspace.package].version` in Cargo.toml.
-#   - tagged `workflow_dispatch`: release that tag end to end —
-#     `gh workflow run release.yml -f tag=vX.Y.Z`. A dispatch runs *this* file
-#     (the default branch's) against the tag's commit, so a pipeline fix applies
-#     to an already-pushed tag without deleting and re-pushing it. Every publish
-#     step is idempotent: crates.io and npm versions already published are
-#     skipped, and an existing GitHub Release has its assets replaced.
-#   - untagged `workflow_dispatch`: dry run — build and dogfood every target but
-#     never publish. Registry publication is always coupled to an immutable
-#     version tag and its GitHub Release.
+# Publishing contract. One trust chain: proof before the tag, the tag before any
+# registry, a verified immutable Release before the npm wrapper that downloads
+# its assets, and a completion receipt before a release counts as finished.
+#
+#   resolve      decides the mode and the exact commit every later job checks
+#                out. It runs from the workflow source (the dispatched ref) so a
+#                pipeline fix applies to an older tag, while the payload is
+#                always the resolved `release_sha`.
+#   preflight    strict `--set release` evidence for `release_sha`.
+#   build        five native targets, dogfooded.
+#   tag-candidate (candidate mode only) creates `refs/tags/<tag>` at
+#                `release_sha` after re-proving that `release_sha` is still the
+#                current green main commit. A push or a recovery never writes it.
+#   tag-ready    read-only: `refs/tags/<tag>^{commit} == release_sha`.
+#   publish      crates.io, then `registry-validation`, then the GitHub Release.
+#   npm-publish  packages from the Release's own downloaded assets, platform
+#                packages before the meta package.
+#   release-complete  posts `release/verified/<tag>` on `release_sha`.
+#
+# Modes:
+#   - `v*` tag push -> `tagged`. The tag must peel to the pushed commit and the
+#     tag must equal the `[workspace.package].version` in Cargo.toml.
+#   - dispatch with `tag` and `candidate_sha` -> `candidate`. The tag must not
+#     exist, `candidate_sha` must be the current `main` commit, and that commit
+#     needs a completed successful `verify.yml` *push* run on `main`. This is how
+#     an automatic release tags only an already-proven payload.
+#   - dispatch with `tag` only -> `tagged` recovery. `main` is required, the tag
+#     must already exist, and its Release (if any) must be immutable with exactly
+#     the expected asset set. Recovery reuses that Release; it never clobbers it
+#     and never moves the tag. Deterministic preflight failures are not
+#     recoverable — land a forward fix and release the next version.
+#   - dispatch with neither -> `dry-run`. Builds and dogfoods every target from
+#     the dispatched commit; never tags and never publishes.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release (e.g. v0.3.1). Empty = dry run on this ref."
+        description: "Existing tag to recover (e.g. v0.3.1). Empty = dry run."
+        type: string
+        default: ""
+      candidate_sha:
+        description: "Full 40-hex main SHA to tag and release (candidate mode)."
         type: string
         default: ""
       publish:
@@ -34,21 +57,15 @@ permissions:
 env:
   CARGO_BUILD_JOBS: "2"
   CARGO_INCREMENTAL: "0"
-  # The tag this run releases. A tag push carries it in `github.ref_name`; the
-  # recovery dispatch passes it as an input. Jobs that must act on the tag
-  # rather than on the triggering ref read RELEASE_TAG, and `inputs.tag` is the
-  # switch that says "this dispatch names a tag".
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 concurrency:
   # Keyed on the effective release tag, not on the triggering ref: a `vX.Y.Z`
-  # tag push runs under `refs/tags/vX.Y.Z`, while a recovery dispatch
-  # (`gh workflow run release.yml -f tag=vX.Y.Z`) runs under the default branch,
-  # so keying on `github.ref` put the two runs in different groups and let them
-  # race over the same GitHub Release. A tag push supplies `github.ref_name` (the
-  # tag) with no input; a dispatch supplies `inputs.tag`, falling back to the ref
-  # name for an untagged dry run.
-  group: release-${{ inputs.tag || github.ref_name }}
+  # tag push runs under `refs/tags/vX.Y.Z`, while a candidate or recovery
+  # dispatch runs under the default branch, so keying on `github.ref` put the two
+  # runs in different groups and let them race over one tag and one Release.
+  # A dispatch that names no tag is a dry run: it writes nothing, so it gets its
+  # own group (`dry-run-<run id>`) instead of queueing behind a real release.
+  group: release-${{ inputs.tag || format('dry-run-{0}', github.run_id) }}
   # `queue: max` so more than one pending run can wait in the group. The default
   # (`single`) cancels an already-`pending` run when a new run is queued into the
   # same group, so a recovery dispatch that lands while the tag push is still
@@ -59,6 +76,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  resolve:
+    # The control plane: which mode, which commit, which tag. It checks out the
+    # workflow source (the dispatched ref) so a fix applies to an older tag, and
+    # it reads remote facts — never a same-name branch in place of a tag. It
+    # holds no publish credential and writes nothing.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # `gh api` reads the verify run that gates a candidate, the Release that a
+      # recovery reuses, and the commit statuses behind a completion receipt.
+      actions: read
+      statuses: read
+    outputs:
+      mode: ${{ steps.resolve.outputs.mode }}
+      release_sha: ${{ steps.resolve.outputs.release_sha }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The workflow source, deliberately not the payload: `release_sha` is
+          # resolved below and every payload checkout uses it instead.
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve the release mode
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          TAG_INPUT: ${{ inputs.tag }}
+          CANDIDATE_INPUT: ${{ inputs.candidate_sha }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+        # Every input reaches the helper through the environment, never through
+        # the script text: a tag or SHA read from the repository is data.
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO" --event "$EVENT" --event-ref "$EVENT_REF" \
+            --event-sha "$EVENT_SHA" --tag "$TAG_INPUT" --candidate-sha "$CANDIDATE_INPUT")
+          if [ "$PUBLISH_INPUT" = "true" ]; then
+            args+=(--publish)
+          fi
+          facts="$(python3 scripts/release_identity.py resolve "${args[@]}")"
+          printf '%s\n' "$facts"
+          for field in mode release_sha release_tag; do
+            printf '%s=%s\n' "$field" "$(printf '%s' "$facts" | jq -r --arg key "$field" '.[$key]')" \
+              >> "$GITHUB_OUTPUT"
+          done
+
   preflight:
     # Pinned rather than `ubuntu-latest`: the label migrates to Ubuntu 26.04
     # over the weeks from 2026-10-19 and the documented mitigation is to pin
@@ -66,19 +136,52 @@ jobs:
     # instrumented preflight is the part most sensitive to a system-library
     # change.
     runs-on: ubuntu-24.04
+    needs: resolve
     # The release set includes `coverage`, which instruments and re-runs the
     # workspace tests on top of the verification set; keep headroom.
     timeout-minutes: 45
+    env:
+      RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      MODE: ${{ needs.resolve.outputs.mode }}
     steps:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # A tagged dispatch releases that tag's commit, not the dispatched ref.
-          ref: ${{ inputs.tag || github.ref }}
+          # The resolved commit, never `inputs.tag` or `github.ref`: a recovery
+          # dispatch runs this file from `main` while the payload must stay the
+          # tagged tree, and a candidate must be the exact green main commit.
+          ref: ${{ needs.resolve.outputs.release_sha }}
           # Full history so commitlint and git metadata see the tagged commit.
           fetch-depth: 0
           # No push/fetch credentials persisted: this workflow never pushes.
           persist-credentials: false
+      - name: Assert the checkout is the resolved release commit
+        # Evidence recorded by `verify` names `git rev-parse HEAD`. Without this
+        # assertion a workflow that accidentally checks out another ref would
+        # still produce green evidence — for the wrong tree.
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          test -n "$RELEASE_SHA"
+          test "$head" = "$RELEASE_SHA" || {
+            echo "FAIL: checkout is $head, resolved release commit is $RELEASE_SHA" >&2
+            exit 1
+          }
+          echo "payload: $head (mode $MODE, tag ${RELEASE_TAG:-none})"
+      - name: Assert the payload is clean
+        # A release artifact must be built from exactly the committed tree. A
+        # dirty checkout silently ships uncommitted intent, and it also makes
+        # `version --format json` report `dirty: true`, which the version
+        # assertion below refuses for a new candidate.
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain)"
+          test -z "$dirty" || {
+            echo "FAIL: the release payload has uncommitted changes:" >&2
+            printf '%s\n' "$dirty" >&2
+            exit 1
+          }
       - name: Resolve pinned toolchain
         id: toolchain
         run: |
@@ -91,20 +194,17 @@ jobs:
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Assert the tag matches the workspace version
-        # A tag push always names its tag, and so does a tagged dispatch — there
-        # the assertion is what refuses `-f tag=` pointing at the wrong commit.
-        if: github.event_name == 'push' || inputs.tag
+        # A tag push names its tag, and so do candidate and recovery dispatches:
+        # in all three the tag is resolved from the remote, so a tag pointing at
+        # a commit whose manifest says another version is refused here rather
+        # than published.
+        if: needs.resolve.outputs.mode != 'dry-run'
         run: |
           expected="v${{ steps.version.outputs.version }}"
           test "$expected" = "${RELEASE_TAG}" || {
             echo "FAIL: tag ${RELEASE_TAG} does not match workspace version ${expected}" >&2
             exit 1
           }
-      - name: Refuse untagged publication
-        if: inputs.publish && !inputs.tag
-        run: |
-          echo "FAIL: registry publication requires an explicit version tag; run a tagged release or tagged recovery dispatch" >&2
-          exit 1
       # dtolnay/rust-toolchain@master (SHA within master history per action docs)
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
         with:
@@ -173,6 +273,46 @@ jobs:
         run: bash scripts/check-package-contract.sh
       - name: Build harness CLI
         run: cargo build --release -p do-harness
+      - name: Assert the built binary reports the release payload
+        # `version --format json` is compiled from the build tree, so it is the
+        # cheapest evidence that the artifact about to be published describes
+        # this commit and version. `dirty` and the commit prefix are only
+        # asserted for a new candidate: a recovery re-releases a tag whose tree
+        # is already immutable, and the v0.6.0 `-dirty` marker came from a build
+        # environment that no log available now explains. If a candidate trips
+        # this, the changed paths are printed so the producer can be fixed —
+        # never the marker.
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          info="$(./target/release/do-harness version --format json)"
+          printf '%s\n' "$info"
+          version="$(printf '%s' "$info" | jq -r '.version')"
+          test "$version" = "$EXPECTED_VERSION" || {
+            echo "FAIL: the binary reports version $version, the manifest says $EXPECTED_VERSION" >&2
+            exit 1
+          }
+          if [ "$MODE" != "candidate" ]; then
+            exit 0
+          fi
+          commit="$(printf '%s' "$info" | jq -r '.commit // ""')"
+          if [ "${#commit}" -lt 7 ]; then
+            echo "FAIL: the candidate binary carries no usable commit ('$commit')" >&2
+            exit 1
+          fi
+          case "$RELEASE_SHA" in
+            "$commit"*) ;;
+            *)
+              echo "FAIL: the binary reports commit '$commit', not a prefix of $RELEASE_SHA" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$(printf '%s' "$info" | jq -r '.dirty')" != "false" ]; then
+            echo "FAIL: the candidate binary is marked dirty; changed paths:" >&2
+            git status --porcelain >&2
+            exit 1
+          fi
       - name: Add swap headroom for the instrumented run
         # A hosted runner has 16 GB RAM and a 14 GB SSD
         # (https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -240,12 +380,18 @@ jobs:
         # set's evidence is asserted the way verify.yml asserts the verification
         # set's. `status` re-reads the recorded artifact (missing, red, and stale
         # all fail); the explicit checks then refuse a document that names another
-        # signal set or carries no tagged commit, i.e. evidence that proves
-        # nothing about this tag.
+        # signal set or another commit, i.e. evidence that proves nothing about
+        # this payload. `git_sha` must equal the resolved release commit: a tag
+        # can point at a commit whose own tree was never verified.
         run: |
+          set -euo pipefail
           ./target/release/do-harness status --set release --format json
           test -f .do-harness/evidence.release.json
-          test -n "$(jq -r '.git_sha // empty' .do-harness/evidence.release.json)"
+          recorded="$(jq -r '.git_sha // empty' .do-harness/evidence.release.json)"
+          test "$recorded" = "$RELEASE_SHA" || {
+            echo "FAIL: release evidence names $recorded, the payload is $RELEASE_SHA" >&2
+            exit 1
+          }
           test "$(jq -r '.signal_set' .do-harness/evidence.release.json)" = "release"
       - name: Report resource state when preflight fails
         # A killed runner reports only exit 143 and a shutdown signal. Record
@@ -260,7 +406,7 @@ jobs:
           sudo dmesg --ctime | tail -n 40 || true
 
   build:
-    needs: preflight
+    needs: [resolve, preflight]
     strategy:
       fail-fast: false
       matrix:
@@ -311,9 +457,18 @@ jobs:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Assert the checkout is the resolved release commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          test "$head" = "${{ needs.resolve.outputs.release_sha }}" || {
+            echo "FAIL: checkout is $head, resolved release commit is ${{ needs.resolve.outputs.release_sha }}" >&2
+            exit 1
+          }
       - name: Resolve pinned toolchain
         id: toolchain
         shell: bash
@@ -411,14 +566,109 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  tag-candidate:
+    # The only job that creates a release tag, and only for a candidate. The
+    # payload it names has already passed strict preflight and every native
+    # build, so the tag follows the proof instead of preceding it — the
+    # inversion that made four v0.7.0 dispatches retry an unbuildable tag.
+    needs: [resolve, preflight, build]
+    if: needs.resolve.outputs.mode == 'candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # `contents: write` for the non-force ref creation, in candidate mode
+      # only: a tag push and a recovery both find their tag already present.
+      contents: write
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the candidate tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+        # `require-main` re-reads the remote immediately before the write: the
+        # candidate must still be the current main commit *and* still carry its
+        # successful verify push run. Creating the ref without `force` is what
+        # refuses a competing tag, and the ref creation is not an atomic lock on
+        # main — which is why provenance stays the exact already-verified SHA
+        # even if main advances in the next second.
+        run: |
+          set -euo pipefail
+          python3 scripts/release_identity.py require-main --repo "$REPO" --sha "$RELEASE_SHA"
+          response="$(gh api --method POST "repos/${REPO}/git/refs" \
+            -f "ref=refs/tags/${RELEASE_TAG}" -f "sha=${RELEASE_SHA}")"
+          printf '%s\n' "$response"
+          created="$(printf '%s' "$response" | jq -r '.object.sha // ""')"
+          created_type="$(printf '%s' "$response" | jq -r '.object.type // ""')"
+          test "$created" = "$RELEASE_SHA" || {
+            echo "FAIL: the tag was created at '$created', not $RELEASE_SHA" >&2
+            exit 1
+          }
+          test "$created_type" = "commit" || {
+            echo "FAIL: the created ref is a $created_type, not a commit" >&2
+            exit 1
+          }
+          echo "tagged ${RELEASE_TAG} at ${RELEASE_SHA}"
+
+  tag-ready:
+    # The common publication prerequisite, read-only: whatever created the tag
+    # (this run's candidate writer, or a push / recovery that found it already
+    # there), publication starts only once the remote tag provably peels to
+    # `release_sha`. A skipped `tag-candidate` is accepted here and nowhere else,
+    # and only because the proof below is the same proof in every mode.
+    needs: [resolve, preflight, build, tag-candidate]
+    if: >-
+      always() &&
+      needs.resolve.outputs.mode != 'dry-run' &&
+      needs.preflight.result == 'success' &&
+      needs.build.result == 'success' &&
+      (needs.tag-candidate.result == 'success' || needs.tag-candidate.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Read-only: this job proves a ref, it never writes one.
+      contents: read
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prove the tag points at the release commit
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          # Fully qualified and peeled: a branch that shares the tag's name can
+          # never satisfy this, and an annotated tag resolves to its commit.
+          rows="$(git ls-remote origin "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}")"
+          peeled="$(printf '%s\n' "$rows" | awk '/\^\{\}$/ {print $1}' | head -n 1)"
+          if [ -z "$peeled" ]; then
+            peeled="$(printf '%s\n' "$rows" | awk '{print $1}' | head -n 1)"
+          fi
+          test "$peeled" = "$RELEASE_SHA" || {
+            echo "FAIL: tag ${RELEASE_TAG} peels to '${peeled}', not ${RELEASE_SHA}" >&2
+            exit 1
+          }
+          echo "publication prerequisite satisfied: ${RELEASE_TAG} -> ${RELEASE_SHA}"
+
   release:
-    # A GitHub Release is the user-visible claim that a version shipped, so it
-    # waits for both publication paths: `v0.1.2` created this Release while
-    # `npm-publish` was red, leaving a complete Release next to a version that
-    # was never on npm.
-    needs: [build, publish, registry-validation, npm-publish]
-    # A tag push or a tagged dispatch releases; an untagged dispatch is a dry run.
-    if: github.event_name == 'push' || inputs.tag
+    # The GitHub Release is published after the crate registry installation and
+    # before the npm wrapper, which downloads these assets instead of rebuilding
+    # them: a new npm wrapper must never be visible before the versioned ZIP it
+    # fetches. `v0.1.2` created the Release while `npm-publish` was red, and
+    # `v0.7.0` published npm from same-run rebuilds — both orders left the
+    # published surface inconsistent for a while.
+    needs: [resolve, preflight, build, tag-ready, publish, registry-validation]
+    if: needs.tag-ready.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -429,16 +679,43 @@ jobs:
       # actions/checkout@v7.0.1
       #
       # `fetch-depth: 0` so `git describe` can name the previous tag, which scopes
-      # the generated changelog to this release instead of the whole history.
+      # the generated changelog to this release instead of the whole history, and
+      # the tree is the released commit rather than the dispatched ref.
       # Credentials are not persisted: the job publishes through GH_TOKEN.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
       # actions/download-artifact@v8.0.1
+      #
+      # The five native target artifacts by name. A merged download would also
+      # pull `distribution-*`, `registry-*`, `sdk-dist` and the semver report, so
+      # a validation log could ride into the release directory and reach
+      # `checksums.txt`.
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
+          name: x86_64-unknown-linux-musl
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: aarch64-unknown-linux-musl
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: x86_64-apple-darwin
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: aarch64-apple-darwin
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: x86_64-pc-windows-msvc
           path: dist
           merge-multiple: true
       - name: Generate checksums
@@ -511,31 +788,45 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        # Idempotent so a tagged dispatch can re-run a release that failed
-        # halfway: an existing Release has its body and assets replaced rather
-        # than the job failing on "already exists".
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        # Create on a proved 404, reuse a verified immutable Release, and fail on
+        # everything else. `--clobber` and `release edit` are gone: an immutable
+        # Release cannot change, a mutable one is refused before the write, and a
+        # re-upload would either fail half-way or silently replace the bytes a
+        # consumer already downloaded. The same classifier runs in `resolve`, so
+        # a recovery that cannot republish stops before any registry effect.
         run: |
-          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            gh release upload "${RELEASE_TAG}" \
-              dist/do-harness-* dist/checksums.txt --clobber
-            gh release edit "${RELEASE_TAG}" \
-              --title "do-harness ${RELEASE_TAG}" --notes-file release-notes.md
-          else
-            gh release create "${RELEASE_TAG}" \
-              --verify-tag \
-              --title "do-harness ${RELEASE_TAG}" \
-              --notes-file release-notes.md \
-              dist/do-harness-* dist/checksums.txt
-          fi
+          set -euo pipefail
+          state="$(python3 scripts/release_identity.py existing-release \
+            --repo "$REPO" --tag "$RELEASE_TAG")"
+          case "$state" in
+            reusable)
+              echo "release ${RELEASE_TAG} already carries exactly these immutable assets; not uploading again"
+              ;;
+            absent)
+              gh release create "${RELEASE_TAG}" \
+                --verify-tag \
+                --title "do-harness ${RELEASE_TAG}" \
+                --notes-file release-notes.md \
+                dist/do-harness-* dist/checksums.txt
+              echo "created release ${RELEASE_TAG}"
+              ;;
+            *)
+              echo "FAIL: unexpected release state '$state'" >&2
+              exit 1
+              ;;
+          esac
 
   publish:
-    # crates.io versions are immutable, so publishing is gated on the same
-    # preconditions as the binary release: a version tag whose commit passed
-    # preflight and whose full build matrix (and dogfood) succeeded. The tagged
-    # dispatch path re-runs a release; an untagged dispatch never reaches this
-    # job.
-    needs: [preflight, build]
-    if: github.event_name == 'push' || inputs.tag
+    # crates.io versions are immutable, so publishing is gated on the last
+    # read-only proofs rather than on the triggering event: strict preflight
+    # evidence and every native build passed, and `tag-ready` re-read the remote
+    # tag for this exact commit. A dry run never reaches this job, and an
+    # existing Release has already been classified (absent or immutable and
+    # exactly asseted) by `resolve` before any registry effect.
+    needs: [resolve, preflight, build, tag-ready]
+    if: needs.tag-ready.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Serialized repository-wide: the skip-if-published probe below is
@@ -561,7 +852,7 @@ jobs:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Resolve pinned toolchain
@@ -647,7 +938,7 @@ jobs:
   registry-validation:
     # Published versions are immutable. This gate checks the actual registry
     # implementation before any binary or npm release can be advertised.
-    needs: publish
+    needs: [resolve, publish]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -661,7 +952,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           persist-credentials: false
       - name: Resolve pinned toolchain
         id: toolchain
@@ -693,11 +984,13 @@ jobs:
           if-no-files-found: error
 
   npm-publish:
-    # The npm wrapper ships the same prebuilt binaries as the GitHub release,
-    # so it is gated on the same preconditions. Platform packages publish
-    # first, then the meta package whose optionalDependencies pin them.
-    needs: [preflight, build, registry-validation]
-    if: github.event_name == 'push' || inputs.tag
+    # The npm wrapper ships the same prebuilt binaries as the GitHub Release,
+    # downloaded from that Release instead of rebuilt here: a wrapper visible
+    # before the versioned asset it fetches is a broken install for every user
+    # who races the propagation. Platform packages publish first, then the meta
+    # package whose optionalDependencies pin them.
+    needs: [resolve, release]
+    if: needs.release.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # npm versions are immutable too: serialize the platform-then-meta sequence
@@ -718,13 +1011,33 @@ jobs:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           persist-credentials: false
-      # actions/download-artifact@v8.0.1
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          path: dist
-          merge-multiple: true
+      - name: Download the published release assets
+        # The exact tag, not a same-run rebuild: what npm packages is then the
+        # immutable artifact a downloader already gets. `--pattern` keeps the
+        # notes and any other release body out, and a missing asset fails here
+        # rather than inside a publish.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$RELEASE_TAG" --dir dist --pattern 'do-harness-*'
+          ls -l dist
+          for target in x86_64-unknown-linux-musl aarch64-unknown-linux-musl \
+            x86_64-apple-darwin aarch64-apple-darwin; do
+            test -f "dist/do-harness-${RELEASE_TAG}-${target}.tar.gz" || {
+              echo "FAIL: the release is missing the ${target} archive" >&2
+              exit 1
+            }
+          done
+          test -f "dist/do-harness-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip" || {
+            echo "FAIL: the release is missing the Windows archive" >&2
+            exit 1
+          }
       # actions/setup-node@v7.0.0
       #
       # `package-manager-cache: false` is deliberate: this job holds
@@ -772,8 +1085,8 @@ jobs:
     # the registry can keep serving the previous `dist-tags` for a few minutes
     # after `npm publish` reports success, and the probe below polls through
     # that window rather than reading propagation as a missing artifact.
-    needs: [release, npm-publish]
-    if: github.event_name == 'push' || inputs.tag
+    needs: [resolve, release, npm-publish]
+    if: needs.npm-publish.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -788,12 +1101,12 @@ jobs:
       # workspace version and reads the crate pins from it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           persist-credentials: false
       - name: Verify the published release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ needs.resolve.outputs.release_tag }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -874,7 +1187,7 @@ jobs:
           bash scripts/verify-published.sh --tag "$TAG" --dir "$work/assets" --facts "$facts" --require-immutable
 
   sdk-package:
-    needs: release
+    needs: [resolve, release]
     if: vars.PUBLISH_SDK_NPM == 'true' || vars.PUBLISH_SDK_PYPI == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -885,7 +1198,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -931,7 +1244,7 @@ jobs:
           skip-existing: true
 
   sdk-publish-npm:
-    needs: sdk-package
+    needs: [resolve, sdk-package]
     if: needs.sdk-package.outputs.available == 'true' && vars.PUBLISH_SDK_NPM == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -953,16 +1266,48 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Publish the validated SDK tarball
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        # npm versions are immutable, so nothing here may guess. An exact-version
+        # `E404` means "not published yet"; any other failure (a 403, an outage,
+        # a registry error) is a hard stop rather than a reason to publish. An
+        # absent `dist-tags.latest` is the first-publication case and takes
+        # `latest`; a historical version is tagged `backfill` only once a newer
+        # `latest` is proven, so recovery can never move `latest` backwards.
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
-          if [ "$(npm view "do-harness-sdk@$version" version)" = "$version" ]; then
-            echo "do-harness-sdk@$version is already published."
+          probe_err="$(mktemp)"
+          if published="$(npm view "do-harness-sdk@$version" version 2>"$probe_err")"; then
+            if [ -n "$published" ] && [ "$published" != "$version" ]; then
+              echo "FAIL: do-harness-sdk@$version resolved to $published" >&2
+              exit 1
+            fi
+            if [ -n "$published" ]; then
+              echo "do-harness-sdk@$version is already published."
+              exit 0
+            fi
+          elif ! grep -qE 'E404|404 Not Found' "$probe_err"; then
+            echo "FAIL: the npm registry could not be read for do-harness-sdk@$version:" >&2
+            cat "$probe_err" >&2
+            exit 1
+          fi
+          latest=""
+          if latest_out="$(npm view do-harness-sdk dist-tags.latest 2>"$probe_err")"; then
+            latest="$(printf '%s' "$latest_out" | tr -d '"'"'"'[:space:]')"
+          elif ! grep -qE 'E404|404 Not Found' "$probe_err"; then
+            echo "FAIL: the npm registry could not be read for do-harness-sdk dist-tags:" >&2
+            cat "$probe_err" >&2
+            exit 1
+          fi
+          if [ -z "$latest" ]; then
+            echo "first do-harness-sdk publication; publishing as latest"
+            npm publish "sdk-dist/npm/do-harness-sdk-$version.tgz" --ignore-scripts --access public --tag latest
             exit 0
           fi
-          latest="$(npm view do-harness-sdk dist-tags.latest)"
           channel=latest
-          if [ -n "$latest" ] && [ "$(printf '%s\n' "$version" "$latest" | sort -V | tail -n 1)" = "$latest" ]; then
+          if [ "$latest" != "$version" ] &&
+            [ "$(printf '%s\n' "$version" "$latest" | sort -V | tail -n 1)" = "$latest" ]; then
             channel=backfill
           fi
           npm publish "sdk-dist/npm/do-harness-sdk-$version.tgz" --ignore-scripts --access public --tag "$channel"
@@ -970,8 +1315,8 @@ jobs:
   verify-windows-npm:
     # The wrapper needs both the registry package and the same-version release
     # assets. Run after both are available, including on tagged recovery.
-    needs: [release, npm-publish]
-    if: github.event_name == 'push' || inputs.tag
+    needs: [resolve, release, npm-publish]
+    if: needs.npm-publish.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 12
     permissions:
@@ -980,7 +1325,7 @@ jobs:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.resolve.outputs.release_sha }}
           persist-credentials: false
       # actions/setup-node@v7.0.0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -989,7 +1334,7 @@ jobs:
       - name: Run the published Windows npm wrapper
         shell: pwsh
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
         run: |
           if (-not (Test-Path "integrations/npm/lib/win32-download.js")) {
             Write-Output "Historical tag predates the Windows npm wrapper."
@@ -1016,3 +1361,81 @@ jobs:
           if (-not (Test-Path (Join-Path $env:DO_HARNESS_CACHE_DIR "do-harness/v$version/do-harness.exe"))) {
             throw "Windows release binary was not downloaded"
           }
+
+  release-complete:
+    # The receipt: a release is finished only when every enabled public channel
+    # has been proved from the consumer's side. `auto-release` reads this commit
+    # status instead of inferring completion from a tag, which is how a tagged
+    # but unpublished version once blocked the next derivation for days.
+    #
+    # A skipped SDK channel is accepted only for a channel this repository has
+    # explicitly disabled (`vars.PUBLISH_SDK_*` absent or false). An enabled
+    # channel that skipped or failed keeps the release red.
+    needs:
+      [resolve, preflight, build, tag-ready, release, verify-published,
+       verify-windows-npm, sdk-package, sdk-publish-pypi, sdk-publish-npm]
+    if: always() && needs.tag-ready.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The one job that may write a status, and nothing else.
+      statuses: write
+      contents: read
+      actions: read
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Require every enabled channel to be proved
+        env:
+          VERIFY_PUBLISHED: ${{ needs.verify-published.result }}
+          VERIFY_WINDOWS: ${{ needs.verify-windows-npm.result }}
+          SDK_PACKAGE: ${{ needs.sdk-package.result }}
+          SDK_PYPI: ${{ needs.sdk-publish-pypi.result }}
+          SDK_NPM: ${{ needs.sdk-publish-npm.result }}
+          PYPI_ENABLED: ${{ vars.PUBLISH_SDK_PYPI }}
+          NPM_ENABLED: ${{ vars.PUBLISH_SDK_NPM }}
+        run: |
+          set -euo pipefail
+          require_success() {
+            [ "$2" = "success" ] || {
+              echo "FAIL: $1 is $2, not success" >&2
+              exit 1
+            }
+          }
+          require_success "verify-published" "$VERIFY_PUBLISHED"
+          require_success "verify-windows-npm" "$VERIFY_WINDOWS"
+          for channel in PYPI NPM; do
+            enabled_var="${channel}_ENABLED"
+            enabled="${!enabled_var}"
+            result_var="SDK_${channel}"
+            result="${!result_var}"
+            if [ "$enabled" = "true" ]; then
+              require_success "sdk-publish-${channel,,}" "$result"
+            elif [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
+              echo "FAIL: sdk-publish-${channel,,} is $result although the channel is disabled" >&2
+              exit 1
+            fi
+          done
+          echo "every enabled channel is proved"
+      - name: Post the completion receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # `target_url` is this run, which is what makes the receipt auditable:
+        # `receipt` re-reads that run and refuses a status whose target is not a
+        # successful `release.yml` run of this repository at the tag's commit.
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${REPO}/statuses/${RELEASE_SHA}" \
+            -f state=success \
+            -f "context=release/verified/${RELEASE_TAG}" \
+            -f "target_url=${RUN_URL}" \
+            -f "description=consumer-verified ${RELEASE_TAG}" >/dev/null
+          echo "receipt posted: release/verified/${RELEASE_TAG} on ${RELEASE_SHA}"
+          python3 scripts/release_identity.py receipt --repo "$REPO" --tag "$RELEASE_TAG"

@@ -7,8 +7,10 @@ name: auto-release
 #                      main signal set, derive the bump from the conventional
 #                      commits since the last release tag and open (or refresh)
 #                      a release pull request once the batch threshold is reached.
-#                   -> ship:    once that version is on main with no tag, create
-#                      the tag and start the release pipeline.
+#                   -> ship:    once that version is on main with no tag and the
+#                      previous release has a completion receipt, dispatch
+#                      `release.yml` as a candidate; the tag is created by
+#                      `release.yml` after strict preflight and every build.
 #
 # A derivation can change while a proposal is open: a feature can turn a
 # patch proposal into a minor one. The proposed version is in the branch name, so
@@ -25,7 +27,7 @@ name: auto-release
 #
 # A manual `workflow_dispatch` of this workflow runs only `ship`: the useful hand
 # lever for "this version is on main and untagged, cut it". Dispatch it against
-# `main`, which is the ref `ship` asserts before it tags anything. When a
+# `main`, which is the ref `ship` asserts before it dispatches anything. When a
 # `release.yml` fix has to be validated for a tag that already exists, dispatch
 # `release.yml` itself with `tag` — the workflow file then comes from the
 # dispatched ref while the tree comes from the tagged commit. See
@@ -73,7 +75,10 @@ jobs:
       # and OIDC token.
       contents: write
       pull-requests: write
+      # Evidence reads: `receipt` re-reads the previous release's completion
+      # status and the `release.yml` run that status names.
       actions: read
+      statuses: read
     steps:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -130,16 +135,36 @@ jobs:
           FORCE_RELEASE: ${{ inputs.force || 'false' }}
         run: |
           set -euo pipefail
-          # A tag is not a finished release: `ship` creates the tag, and
-          # crates.io, npm and the GitHub Release are created afterwards by
-          # `release.yml`. Without this the derivation treats "tagged" as
-          # "released" and proposes the next version while the previous one is
-          # still publishing — which is how `v0.3.2` came to be proposed while
-          # `v0.3.1` had no npm package and no Release. Drafts are excluded
-          # because a draft is not published. A failure here fails the step
-          # instead of deriving from a guess.
-          published="$(gh release list --exclude-drafts --limit 100 \
-            --json tagName --jq '[.[].tagName] | join(",")')"
+          # A tag is not a finished release, and a Release is not a finished
+          # release either: the completion receipt (`release/verified/<tag>`,
+          # posted by `release-complete`) is. The basis is derived from tags
+          # first, then `receipt` says whether *that* basis is finished:
+          #   exit 0 with the tag   -> finished, so it counts as published;
+          #   exit 0 with no output -> proved unfinished, so nothing published;
+          #   any other exit        -> unreadable or contradictory facts, so
+          #                            this step fails rather than guessing.
+          # Passing the proven-empty list (not omitting `--published`) makes
+          # "nothing has published" a fact, which holds the derivation instead of
+          # proposing a version on top of an unfinished release — how `v0.3.2`
+          # was once proposed while `v0.3.1` had no npm package and no Release.
+          base="$(bash scripts/release-manager.sh next --format json)"
+          basis="$(printf '%s' "$base" | jq -r '.basis')"
+          published=""
+          if [ -n "$basis" ] && [ "$basis" != "none" ]; then
+            status=0
+            settled="$(python3 scripts/release_identity.py receipt \
+              --repo "$GITHUB_REPOSITORY" --tag "$basis")" || status=$?
+            case "$status" in
+              0) published="$settled" ;;
+              *)
+                echo "FAIL: the completion receipt of $basis is unreadable or contradictory (exit $status); refusing to derive from it" >&2
+                exit 1
+                ;;
+            esac
+            if [ -z "$settled" ]; then
+              echo "$basis has no completion receipt yet: its release is unfinished, so no version is proposed on top of it"
+            fi
+          fi
           report="$(bash scripts/release-manager.sh next --published "$published" --format json)"
           printf '%s\n' "$report"
           # `$GITHUB_OUTPUT` is not a shell variable: a field written there is
@@ -384,20 +409,26 @@ jobs:
        github.event.workflow_run.head_branch == 'main') ||
       github.event_name == 'workflow_dispatch'
     permissions:
-      contents: write
-      # `gh workflow run` needs actions: write to start `release.yml`.
+      # Read-only repository access: this job no longer writes a tag. The release
+      # tag is created by `release.yml`'s `tag-candidate` *after* strict
+      # preflight and every native build, which is the inversion that made four
+      # v0.7.0 dispatches retry an unbuildable tag.
+      contents: read
+      # `gh workflow run` is the only write this job performs.
       actions: write
+      # `receipt` reads the previous release's completion status.
+      statuses: read
     steps:
       # actions/checkout@v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
-      # `git tag "$GITHUB_SHA"` below tags whatever ref the run resolved to, and
-      # a `workflow_dispatch` can be sent against any branch or tag, so the ref
-      # is asserted before anything is created. Without this, a dispatch against
-      # `release/auto-release` would tag a commit that is not on `main` and
-      # release code the required `verify` check never gated on main.
+      # A `workflow_dispatch` can be sent against any branch or tag, and the
+      # candidate SHA handed to `release.yml` becomes a release tag, so the ref
+      # is asserted before anything is dispatched: without this, a dispatch
+      # against `release/auto-release` would release a commit the required
+      # `verify` check never gated on main.
       - name: Assert the ship ref is main
         env:
           EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
@@ -412,41 +443,45 @@ jobs:
           fi
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             green="$(gh run list --workflow verify.yml --commit "$EXPECTED_SHA" --limit 20 \
-              --json conclusion --jq 'any(.[]; .conclusion == "success")')"
+              --json event,conclusion --jq 'any(.[]; .event == "push" and .conclusion == "success")')"
             test "$green" = true || {
-              echo "auto-release: no successful verify.yml run exists for $EXPECTED_SHA" >&2
+              echo "auto-release: no successful verify.yml push run exists for $EXPECTED_SHA" >&2
               exit 1
             }
           fi
-      - name: Tag an untagged version and start the release
+      - name: Dispatch the release for an untagged, receipted version
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+        # This job decides *whether* to release; `release.yml` decides *what* is
+        # released and creates the tag after proving it. Every state that is not
+        # a shippable `pending` version prints the exact operator action instead
+        # of dispatching again: retrying an old tag only re-runs a pipeline whose
+        # deterministic failure cannot change.
         run: |
           set -euo pipefail
-          workspace_version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version *= *"\(.*\)"/\1/p' Cargo.toml)"
-          test -n "$workspace_version"
-          existing_tag="v$workspace_version"
-          if git ls-remote --exit-code --tags origin "refs/tags/$existing_tag" >/dev/null 2>&1 &&
-            ! gh release view "$existing_tag" --json tagName >/dev/null 2>&1; then
-            echo "$existing_tag exists without a GitHub Release; dispatching recovery"
-            gh workflow run release.yml -f "tag=$existing_tag"
-            exit 0
+          report_base="$(bash scripts/release-manager.sh next --format json)"
+          basis="$(printf '%s' "$report_base" | jq -r '.basis')"
+          published=""
+          if [ -n "$basis" ] && [ "$basis" != "none" ]; then
+            status=0
+            settled="$(python3 scripts/release_identity.py receipt \
+              --repo "$GITHUB_REPOSITORY" --tag "$basis")" || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "FAIL: the completion receipt of $basis is unreadable (exit $status)" >&2
+              exit 1
+            fi
+            published="$settled"
           fi
-          published="$(gh release list --exclude-drafts --limit 100 \
-            --json tagName --jq '[.[].tagName] | join(",")')"
           report="$(bash scripts/release-manager.sh next --published "$published" --format json)"
           bump="$(printf '%s' "$report" | jq -r '.bump')"
           version="$(printf '%s' "$report" | jq -r '.current')"
-          basis="$(printf '%s' "$report" | jq -r '.basis')"
           case "$bump" in
             pending)
               ;;
             pending-release)
-              test -n "$basis" && test "$basis" != none
-              echo "$basis is tagged but has no published release; entering recovery"
-              git ls-remote --exit-code --tags origin "refs/tags/$basis" >/dev/null
-              gh workflow run release.yml -f "tag=$basis"
+              echo "held: ${basis:-the previous release} is tagged but has no completion receipt."
+              echo "operator recovery (needs authorization): gh workflow run release.yml -f tag=${basis}"
               exit 0
               ;;
             held-rename)
@@ -462,19 +497,12 @@ jobs:
           test "$EXPECTED_SHA" = "$(git rev-parse HEAD)"
           tag="v$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            if gh release view "$tag" --json tagName >/dev/null 2>&1; then
-              echo "$tag already has a GitHub Release; nothing to ship"
-            else
-              echo "$tag exists without a GitHub Release; dispatching recovery"
-              gh workflow run release.yml -f "tag=$tag"
-            fi
+            echo "held: $tag already exists, so a candidate release cannot create it."
+            echo "operator recovery for an existing tag (needs authorization): gh workflow run release.yml -f tag=$tag"
             exit 0
           fi
-          # The tagged commit is the workflow-run head SHA, not GITHUB_SHA:
-          # workflow_run events use the default branch's SHA for GITHUB_SHA.
-          # The exact head was checked above and is still the current main tip.
-          git tag "$tag" "$EXPECTED_SHA"
-          git push origin "refs/tags/$tag"
-          # A tag pushed with GITHUB_TOKEN does not trigger a `push` workflow, so
-          # start the release explicitly; a dispatch always creates a run.
-          gh workflow run release.yml -f "tag=$tag"
+          # The candidate is the workflow-run head SHA, not GITHUB_SHA:
+          # workflow_run events use the default branch's SHA for GITHUB_SHA. The
+          # exact head was asserted above and is still the current main tip.
+          gh workflow run release.yml -f "tag=$tag" -f "candidate_sha=$EXPECTED_SHA"
+          echo "dispatched candidate release for $tag at $EXPECTED_SHA"

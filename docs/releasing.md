@@ -105,23 +105,23 @@ release"). Nothing publishes unless the tagged commit passes the full release se
   Allowed actions** setting). The grant is per package name and takes an
   interactive 2FA challenge. Measured on the v0.1.2 tag for all five published
   packages.
-- **A tag run executes the workflow file from the tagged commit; a tagged
-  dispatch executes the file from the dispatched ref.** A `release.yml` fix can
-  therefore be applied to an already-pushed tag without moving it:
-  `gh workflow run release.yml -f tag=<tag>` runs the fixed file on `main` against
-  the tagged commit, and every publish step is idempotent (crates.io and npm skip a
-  version they already hold, and an existing Release has its assets replaced).
-  `gh run rerun` cannot do this — it replays the old file identically. Re-cut the
-  tag (delete it, re-create it on the fixed commit, push it) whenever the fix
-  lives in the tagged tree: the preflight verifies the tagged commit, so a
-  source fix merged only to `main` keeps failing a dispatched run (the v0.7.0
-  preflight failed this way — a coverage-sensor litter failure in tagged code
-  that no `verification` run on `main` could see). The tagged dispatch recovery
-  is for workflow-file fixes only. Re-cut also when the version itself must be
-  replaced. crates.io and npm are
-  immutable-but-idempotent per version, so either recovery skips whatever the
-  failed run already published; a version that has already shipped cannot be
-  replaced, only followed by a new one.
+- **A tag run executes the workflow file from the tagged commit; a dispatched
+  recovery executes the file from `main` and the payload from the tag.** A
+  `release.yml` fix therefore applies to an already-pushed tag without moving it:
+  `gh workflow run release.yml -f tag=<tag>` runs the fixed file against the
+  tagged commit, reusing an existing immutable Release and skipping crates.io and
+  npm versions that are already published. `gh run rerun` cannot do this — it
+  replays the old file identically.
+  A fix that lives in the *tagged tree* is different: the preflight verifies that
+  exact commit, so a source fix merged only to `main` keeps failing every
+  dispatched run (the v0.7.0 preflight failed this way — a coverage-sensor litter
+  failure in tagged code that no `verification` run on `main` could see). That is
+  a deterministic payload failure: land the fix and release the next patch
+  instead of re-cutting, and record the incident in
+  `plans/release-reliability.md`. Re-cutting (delete, re-create on the fixed
+  commit, push) stays the remedy only for a tag that has not published anything
+  yet; once crates.io, npm, or an immutable Release exists, a published version
+  cannot be replaced, only followed by a new one.
 - Trusted publishing requires Node >= 22.14.0 and npm >= 11.5.1; the release
   job pins Node 24 and checks both versions. npm generates provenance
   automatically for these public GitHub Actions publishes. After a successful
@@ -271,15 +271,28 @@ When tracking issue #607 lands its per-artifact versioning document
 
 ### What the automation does
 
-- `prepare` runs `release-manager.sh next`, told which tags have a published release
-  (`gh release list --exclude-drafts`). A bump of `none` opens no pull request.
+- `prepare` derives the basis from the tags first, then asks
+  `scripts/release_identity.py receipt` whether *that basis* is finished. A
+  release is finished only when its completion receipt exists: an immutable,
+  non-draft GitHub Release carrying exactly the five archives plus
+  `checksums.txt`, and a `release/verified/<tag>` commit status from
+  `github-actions[bot]` whose target is a successful `release.yml` run of this
+  repository at the tag's commit. A finished basis is passed to
+  `release-manager.sh next` as `--published`; a proved-unfinished basis is passed
+  as the present-but-empty list, so the derivation holds instead of proposing on
+  top of it; an unreadable or contradictory receipt fails the step rather than
+  guessing. `gh release list` is no longer the input: a Release with an empty or
+  halved asset set is not a completed release.
+  A bump of `none` opens no pull request.
   A bump of `pending` — `main` carries a version that has no tag — means the missing
   step is a tag rather than a bump, so it goes straight to `ship`. A bump of
-  `pending-release` — the basis tag exists but its release has not published —
-  derives no version at all: `ship` creates the tag, and crates.io, npm and the
-  GitHub Release are created afterwards by `release.yml`, so "tagged" is not
-  "released", and proposing a version on top of an unfinished release is how
-  `v0.3.2` came to be proposed while `v0.3.1` had no npm package and no Release.
+  `pending-release` — the basis tag exists but its release has no completion
+  receipt — derives no version at all, and it now also covers a version already on
+  `main` and merely waiting for its tag: tagging that while the previous release
+  is unfinished would put a second unreleased version ahead of an unfinished one.
+  `ship` prints the operator recovery command instead of retrying, so the missing
+  step is a receipt rather than a new version. `v0.3.2` was once proposed while
+  `v0.3.1` had no npm package and no Release for exactly this reason.
   A bump of `held-rename` — a shipped-surface rename since the last tag awaits
   human confirmation — also proposes nothing; it resolves into a breaking bump
   once a `Rename-Confirmed:` trailer or breaking marker lands (see "Ambiguous
@@ -289,11 +302,16 @@ When tracking issue #607 lands its per-artifact versioning document
   body are refreshed after each successful main gate, and a still-open
   automation-owned `release/v*` pull request whose version no longer matches the
   current derivation is closed with a comment naming the surviving proposal.
-- `ship` tags that version at the verified main commit and starts the pipeline with
-  `gh workflow run release.yml -f tag=vX.Y.Z`. It verifies that main has not
-  advanced since the green gate, and manual dispatch also looks up a successful
-  `verify.yml` run for the exact SHA. If the tag already exists without a GitHub
-  Release, it dispatches the tagged recovery path instead of declaring success.
+- `ship` starts the pipeline with
+  `gh workflow run release.yml -f tag=vX.Y.Z -f candidate_sha=<green main SHA>`
+  and creates nothing itself: the tag is written by `release.yml`'s `tag-candidate`
+  job, *after* strict preflight and all five native builds pass, and only while
+  `candidate_sha` is still the current green `main` commit. It verifies that main
+  has not advanced since the green gate, and manual dispatch also looks up a
+  successful `verify.yml` **push** run for the exact SHA. An existing tag is never
+  retried automatically: `ship` prints the operator recovery command, because a
+  deterministic preflight failure cannot be fixed by running the same payload
+  again.
   A tag pushed with `GITHUB_TOKEN` triggers no push workflow of its own, and
   `workflow_dispatch` is the one event that always creates a run when it is sent
   with `GITHUB_TOKEN`.
@@ -306,11 +324,12 @@ When tracking issue #607 lands its per-artifact versioning document
   `docs-sync` are ordinary sensors in the `verification` set), so they cannot
   reach `main` through a green gate; a failure that does reach `main` is code,
   test, security, or dependency work and stays a human repair.
-- The release pipeline serializes per tag. `release.yml`'s
-  workflow-level concurrency group is `release-${{ inputs.tag || github.ref_name }}`
-  — keyed to the tag being released rather than to the triggering ref — because a
-  tag push runs under `refs/tags/vX.Y.Z` while a tagged recovery dispatch runs under
-  the default branch, and the two must not race over the same GitHub Release. That
+- The release pipeline serializes per tag. `release.yml`'s workflow-level
+  concurrency group is `release-<tag>`, with a unique `dry-run-<run id>` group for
+  a dispatch that names no tag — keyed to the tag being released rather than to the
+  triggering ref, because a tag push runs under `refs/tags/vX.Y.Z` while a
+  candidate or recovery dispatch runs under the default branch, and the two must
+  not race over the same tag, Release, or receipt. That
   group and the two job-level publish groups (`crates-io-publish-…`,
   `npm-publish-…`) set `queue: max`, because GitHub's default concurrency behaviour
   cancels an already-*pending* run: without it, a burst of releases could silently
@@ -319,25 +338,76 @@ When tracking issue #607 lands its per-artifact versioning document
   why every group keeps `cancel-in-progress: false`.
 
 The flow needs no new secret: `prepare` takes `contents: write` to push the release
-branch and `pull-requests: write` to close a superseded proposal, and `ship` takes
-`contents: write` and `actions: write` to tag and dispatch.
+branch, `pull-requests: write` to close a superseded proposal, and read-only
+`actions`/`statuses` for the receipt it reads; `ship` takes `contents: read` and
+`actions: write` only (dispatch), plus `statuses: read` for the receipt. Tag
+creation lives in `release.yml`'s `tag-candidate` — the only job with
+`contents: write`, and only in candidate mode — and the completion status is
+written by `release-complete`, the only job with `statuses: write`.
+
+### Release modes, the tag boundary, and the receipt
+
+`release.yml` resolves its mode from the remote before it touches anything
+(`scripts/release_identity.py resolve`) and prints the decision:
+
+| trigger | mode | release commit | writes |
+|---|---|---|---|
+| `v*` tag push | `tagged` | the tag's peeled commit, which must equal the pushed commit | nothing before publication |
+| dispatch with `tag` + `candidate_sha` | `candidate` | `candidate_sha`: current `main`, with a successful `verify.yml` push run, and not yet tagged | creates `refs/tags/<tag>` after preflight and every build |
+| dispatch with `tag` | `tagged` (recovery) | the existing tag's peeled commit; the dispatch must run on `main` | nothing: an existing Release is reused only when it is immutable with exactly the expected assets |
+| dispatch with neither | `dry-run` | the dispatched commit | nothing, and `publish=true` is refused |
+
+Every payload checkout — preflight, build, registry validation, the Release, npm
+packaging, the Windows smoke, the SDK pack — uses that resolved commit, while the
+control-plane script comes from the workflow source, so a pipeline fix applies to
+an older tag without changing the payload. Preflight additionally asserts
+`git rev-parse HEAD` equals it, refuses a dirty tree, and requires the recorded
+evidence to name it: green evidence for another commit proves nothing about this
+payload. The `resolve` → `tag-candidate` → `tag-ready` chain keeps three
+boundaries apart — deciding a tag, writing it, and publishing behind it — and
+`release` publishes only after the crate registry installation succeeded, so npm
+packages the Release's own immutable assets rather than a same-run rebuild.
+
+The last job is `release-complete`. It requires `verify-published`,
+`verify-windows-npm`, and every *enabled* SDK channel to be proved from the
+consumer's side (a skipped channel is accepted only while its `PUBLISH_*`
+variable is off), then posts `release/verified/<tag>` on the release commit with
+this run as its target. `receipt` reads that status; without it, `auto-release`
+keeps the next derivation held and `plans/release-reliability.md` records the
+missing step.
 
 ### Releasing by hand
 
 For the normal manual override, dispatch `auto-release.yml` on `main` with
-`force=true`; it still requires a successful `verify.yml` run for that exact
-commit and opens the same reviewed release PR. For an incomplete existing tag,
-dispatch the fixed release workflow against the tag:
+`force=true`; it still requires a successful `verify.yml` **push** run for that
+exact commit and opens the same reviewed release PR. To release a version that is
+already on `main`, dispatch `release.yml` as a candidate — it tags only after the
+proof, so nothing is created before it passes:
 
 <!-- example: id=releasing_manual_dispatch classification=illustrative reason="Manual release and recovery dispatch commands" -->
 ```bash
 gh workflow run auto-release.yml --ref main -f force=true
+gh workflow run release.yml --ref main -f tag=vX.Y.Z -f candidate_sha=<green-main-sha>
+```
+
+For a tag that already exists, dispatch the recovery path, which never moves the
+tag and never clobbers its Release:
+
+<!-- example: id=releasing_manual_recovery classification=illustrative reason="Recovery dispatch for an existing tag" -->
+```bash
 gh workflow run release.yml --ref main -f tag=vX.Y.Z
 ```
 
+Two rules decide between them. A **workflow-only** failure (a pinned action, a
+runner image, a missing tool) is recoverable by dispatch, because the payload is
+unchanged and the pipeline is not. A **deterministic payload** failure (a sensor,
+a test, a scan) is not: the same tree fails the same way, so land a forward fix
+and release the next patch — the tag is never re-cut for a version that has
+already published, and `plans/release-reliability.md` records the incident.
+
 An untagged `release.yml` dispatch is a build-and-dogfood dry run. It never
-publishes crates or npm packages, so registry versions cannot get ahead of their
-GitHub Release.
+publishes crates or npm packages and never tags, so registry versions cannot get
+ahead of their GitHub Release.
 
 Regenerate the checked-in CLI artifacts before tagging: `cargo run -q -p
 do-harness --bin do-harness -- completions <shell>` for each shell in
@@ -364,26 +434,38 @@ completions change when the CLI surface does, and `prepare` regenerates the page
    git push origin v0.3.0
    ```
 
-3. The `release` workflow runs — on that tag push, or on a tagged dispatch:
-   - `preflight` — asserts tag == version, compares the published Rust API
+3. The `release` workflow runs — on that tag push, on a candidate dispatch
+   (which creates the tag itself after the proof), or on a recovery dispatch:
+   - `resolve` — decides the mode and the exact release commit from the remote,
+     and refuses a candidate whose SHA is not the current green `main` or whose
+     tag already exists (`scripts/release_identity.py resolve`).
+   - `preflight` — asserts `HEAD` is that commit and the tree is clean, asserts
+     tag == version, compares the published Rust API
      surfaces with `scripts/check-rust-api-compatibility.sh` (including the
      known empty API of the v0.1.2 binary-only `do-harness` baseline), checks
      package contents with `scripts/check-package-contract.sh`, and runs
      `verify --set release --format json --strict` on the tagged commit.
      The release set is verification plus `coverage` and `powerset`, so the 70%
      line threshold and feature combinations gate the tag; it includes
-     `crates/do-harness/tests/release_contract.rs`.
+     `crates/do-harness/tests/release_contract.rs`. It also requires the recorded
+     evidence to name the resolved commit.
    - `build` — Linux static-musl (x86_64/aarch64) and macOS (x86_64/arm64)
      tarballs plus a Windows x86_64 zip, each dogfooded with `init && verify`
      and each attested for build provenance in the job that produced it.
-    - `publish` — publishes the fork, then the three harness crates to crates.io in dependency order,
-      authenticating with a short-lived token exchanged from its OIDC identity.
-    - `registry-validation` — installs the exact published CLI outside the
-      checkout with a fresh Cargo home on musl and Windows, verifies the fixed
-      dependency's provenance and exercises database teardown. It gates the
-      binary and npm publications; it cannot undo immutable crates.io versions.
-    - `npm-publish` — publishes the available platform packages, then the
-      `do-harness` meta package. It skips `UNAVAILABLE_PKGS` (currently
+   - `tag-candidate` — candidate mode only: re-proves that the SHA is still the
+     current green `main` commit and creates `refs/tags/<tag>` without force.
+   - `tag-ready` — read-only, every mode: proves `refs/tags/<tag>^{commit}` is the
+     release commit. Nothing publishes before this.
+   - `publish` — publishes the fork, then the three harness crates to crates.io in dependency order,
+     authenticating with a short-lived token exchanged from its OIDC identity.
+   - `registry-validation` — installs the exact published CLI outside the
+     checkout with a fresh Cargo home on musl and Windows, verifies the fixed
+     dependency's provenance and exercises database teardown. It gates the
+     binary and npm publications; it cannot undo immutable crates.io versions.
+   - `npm-publish` — packages the assets downloaded from the GitHub Release
+     (never a same-run rebuild) and publishes the available platform packages,
+     then the `do-harness` meta package. It runs *after* `release`, so a new
+     wrapper is never visible before the versioned ZIP it fetches. It skips `UNAVAILABLE_PKGS` (currently
       `do-harness-win32-x64`, which npm refuses) and **still publishes the meta
       package**: an unavailable pin is inert because npm filters an
       `optionalDependency` by `os`/`cpu` before fetching it, and withholding the
@@ -391,13 +473,20 @@ completions change when the CLI surface does, and `prepare` regenerates the page
       trusted publisher whose permissions lack `npm publish` fails the job at
       the first package instead, naming the package and the remedy. See
       "Windows has no platform package on npm" above.
-    - `release` — publishes the tarballs, the Windows zip, and `checksums.txt`
-      via `gh release create --notes-file`; an existing Release has its assets and
-      body replaced, so a repeated run is idempotent. It runs only after `publish`
-      and `npm-publish` succeed, so a Release is never created beside an
-      unpublished registry version; if either publication fails, the tag exists
-      with no Release and the recovery is the tagged dispatch below. An untagged
-      `workflow_dispatch` skips `release` entirely.
+   - `release` — publishes the tarballs, the Windows zip, and `checksums.txt`
+     only after the crate registry installation succeeded. It creates the Release
+     on a proved `404` and otherwise *reuses* a verified immutable one with
+     exactly the expected asset set; `--clobber` and `gh release edit` are gone,
+     because an immutable Release cannot change and a mutable one is refused
+     before the write.
+   - `verify-published` and `verify-windows-npm` — consumer-side proof: the
+     Release's assets and attestation, the installer, crates.io, npm, and the
+     published Windows wrapper from an empty binary cache.
+   - `release-complete` — posts the `release/verified/<tag>` commit status, which
+     is the receipt `auto-release` reads before deriving a version on top of it.
+
+   A dry run (`workflow_dispatch` with no inputs) builds and dogfoods every
+   target and writes nothing.
 
 ### Verifying a download
 
@@ -893,6 +982,10 @@ The release manager bumps both `do-harness-sdk` versions with the CLI.
 `scripts/check-sdk-pack.sh --dist DIR` builds the Python wheel and source
 distribution under `DIR/python` and the npm tarball under `DIR/npm`. It checks
 that every package version matches the CLI before retaining the artifacts.
+
+Both SDKs require the CLI's JSON envelopes to advertise `sdk_schema_version == 1`
+and fail closed on any other value; bump the paired `SCHEMA_VERSION` in each
+wrapper in the same release that changes the envelope shape.
 
 Configure each registry before enabling its publish job in `release.yml`.
 
