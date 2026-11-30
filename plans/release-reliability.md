@@ -163,6 +163,19 @@ Covered by a test, one case per line:
 | a dispatched run reports the dispatched ref, not the release commit, so a receipt must not compare them | `test_receipt_accepts_a_dispatched_run_whose_head_is_the_dispatch_ref` |
 | `auto-release.yml` cannot stand in for `release.yml` as a receipt's target | `test_receipt_refuses_every_incomplete_shape` (the file name is compared, not a substring) |
 
+The same entry points were also exercised **live, read-only**, against this
+repository's production state (`gh api` reads only; nothing was created):
+
+| Command | Observed |
+| --- | --- |
+| `resolve ... --tag v9.9.9 --candidate-sha 606df20e` | `{"mode":"candidate","release_sha":"606df20e...","release_tag":"v9.9.9"}` — the SHA is current green `main`, and an unused tag is accepted |
+| `existing-release --tag v0.6.0` | `reusable` — immutable, exactly six assets |
+| `receipt --tag v0.7.0` | exit 0, **no output** — proved incomplete (the missing bootstrap receipt) |
+| `require-main --sha 606df20e` | exit 0 — `main` is that commit and carries a successful `verify` push run |
+
+That is the resolution half of the live proof, not the pipeline: no dispatch,
+tag, publish, or status was performed.
+
 Not expressible hermetically, because they are workflow ordering rather than
 resolver facts — a failed or missing build, an untagged dry run writing nothing,
 a skipped enabled SDK channel, and a second upload on reuse are decided by job
