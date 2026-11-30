@@ -102,10 +102,11 @@ contributes nothing to change selection.
 Adapt the runner's actual results to a final `COVERAGE:` JSON line. Give it
 `scenario_schema_version` of `1` and a `tests` array of at most 4096 rows. Each
 test record carries its `id`, observed `branch` (`accept` or `reject`), and
-`outcome` (`passed`, `failed`, or `skipped`). Only the *last* marker is read: a
-trailing marker that does not parse is `unknown` rather than a fallback to an
-earlier valid report, and a report with duplicate or invalid ids, a wrong schema
-version, or too many rows is `unknown` for that sensor. A passing sensor whose
+`outcome` (`passed`, `failed`, or `skipped`). Only the *last* marker is
+authoritative: a trailing marker that does not parse records no coverage and is
+`unknown`, never a fallback to an earlier valid report, and a report with
+duplicate or invalid ids, a wrong schema version, or too many rows is `unknown`
+for that sensor. A passing sensor whose
 report omits the mapped test produces `not_run`; a scenario the sensor never
 executed (not selected, reused, skipped, or zero tests) is `not_run` too. Only an
 executed, passing sensor that reports the exact test id on the expected branch

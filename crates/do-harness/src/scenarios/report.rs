@@ -25,11 +25,6 @@ pub(super) enum Report {
 }
 
 pub(super) fn parse_report(coverage: &serde_json::Value) -> Report {
-    // A `null` marker means "a COVERAGE line was present but unparsable" (see
-    // `evidence::coverage_from_output`): unusable, not absent.
-    if coverage.is_null() {
-        return Report::Unusable;
-    }
     let Ok(results) = TestResults::deserialize(coverage) else {
         return Report::Unusable;
     };

@@ -453,17 +453,17 @@ fn output_sha256(output: &str) -> String {
 
 /// Parses the final `COVERAGE: <json>` marker in captured output.
 ///
-/// The *last* marker wins, and only the last: a sensor that prints a valid
-/// report and then a malformed one must not fall back to the earlier bytes, so a
-/// trailing marker that does not parse yields [`serde_json::Value::Null`] (a
-/// present but unusable marker) instead of being skipped. Consumers treat null
-/// as `unknown`, never as absent.
+/// The *last* marker is authoritative, and only the last: a sensor that prints a
+/// valid report and then a malformed one must not fall back to the earlier
+/// bytes. A trailing marker that does not parse therefore records no coverage at
+/// all, which consumers treat as `unknown` for a mapped scenario — never as a
+/// pass, and never as the previous report.
 pub(crate) fn coverage_from_output(output: &str) -> Option<serde_json::Value> {
     let rest = output
         .lines()
         .rev()
         .find_map(|line| line.trim_start().strip_prefix("COVERAGE:").map(str::trim))?;
-    Some(serde_json::from_str(rest).unwrap_or(serde_json::Value::Null))
+    serde_json::from_str(rest).ok()
 }
 
 /// Resolves git commit SHA at runtime or falls back to compile-time env var.
