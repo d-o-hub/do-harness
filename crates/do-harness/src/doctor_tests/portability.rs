@@ -6,7 +6,8 @@
 //! 535-line file shipped through every gate.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::doctor::checks::{helper_portability, shell_routed_baseline, shell_routed_count};
+use crate::doctor::checks::helper_portability;
+use crate::doctor::portability::{shell_routed_baseline, shell_routed_count};
 
 use super::fake_repo_with_git;
 

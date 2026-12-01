@@ -15,10 +15,9 @@ use crate::report::Format;
 mod checks;
 mod client_profile;
 
-use checks::{
-    check_sensor_argv, check_task_export, config_schema, helper_portability, hook_line,
-    shell_routed_baseline, shell_routed_count,
-};
+use checks::{check_sensor_argv, check_task_export, config_schema, helper_portability, hook_line};
+mod portability;
+use portability::{shell_routed_baseline, shell_routed_count};
 
 /// Outcome of the event-chain tamper audit, computed once so both output
 /// formats report it. Before this existed the audit ran only in the text
