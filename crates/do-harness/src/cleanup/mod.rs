@@ -14,6 +14,8 @@
 //! `cargo clean --target-dir` followed by `git worktree remove` — Cargo's own
 //! API for its own directory, and git's own API for its own registry.
 
+mod args;
+pub use args::dispatch;
 mod discover;
 mod guard;
 mod proof;
@@ -21,6 +23,7 @@ mod report;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+pub mod worktrees;
 
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};

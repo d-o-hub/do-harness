@@ -371,13 +371,14 @@ when-changed = [
 
 [[sensors]]
 # Executable half of the release-note contract: a published body carries the
-# sections a reader needs. The release job runs `release-notes.sh compose` and
-# `check` against the real body; this entry runs the hermetic controls, which
-# prove the check can still fail (a bare generated dump, a surviving
-# placeholder, an emptied section, a lost pull request).
+# sections a reader needs. The release job runs `release notes compose` and
+# `check` against the real body; this entry runs the hermetic native controls
+# (ported from scripts/release-notes.sh, #680), which prove the check can
+# still fail (a bare generated dump, a surviving placeholder, an emptied
+# section, a lost pull request).
 name = "release-notes"
-argv = ["bash", "scripts/release-notes.sh", "--self-test"]
-when-changed = [".github/release-notes-template.md", ".github/release.yml", ".github/workflows/release.yml", ".github/workflows/auto-release.yml", "docs/releases/**", "scripts/release-notes.sh", "scripts/release-notes-self-test.sh", "scripts/release-artifacts.sh", "scripts/lib.sh"]
+argv = ["do-harness", "release", "notes", "self-test"]
+when-changed = [".github/release-notes-template.md", ".github/release.yml", ".github/workflows/release.yml", ".github/workflows/auto-release.yml", "docs/releases/**", "crates/do-harness/src/release/**", "scripts/release-notes.sh", "scripts/release-notes-self-test.sh", "scripts/release-artifacts.sh", "scripts/lib.sh"]
 
 [[sensors]]
 # Executable half of the release-derivation contract: the version a merge cuts

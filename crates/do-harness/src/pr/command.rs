@@ -101,6 +101,11 @@ pub fn run(root: &Path, action: PrAction, dry_run: bool) -> Result<(), CliError>
             expected_receipt,
             format,
         } => super::readiness::run(root, pr, expected_receipt.as_deref(), format),
+        PrAction::ApproveRuns {
+            branch,
+            dry_run: local_dry_run,
+            format,
+        } => super::approve_runs::run(root, &branch, dry_run || local_dry_run, format),
         PrAction::Checks { pr, format } => super::checks::run(root, pr, format),
         PrAction::Waivers {
             pr,

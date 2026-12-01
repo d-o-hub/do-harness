@@ -9,14 +9,16 @@ use clap::{Parser, ValueHint};
 mod actions;
 mod command;
 mod learn;
+mod release_actions;
 pub use actions::VerifyArgs;
 pub use actions::{
-    DesignReviewAction, DesignReviewRunArgs, DispositionStatus, DoctorAction, ErrorsAction,
-    FeedbackAction, HelpersAction, HookAction, JobAction, MetricsAction, NewSensorArgs, PrAction,
-    SensorAction, SetupAction, SkillsAction, TaskAction, TraceAction,
+    CleanupArgs, DesignReviewAction, DesignReviewRunArgs, DispositionStatus, DoctorAction,
+    ErrorsAction, FeedbackAction, HelpersAction, HookAction, JobAction, MetricsAction,
+    NewSensorArgs, PrAction, SensorAction, SetupAction, SkillsAction, TaskAction, TraceAction,
 };
 pub use command::Command;
 pub use learn::LearnArgs;
+pub use release_actions::{NotesAction, ReleaseAction};
 
 /// Unified entrypoint for harness sensors and database maintenance.
 #[derive(Debug, Parser)]

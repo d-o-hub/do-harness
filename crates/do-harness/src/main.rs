@@ -71,6 +71,7 @@ mod overlap;
 mod pr;
 mod provenance;
 mod redaction;
+mod release;
 mod report;
 mod reports;
 mod revalidate;

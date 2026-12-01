@@ -41,6 +41,8 @@ pub use error::{DbError, Result, retry_on_busy};
 /// Re-exported so downstream crates can name connection types without
 /// depending on `libsql` directly.
 pub use libsql::Connection;
+pub use libsql::Row;
+pub use libsql::params;
 
 pub use migrate::{
     MigrationSkew, connect, connect_and_migrate, connect_read_only, count_migrations,

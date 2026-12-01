@@ -1196,7 +1196,7 @@ Show the diff between installed hooks and the templates.
 | `--all` | no | — | — | Aggregate across all workstreams and scopes |
 
 
-Subcommands: `pr`.
+Subcommands: `pr`, `tokens`.
 <!-- END GENERATED: cli-contract metrics -->
 Longitudinal trends: sensor stats, strikes, and skill pass rates. By default,
 sensor statistics *and* strikes are scoped to the current git branch (or to
@@ -1277,6 +1277,30 @@ A `gh` read that fails on a single pull request is reported as a warning and the
 snapshot keeps the pull requests it could measure; a failed *list* read exits `1`
 rather than reporting an empty window. An unreadable window or repository is a
 usage error (`2`).
+
+#### `metrics tokens`
+<!-- BEGIN GENERATED: cli-contract metrics tokens -->
+`do-harness metrics tokens [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--db <FILE>` | no | — | — | `OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`) |
+| `--session <ID>` (repeatable) | no | — | — | Restrict to one session id (repeatable) |
+| `--all` | no | — | — | Report every session in the directory, newest first |
+| `--limit <N>` | no | — | — | Cap the number of sessions (default 1, or 20 with --all) |
+| `--directory <DIR>` | no | — | — | Filter sessions by directory instead of the current one |
+| `--out <FILE>` | no | — | — | Event file path (default: the dated events directory) |
+| `--report` | no | — | — | Print the report only; write no event file |
+<!-- END GENERATED: cli-contract metrics tokens -->
+Record agent token usage as a metrics event. Reads the OpenCode session
+database **read-only** (a missing or busy database fails closed rather than
+creating a second writer), selects the latest session by default, prints the
+report, and writes an AGENTS.md section 6 metrics event under
+`.agents/events/YYYY/MM/DD/` so usage can be compared across sessions later.
+Cost is deliberately not recorded — these events count tokens, not money.
+Timestamps render in UTC ISO-8601. `--report` prints only and writes nothing.
+Exit `0` after printing (and writing, unless `--report`); `1` when no session
+matched; `2` when the database cannot be opened read-only.
 
 ### `report`
 <!-- BEGIN GENERATED: cli-contract report -->
@@ -1619,6 +1643,10 @@ retained in full locally (it is small) but CI only uploads the current
 
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
+| `--worktrees` | no | — | — | Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence) |
+| `--apply` | no | — | — | Act on the reported worktree verdicts (checkout reclamation only) |
+| `--unmerged-checkouts` | no | — | — | Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only) |
+| `--base <REF>` | no | — | — | Comparison ref for the landed-work evidence (default `origin/main`) |
 | `--keep <N>` | no | — | — | Retain the N most recently used eligible build trees |
 | `--worktree <PATH>` (repeatable) | no | — | — | Restrict to this worktree (repeatable); default: every linked worktree |
 | `--target-dir <PATH>` (repeatable) | no | — | — | A redirected build tree to consider alongside `<worktree>/target` |
@@ -1675,11 +1703,130 @@ reached through a symlink are never touched.
 - `--optimistic`: reclaim when the merge proof or the liveness probe is
   unavailable, accepting the documented risk.
 
+### `cleanup --worktrees`
+
+Reclaim the *checkouts* of branches whose work already landed — the half the
+build-output pass does not cover. A squash merge lands the change but leaves
+the linked worktree behind: `git branch --merged` never lists the branch tip,
+so nothing removes it. The pass decides from evidence and refuses anything it
+cannot prove: the repository's own checkout is never a candidate, a worktree
+with uncommitted changes is never removed, the work must be provably landed
+(a merged pull request for the head ref, no commits ahead of the base, a tree
+identical to the base, or every commit patch-equivalent upstream), removal
+never uses `--force`, and the branch ref is kept in every mode. A clean
+worktree of a local-only branch (no remote branch, no pull request) is
+redundant but is only removed with `--unmerged-checkouts`, because only the
+author knows whether the work is abandoned.
+
+- `--worktrees`: select the checkout-reclamation mode.
+- `--apply`: act on the reported verdicts; the default is a dry run whose
+  report states what was reclaimed and what was kept — the kept entries are
+  the inventory of outstanding local work.
+- `--unmerged-checkouts`: also drop the checkouts of clean, local-only
+  branches, keeping every branch ref.
+- `--base <REF>`: comparison ref for the landed-work evidence (default
+  `origin/main`); it must resolve, or the pass fails closed.
+- `--format json`: per-worktree verdicts with actions and reasons.
+
+Exit `0` when the report was produced (a kept or skipped worktree is a
+verdict, not an error); `1` when an `--apply` removal failed and every failed
+worktree was kept; `2` when the base ref or the worktree registry cannot be
+read.
+
 Exit codes: `0` when every eligible candidate was cleaned — a safety refusal is
 not an error; `1` when a candidate was skipped for an error-class reason
 (`unproven`, `stale_base`, `registry_unreadable`, `in_use_unknown`) or a
 deletion failed; `2` for usage errors such as an unreadable repository or an
 unregistered `--worktree`.
+
+### `release`
+<!-- BEGIN GENERATED: cli-contract release -->
+`do-harness release [OPTIONS] <COMMAND>`
+
+Subcommands: `notes`.
+<!-- END GENERATED: cli-contract release -->
+Release tooling shipped with the binary. Today the notes half: deterministic
+composition of the GitHub Release body, offline and hermetic, while the calling
+workflow owns the `gh api` network I/O. A check that cannot fail is decoration,
+so `self-test` proves every refusal direction.
+
+#### `release notes`
+<!-- BEGIN GENERATED: cli-contract release notes -->
+`do-harness release notes [OPTIONS] <COMMAND>`
+
+Subcommands: `compose`, `check`, `seed`, `self-test`.
+<!-- END GENERATED: cli-contract release notes -->
+Compose, validate, and seed the GitHub Release body.
+
+#### `release notes compose`
+<!-- BEGIN GENERATED: cli-contract release notes compose -->
+`do-harness release notes compose [OPTIONS] --tag <TAG> --generated <FILE> --out <FILE>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--tag <TAG>` | yes | — | — | Release tag (e.g. `v1.2.3`) |
+| `--generated <FILE>` | yes | — | — | `GitHub`'s generated release notes for the range |
+| `--out <FILE>` | yes | — | — | Composed output file |
+| `--curated <FILE>` | no | — | — | Curated header (default: `docs/releases/<tag>.md`, else the template) |
+| `--impact <FILE>` | no | — | — | Consumer Impact Matrix section, heading included |
+| `--artifacts <FILE>` | no | — | — | Artifact-version rows as a JSON array of `{ "name": ..., "version": ... }` |
+<!-- END GENERATED: cli-contract release notes compose -->
+A curated header followed by the Consumer Impact Matrix, the artifact-version
+table, and the merged pull requests since the previous tag, regrouped by the
+conventional-commit type in each pull request title (the commitlint sensor
+enforces those subjects, so they are the grouping that actually exists). A
+bullet carrying `!` is listed under "Breaking changes" instead of its type
+section, so no entry appears twice, and composition fails if the regrouped
+list does not keep every bullet it was given. The header is `--curated`, else
+`docs/releases/<tag>.md`, else `.github/release-notes-template.md`, with
+`{{TAG}}`/`{{VERSION}}` substituted. Artifact rows come from a JSON array of
+`{name, version}` objects; a row without `version` records `not declared`.
+
+#### `release notes check`
+<!-- BEGIN GENERATED: cli-contract release notes check -->
+`do-harness release notes check [OPTIONS] --tag <TAG> --file <FILE>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--tag <TAG>` | yes | — | — | Release tag (e.g. `v1.2.3`) |
+| `--file <FILE>` | yes | — | — | Composed release notes to validate |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release notes check -->
+Fail unless the body carries the sections a reader needs: Breaking changes,
+Install, Verify the download, Consumer Impact (with the fixed table header and
+at least one data row), Artifacts, and Changes — each present and non-empty,
+with no unsubstituted placeholder and the version named before the change
+list. Every problem is reported, not just the first.
+
+#### `release notes seed`
+<!-- BEGIN GENERATED: cli-contract release notes seed -->
+`do-harness release notes seed [OPTIONS] <TAG> [FILE]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<TAG>` | yes | — | — | Release tag (e.g. `v1.2.3`) |
+| `[FILE]` | no | — | — | Stub destination (default: `docs/releases/<tag>.md`) |
+<!-- END GENERATED: cli-contract release notes seed -->
+Write the curated-header stub for one release — a byte-identical copy of the
+template, so an untouched stub publishes exactly the body the template alone
+would. Never overwrites: an edit made while the release pull request is open
+outranks a re-run. The tag must be plain `vMAJOR.MINOR.PATCH`; pre-release and
+build metadata are refused without writing anything.
+
+#### `release notes self-test`
+<!-- BEGIN GENERATED: cli-contract release notes self-test -->
+`do-harness release notes self-test [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release notes self-test -->
+Hermetic can-fail proofs: a compliant composed body passes the check, the
+Consumer Impact matrix sits before the change list, the regrouping keeps every
+bullet and files breaking changes and contributors apart, `seed` is
+byte-identical and never overwrites, and the negative controls prove a bare
+generated dump, an unsubstituted placeholder, and a missing matrix are each
+rejected with the reason named.
 
 ### `compliance`
 <!-- BEGIN GENERATED: cli-contract compliance -->
@@ -1788,7 +1935,7 @@ branch it found), and `2` for a git, remote, or config failure. JSON reports
 <!-- BEGIN GENERATED: cli-contract pr -->
 `do-harness pr [OPTIONS] <COMMAND>`
 
-Subcommands: `no-effect`, `review`, `ready`, `checks`, `waivers`, `disposition`, `findings`, `sweep`, `update-base`.
+Subcommands: `no-effect`, `review`, `ready`, `approve-runs`, `checks`, `waivers`, `disposition`, `findings`, `sweep`, `update-base`.
 <!-- END GENERATED: cli-contract pr -->
 Deterministic PR analysis: every subcommand works in any git repository without harness initialization. Pick the subcommand that answers your question. Everything here is read-only with respect to the pull request — no subcommand writes a comment, a label, or a merge — and reaches GitHub only through `gh`. The one local exception is `pr no-effect`, which prefetches the commits its proof needs (see below); `--no-fetch` turns that off.
 
@@ -2146,6 +2293,27 @@ can be read the set is unknown and a skip becomes `UNKNOWN` rather than a pass �
 `allow_skips` can tighten this, never widen it. An `allow_skips` entry naming a
 required context is reported as `contradictory_required_skip`, because the
 required entry wins and a reviewer must not believe the gate moved.
+
+### `pr approve-runs`
+<!-- BEGIN GENERATED: cli-contract pr approve-runs -->
+`do-harness pr approve-runs [OPTIONS] --branch <BRANCH>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--branch <BRANCH>` | yes | — | — | Release branch to approve (must match `release/*`) |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract pr approve-runs -->
+Approve the held workflow runs of a release pull request. A release PR opened
+by `github-actions[bot]` queues its `pull_request` workflows as
+`action_required` until a maintainer approves them; this performs the
+mechanical half with a hard policy: only `release/*` branches, only the
+release-gate workflows (`verify`, `semver`), only the bot's own runs. Anything
+else is listed and left for human review, because approving that run is the
+human review the gate exists for. Read-and-approve via `gh api`; fails closed
+without `gh` or authorization, and `--dry-run` lists what it would approve
+without writing anything. Exit `0` when nothing is left or every eligible run
+was approved, `1` when an eligible run could not be approved, `2` when the
+branch or repository cannot be resolved.
 
 ### `pr waivers`
 <!-- BEGIN GENERATED: cli-contract pr waivers -->

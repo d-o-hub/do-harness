@@ -9,7 +9,22 @@ use clap::{ArgAction, Args, Subcommand, ValueHint};
 use crate::report::Format;
 /// Arguments for `do-harness cleanup`.
 #[derive(Debug, Args)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CleanupArgs {
+    /// Reclaim provably-landed worktree checkouts instead of build output
+    /// (dry run by default; `--apply` acts only on landed-work evidence).
+    #[arg(long)]
+    pub worktrees: bool,
+    /// Act on the reported worktree verdicts (checkout reclamation only).
+    #[arg(long, requires = "worktrees")]
+    pub apply: bool,
+    /// Also drop the checkouts of clean, local-only branches, keeping every
+    /// branch ref (checkout reclamation only).
+    #[arg(long, requires = "worktrees")]
+    pub unmerged_checkouts: bool,
+    /// Comparison ref for the landed-work evidence (default `origin/main`).
+    #[arg(long, value_name = "REF", requires = "worktrees")]
+    pub base: Option<String>,
     /// Retain the N most recently used eligible build trees.
     #[arg(long, value_name = "N")]
     pub keep: Option<usize>,
@@ -98,6 +113,31 @@ pub enum MetricsAction {
         /// Output format.
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
+    },
+    /// Agent token usage: read the `OpenCode` session counters read-only,
+    /// print the report, and record a metrics event.
+    Tokens {
+        /// `OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`).
+        #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+        db: Option<PathBuf>,
+        /// Restrict to one session id (repeatable).
+        #[arg(long = "session", value_name = "ID")]
+        sessions: Vec<String>,
+        /// Report every session in the directory, newest first.
+        #[arg(long)]
+        all: bool,
+        /// Cap the number of sessions (default 1, or 20 with --all).
+        #[arg(long, value_name = "N")]
+        limit: Option<usize>,
+        /// Filter sessions by directory instead of the current one.
+        #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
+        directory: Option<String>,
+        /// Event file path (default: the dated events directory).
+        #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+        out: Option<PathBuf>,
+        /// Print the report only; write no event file.
+        #[arg(long)]
+        report: bool,
     },
 }
 

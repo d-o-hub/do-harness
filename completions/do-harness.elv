@@ -64,6 +64,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
+            cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -304,6 +305,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand ready 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations'
             cand readiness 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations'
             cand check 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations'
+            cand approve-runs 'Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review'
             cand checks 'Classify a pull request''s CI checks and commit statuses; fail closed on unknown'
             cand waivers 'Classify patch-coverage residue: waivable classes and lines needing tests'
             cand disposition 'Record a structured disposition for a review, thread, comment, or finding'
@@ -382,6 +384,20 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;pr;approve-runs'= {
+            cand --branch 'Release branch to approve (must match `release/*`)'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --dry-run 'List the runs that would be approved without approving anything'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand -h 'Print help (see more with ''--help'')'
             cand --help 'Print help (see more with ''--help'')'
             cand -V 'Print version'
@@ -487,6 +503,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand no-effect 'Report the prospective merge impact of a PR or revision range'
             cand review 'Emit the semantic residual: changed units evidence could not prove'
             cand ready 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations'
+            cand approve-runs 'Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review'
             cand checks 'Classify a pull request''s CI checks and commit statuses; fail closed on unknown'
             cand waivers 'Classify patch-coverage residue: waivable classes and lines needing tests'
             cand disposition 'Record a structured disposition for a review, thread, comment, or finding'
@@ -500,6 +517,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;pr;help;review'= {
         }
         &'do-harness;pr;help;ready'= {
+        }
+        &'do-harness;pr;help;approve-runs'= {
         }
         &'do-harness;pr;help;checks'= {
         }
@@ -1279,6 +1298,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
             cand pr 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
+            cand tokens 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;metrics;pr'= {
@@ -1298,11 +1318,33 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;metrics;tokens'= {
+            cand --db '`OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`)'
+            cand --session 'Restrict to one session id (repeatable)'
+            cand --limit 'Cap the number of sessions (default 1, or 20 with --all)'
+            cand --directory 'Filter sessions by directory instead of the current one'
+            cand --out 'Event file path (default: the dated events directory)'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --all 'Report every session in the directory, newest first'
+            cand --report 'Print the report only; write no event file'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;metrics;help'= {
             cand pr 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
+            cand tokens 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;metrics;help;pr'= {
+        }
+        &'do-harness;metrics;help;tokens'= {
         }
         &'do-harness;metrics;help;help'= {
         }
@@ -1430,6 +1472,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
         }
         &'do-harness;cleanup'= {
+            cand --base 'Comparison ref for the landed-work evidence (default `origin/main`)'
             cand --keep 'Retain the N most recently used eligible build trees'
             cand --worktree 'Restrict to this worktree (repeatable); default: every linked worktree'
             cand --target-dir 'A redirected build tree to consider alongside `<worktree>/target`'
@@ -1437,6 +1480,9 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --worktrees 'Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)'
+            cand --apply 'Act on the reported worktree verdicts (checkout reclamation only)'
+            cand --unmerged-checkouts 'Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)'
             cand --include-shared 'Permit a build tree outside the worktree it belongs to'
             cand --optimistic 'Clean even when the merge proof is unavailable (documented risk)'
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
@@ -1446,6 +1492,132 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --help 'Print help (see more with ''--help'')'
             cand -V 'Print version'
             cand --version 'Print version'
+        }
+        &'do-harness;release'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;notes'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
+            cand check 'Fail unless the release body carries the sections a reader needs'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;notes;compose'= {
+            cand --tag 'Release tag (e.g. `v1.2.3`)'
+            cand --generated '`GitHub`''s generated release notes for the range'
+            cand --out 'Composed output file'
+            cand --curated 'Curated header (default: `docs/releases/<tag>.md`, else the template)'
+            cand --impact 'Consumer Impact Matrix section, heading included'
+            cand --artifacts 'Artifact-version rows as a JSON array of `{ "name": ..., "version": ... }`'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;notes;check'= {
+            cand --tag 'Release tag (e.g. `v1.2.3`)'
+            cand --file 'Composed release notes to validate'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;notes;seed'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;notes;self-test'= {
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;notes;help'= {
+            cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
+            cand check 'Fail unless the release body carries the sections a reader needs'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;notes;help;compose'= {
+        }
+        &'do-harness;release;notes;help;check'= {
+        }
+        &'do-harness;release;notes;help;seed'= {
+        }
+        &'do-harness;release;notes;help;self-test'= {
+        }
+        &'do-harness;release;notes;help;help'= {
+        }
+        &'do-harness;release;help'= {
+            cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;help;notes'= {
+            cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
+            cand check 'Fail unless the release body carries the sections a reader needs'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
+        }
+        &'do-harness;release;help;notes;compose'= {
+        }
+        &'do-harness;release;help;notes;check'= {
+        }
+        &'do-harness;release;help;notes;seed'= {
+        }
+        &'do-harness;release;help;notes;self-test'= {
+        }
+        &'do-harness;release;help;help'= {
         }
         &'do-harness;compliance'= {
             cand --framework 'Filter framework (owasp, nist, eu, soc; hyphenated ids accepted)'
@@ -1821,6 +1993,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
+            cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -1854,6 +2027,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand no-effect 'Report the prospective merge impact of a PR or revision range'
             cand review 'Emit the semantic residual: changed units evidence could not prove'
             cand ready 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations'
+            cand approve-runs 'Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review'
             cand checks 'Classify a pull request''s CI checks and commit statuses; fail closed on unknown'
             cand waivers 'Classify patch-coverage residue: waivable classes and lines needing tests'
             cand disposition 'Record a structured disposition for a review, thread, comment, or finding'
@@ -1866,6 +2040,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;pr;review'= {
         }
         &'do-harness;help;pr;ready'= {
+        }
+        &'do-harness;help;pr;approve-runs'= {
         }
         &'do-harness;help;pr;checks'= {
         }
@@ -1992,8 +2168,11 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;help;metrics'= {
             cand pr 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
+            cand tokens 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
         }
         &'do-harness;help;metrics;pr'= {
+        }
+        &'do-harness;help;metrics;tokens'= {
         }
         &'do-harness;help;report'= {
         }
@@ -2011,6 +2190,23 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;maintenance'= {
         }
         &'do-harness;help;cleanup'= {
+        }
+        &'do-harness;help;release'= {
+            cand notes 'Compose, validate, and seed the `GitHub` Release body'
+        }
+        &'do-harness;help;release;notes'= {
+            cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
+            cand check 'Fail unless the release body carries the sections a reader needs'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
+        }
+        &'do-harness;help;release;notes;compose'= {
+        }
+        &'do-harness;help;release;notes;check'= {
+        }
+        &'do-harness;help;release;notes;seed'= {
+        }
+        &'do-harness;help;release;notes;self-test'= {
         }
         &'do-harness;help;compliance'= {
         }

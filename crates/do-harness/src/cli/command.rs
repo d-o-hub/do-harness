@@ -357,6 +357,11 @@ pub enum Command {
     /// the fetched `origin/main` and nothing is using its build tree. A safety
     /// refusal is reported and left untouched; an unprovable candidate exits 1.
     Cleanup(CleanupArgs),
+    /// Release tooling: compose, validate, and seed the `GitHub` Release body.
+    Release {
+        #[command(subcommand)]
+        action: super::ReleaseAction,
+    },
     /// Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act.
     Compliance {
         /// Filter framework (owasp, nist, eu, soc; hyphenated ids accepted).

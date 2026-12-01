@@ -67,6 +67,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('overlap', 'overlap', [CompletionResultType]::ParameterValue, 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)')
             [CompletionResult]::new('maintenance', 'maintenance', [CompletionResultType]::ParameterValue, 'Prune old beats and compact the state database')
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim the build output of provably merged, idle worktrees')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
             [CompletionResult]::new('audit-chain', 'audit-chain', [CompletionResultType]::ParameterValue, 'Recompute workflow event hash chain and report first divergence')
             [CompletionResult]::new('dora', 'dora', [CompletionResultType]::ParameterValue, 'Derive DORA deployment metrics from git history (deterministic, read-only)')
@@ -320,6 +321,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('ready', 'ready', [CompletionResultType]::ParameterValue, 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations')
             [CompletionResult]::new('readiness', 'readiness', [CompletionResultType]::ParameterValue, 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations')
             [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations')
+            [CompletionResult]::new('approve-runs', 'approve-runs', [CompletionResultType]::ParameterValue, 'Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review')
             [CompletionResult]::new('checks', 'checks', [CompletionResultType]::ParameterValue, 'Classify a pull request''s CI checks and commit statuses; fail closed on unknown')
             [CompletionResult]::new('waivers', 'waivers', [CompletionResultType]::ParameterValue, 'Classify patch-coverage residue: waivable classes and lines needing tests')
             [CompletionResult]::new('disposition', 'disposition', [CompletionResultType]::ParameterValue, 'Record a structured disposition for a review, thread, comment, or finding')
@@ -403,6 +405,21 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;pr;approve-runs' {
+            [CompletionResult]::new('--branch', '--branch', [CompletionResultType]::ParameterName, 'Release branch to approve (must match `release/*`)')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'List the runs that would be approved without approving anything')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
@@ -515,6 +532,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('no-effect', 'no-effect', [CompletionResultType]::ParameterValue, 'Report the prospective merge impact of a PR or revision range')
             [CompletionResult]::new('review', 'review', [CompletionResultType]::ParameterValue, 'Emit the semantic residual: changed units evidence could not prove')
             [CompletionResult]::new('ready', 'ready', [CompletionResultType]::ParameterValue, 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations')
+            [CompletionResult]::new('approve-runs', 'approve-runs', [CompletionResultType]::ParameterValue, 'Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review')
             [CompletionResult]::new('checks', 'checks', [CompletionResultType]::ParameterValue, 'Classify a pull request''s CI checks and commit statuses; fail closed on unknown')
             [CompletionResult]::new('waivers', 'waivers', [CompletionResultType]::ParameterValue, 'Classify patch-coverage residue: waivable classes and lines needing tests')
             [CompletionResult]::new('disposition', 'disposition', [CompletionResultType]::ParameterValue, 'Record a structured disposition for a review, thread, comment, or finding')
@@ -531,6 +549,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;pr;help;ready' {
+            break
+        }
+        'do-harness;pr;help;approve-runs' {
             break
         }
         'do-harness;pr;help;checks' {
@@ -1403,6 +1424,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('pr', 'pr', [CompletionResultType]::ParameterValue, 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns')
+            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1424,12 +1446,36 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
+        'do-harness;metrics;tokens' {
+            [CompletionResult]::new('--db', '--db', [CompletionResultType]::ParameterName, '`OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`)')
+            [CompletionResult]::new('--session', '--session', [CompletionResultType]::ParameterName, 'Restrict to one session id (repeatable)')
+            [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'Cap the number of sessions (default 1, or 20 with --all)')
+            [CompletionResult]::new('--directory', '--directory', [CompletionResultType]::ParameterName, 'Filter sessions by directory instead of the current one')
+            [CompletionResult]::new('--out', '--out', [CompletionResultType]::ParameterName, 'Event file path (default: the dated events directory)')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--all', '--all', [CompletionResultType]::ParameterName, 'Report every session in the directory, newest first')
+            [CompletionResult]::new('--report', '--report', [CompletionResultType]::ParameterName, 'Print the report only; write no event file')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;metrics;help' {
             [CompletionResult]::new('pr', 'pr', [CompletionResultType]::ParameterValue, 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns')
+            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
         'do-harness;metrics;help;pr' {
+            break
+        }
+        'do-harness;metrics;help;tokens' {
             break
         }
         'do-harness;metrics;help;help' {
@@ -1569,6 +1615,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;cleanup' {
+            [CompletionResult]::new('--base', '--base', [CompletionResultType]::ParameterName, 'Comparison ref for the landed-work evidence (default `origin/main`)')
             [CompletionResult]::new('--keep', '--keep', [CompletionResultType]::ParameterName, 'Retain the N most recently used eligible build trees')
             [CompletionResult]::new('--worktree', '--worktree', [CompletionResultType]::ParameterName, 'Restrict to this worktree (repeatable); default: every linked worktree')
             [CompletionResult]::new('--target-dir', '--target-dir', [CompletionResultType]::ParameterName, 'A redirected build tree to consider alongside `<worktree>/target`')
@@ -1576,6 +1623,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--worktrees', '--worktrees', [CompletionResultType]::ParameterName, 'Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)')
+            [CompletionResult]::new('--apply', '--apply', [CompletionResultType]::ParameterName, 'Act on the reported worktree verdicts (checkout reclamation only)')
+            [CompletionResult]::new('--unmerged-checkouts', '--unmerged-checkouts', [CompletionResultType]::ParameterName, 'Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)')
             [CompletionResult]::new('--include-shared', '--include-shared', [CompletionResultType]::ParameterName, 'Permit a build tree outside the worktree it belongs to')
             [CompletionResult]::new('--optimistic', '--optimistic', [CompletionResultType]::ParameterName, 'Clean even when the merge proof is unavailable (documented risk)')
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
@@ -1585,6 +1635,151 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;release;notes' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;release;notes;compose' {
+            [CompletionResult]::new('--tag', '--tag', [CompletionResultType]::ParameterName, 'Release tag (e.g. `v1.2.3`)')
+            [CompletionResult]::new('--generated', '--generated', [CompletionResultType]::ParameterName, '`GitHub`''s generated release notes for the range')
+            [CompletionResult]::new('--out', '--out', [CompletionResultType]::ParameterName, 'Composed output file')
+            [CompletionResult]::new('--curated', '--curated', [CompletionResultType]::ParameterName, 'Curated header (default: `docs/releases/<tag>.md`, else the template)')
+            [CompletionResult]::new('--impact', '--impact', [CompletionResultType]::ParameterName, 'Consumer Impact Matrix section, heading included')
+            [CompletionResult]::new('--artifacts', '--artifacts', [CompletionResultType]::ParameterName, 'Artifact-version rows as a JSON array of `{ "name": ..., "version": ... }`')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;notes;check' {
+            [CompletionResult]::new('--tag', '--tag', [CompletionResultType]::ParameterName, 'Release tag (e.g. `v1.2.3`)')
+            [CompletionResult]::new('--file', '--file', [CompletionResultType]::ParameterName, 'Composed release notes to validate')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;notes;seed' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;notes;self-test' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;notes;help' {
+            [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;release;notes;help;compose' {
+            break
+        }
+        'do-harness;release;notes;help;check' {
+            break
+        }
+        'do-harness;release;notes;help;seed' {
+            break
+        }
+        'do-harness;release;notes;help;self-test' {
+            break
+        }
+        'do-harness;release;notes;help;help' {
+            break
+        }
+        'do-harness;release;help' {
+            [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;release;help;notes' {
+            [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
+            break
+        }
+        'do-harness;release;help;notes;compose' {
+            break
+        }
+        'do-harness;release;help;notes;check' {
+            break
+        }
+        'do-harness;release;help;notes;seed' {
+            break
+        }
+        'do-harness;release;help;notes;self-test' {
+            break
+        }
+        'do-harness;release;help;help' {
             break
         }
         'do-harness;compliance' {
@@ -1995,6 +2190,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('overlap', 'overlap', [CompletionResultType]::ParameterValue, 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)')
             [CompletionResult]::new('maintenance', 'maintenance', [CompletionResultType]::ParameterValue, 'Prune old beats and compact the state database')
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim the build output of provably merged, idle worktrees')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
             [CompletionResult]::new('audit-chain', 'audit-chain', [CompletionResultType]::ParameterValue, 'Recompute workflow event hash chain and report first divergence')
             [CompletionResult]::new('dora', 'dora', [CompletionResultType]::ParameterValue, 'Derive DORA deployment metrics from git history (deterministic, read-only)')
@@ -2038,6 +2234,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('no-effect', 'no-effect', [CompletionResultType]::ParameterValue, 'Report the prospective merge impact of a PR or revision range')
             [CompletionResult]::new('review', 'review', [CompletionResultType]::ParameterValue, 'Emit the semantic residual: changed units evidence could not prove')
             [CompletionResult]::new('ready', 'ready', [CompletionResultType]::ParameterValue, 'Check whether a pull request is ready to merge: merge state, CI checks, and review conversations')
+            [CompletionResult]::new('approve-runs', 'approve-runs', [CompletionResultType]::ParameterValue, 'Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review')
             [CompletionResult]::new('checks', 'checks', [CompletionResultType]::ParameterValue, 'Classify a pull request''s CI checks and commit statuses; fail closed on unknown')
             [CompletionResult]::new('waivers', 'waivers', [CompletionResultType]::ParameterValue, 'Classify patch-coverage residue: waivable classes and lines needing tests')
             [CompletionResult]::new('disposition', 'disposition', [CompletionResultType]::ParameterValue, 'Record a structured disposition for a review, thread, comment, or finding')
@@ -2053,6 +2250,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;pr;ready' {
+            break
+        }
+        'do-harness;help;pr;approve-runs' {
             break
         }
         'do-harness;help;pr;checks' {
@@ -2228,9 +2428,13 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;help;metrics' {
             [CompletionResult]::new('pr', 'pr', [CompletionResultType]::ParameterValue, 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns')
+            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event')
             break
         }
         'do-harness;help;metrics;pr' {
+            break
+        }
+        'do-harness;help;metrics;tokens' {
             break
         }
         'do-harness;help;report' {
@@ -2256,6 +2460,29 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;cleanup' {
+            break
+        }
+        'do-harness;help;release' {
+            [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            break
+        }
+        'do-harness;help;release;notes' {
+            [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
+            break
+        }
+        'do-harness;help;release;notes;compose' {
+            break
+        }
+        'do-harness;help;release;notes;check' {
+            break
+        }
+        'do-harness;help;release;notes;seed' {
+            break
+        }
+        'do-harness;help;release;notes;self-test' {
             break
         }
         'do-harness;help;compliance' {
