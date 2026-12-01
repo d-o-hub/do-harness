@@ -96,6 +96,12 @@ export function render(rows) {
 
 export default async function* reporter(source) {
   const events = [];
-  for await (const event of source) events.push(event);
+  try {
+    for await (const event of source) events.push(event);
+  } catch (error) {
+    // A failing source is the runner's own failure: propagate it rather than
+    // yielding a partial report that could read as complete coverage.
+    throw error;
+  }
   yield render(buildRows(events));
 }

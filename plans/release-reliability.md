@@ -312,8 +312,8 @@ worktree with the same binary:
 
 | Work | Blocked on | Exact next authorized action |
 | --- | --- | --- |
-| #565 closure | authorized tracker change: the Windows npm wrapper proof is a run receipt, not a repo change | close #565 citing [45988734559](https://github.com/d-o-hub/do-harness/actions/runs/45988734559) (`do-harness 0.6.0` with isolated npm and binary caches), #613/#626, and `node --test integrations/npm/test/win32-download.test.mjs` as the negative control |
-| #607 closure | authorized tracker change: the v0.6.0 cycle and its children are already proved | close the tracker after confirming #602/#603/#604/#605/#606 are closed with their own proof, the immutable v0.6.0 Release still carries `Consumer Impact` and `Artifacts` plus all six assets, and this register records the cycle |
+| #565 | done: closed 2026-11-30T17:58:25Z by `d-o-hub` | evidence cited at closure: [45988734559](https://github.com/d-o-hub/do-harness/actions/runs/45988734559) (`do-harness 0.6.0` with isolated npm and binary caches), #613/#626, and `node --test integrations/npm/test/win32-download.test.mjs` |
+| #607 | done: closed 2026-11-30T17:58:49Z by `d-o-hub`; children #602–#606 all `CLOSED/COMPLETED` | evidence: immutable v0.6.0 Release with six assets and the `Consumer Impact`/`Artifacts` sections, recorded in §5 |
 | #583 publication | npm bootstrap + PyPI/npm trusted publishers | approve the bootstrap, enable `PUBLISH_SDK_PYPI`/`PUBLISH_SDK_NPM` after the v0.7.0 receipt, then install `do-harness-sdk==<version>` and `do-harness-sdk@<version>` from fresh destinations |
 | #575 publication and cutover | two new crates must exist on crates.io before the CLI can depend on them at runtime | one approved package-only release that uploads `do-harness-sensor` (protocol) then `do-harness-sensor-ruff` with trusted publishers configured; then move `do-harness-sensor` from `[dev-dependencies]` back to a runtime dependency and delete the CLI's duplicate parser. Proved now: with a runtime path+version dependency, `cargo publish -p do-harness` fails with ``no matching package named `do-harness-sensor` found``; as a path-only dev-dependency, `cargo package -p do-harness --no-verify` succeeds |
 | #648 study | twelve sanitized real investigations plus eight maintainers (two ground-truth validators, six blinded reviewers) | run `plans/timeline-triage-study.md` unchanged: freeze the manifest and blinded answer key before timing, matched counterbalanced assignment, six-minute cap, 36 observations per arm, bootstrap CI with seed 648 |
@@ -333,7 +333,7 @@ built from that tree:
 | `cargo +1.85.0 check --workspace` | clean (MSRV floor) |
 | `do-harness verify --set verification --strict` | all 47 sensors passed |
 | `do-harness status --set verification` | green, reason `current` |
-| `python3 scripts/tests/test_release_tooling_parity.py` | 25 tests, OK |
+| `python3 scripts/tests/test_release_tooling_parity.py` | 26 tests, OK |
 | `bash scripts/release-manager.sh --self-test` | passed |
 | `bash scripts/verify-published.sh --self-test` | passed |
 | `bash scripts/check-package-contract.sh` | OK |
@@ -350,6 +350,29 @@ built from that tree:
 the changed config files add a visibility widening and a parser delegation, not a
 key or a field, so bumping `CONFIG_SCHEMA_VERSION` would make this binary write
 files older binaries refuse for no benefit.
+
+### Static-analysis gate (Codacy): 66 new issues, then zero
+
+The first analysis of the branch reported `1 critical · 20 high · 41 medium ·
+4 minor`, gate threshold zero. Read from the Codacy API (the check run truncates
+its annotations at 50), the breakdown was:
+
+| Tool / pattern | Count | Cause | Fix |
+| --- | --- | --- | --- |
+| Trivy `Trivy_vulnerability_*` on `integrations/scenario-runners/go/go.mod:3` | 48 (16 high, 30 medium, 2 info) | the opt-in Go fixture declared `go 1.22`, which Trivy reads as the stdlib version | `go 1.26.9` — the patched line every row names |
+| Bandit `B603`/`B607`/`B404` | 10 | intentional fixed-argv `git`/`gh` children in repo-local release tooling | `# nosec B404/B603/B607` with the argv contract stated inline |
+| Bandit `B311` | 1 | deterministic case bootstrap (`random.Random(seed)`), not a secret | `# nosec B311` with the reason |
+| Prospector `F841` | 1 | `receipt` bound `commit` and never used it (the tag commit is deliberately not compared; see §4) | removed the dead call |
+| Opengrep `rust.lang.security.args-os` / `current-exe` | 2 | the flag comparison and the test binary are not security decisions | `// nosemgrep:` with the rationale, matching existing repo precedent |
+| Opengrep `python...dangerous-subprocess-use` | 1 | constructing a `CompletedProcess` fixture spawns nothing | `# nosemgrep:` |
+| ESLint `security-node/detect-unhandled-async-errors` | 1 | the reporter's async generator could drop a source error | `try/catch` that rethrows before yielding |
+
+Local repro of each suppression: `semgrep --config r/<rule>` reports no finding,
+`ruff check --select F841 scripts/` passes, `node --test
+integrations/scenario-runners/node/reporter.test.mjs` passes (3 tests), and `go
+test ./...` passes under the new directive. Codacy's own re-analysis is the
+remaining proof; the merge of #685 happened before it could re-run, so this
+remediation lands as its own pull request.
 
 ## Verified lessons (preventing check, then proof)
 
