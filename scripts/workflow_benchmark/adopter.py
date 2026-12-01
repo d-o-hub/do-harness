@@ -344,7 +344,7 @@ def paired_bootstrap(pairs, draws=PAIRED_DRAWS, seed=PAIRED_SEED):
         case_data.setdefault(case_id, []).append(
             (bool(control["final_success"]), bool(treatment["final_success"])))
     cases = sorted(case_data)
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311 - deterministic resampling, not crypto
     differences = []
     for _ in range(draws):
         total = 0.0

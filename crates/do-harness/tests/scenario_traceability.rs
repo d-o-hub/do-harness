@@ -49,6 +49,9 @@ fn repo(sensors: &[Sensor<'_>], mapping: &str) -> (tempfile::TempDir, PathBuf) {
     config.push_str("]\n");
     for sensor in sensors {
         let argv = toml_argv(&[
+            // Re-invokes this same test binary as the fixture sensor: the path
+            // identifies the running harness, not an untrusted input.
+            // nosemgrep: rust.lang.security.current-exe.current-exe
             std::env::current_exe().unwrap().display().to_string(),
             "--exact".to_owned(),
             sensor.child.to_owned(),
