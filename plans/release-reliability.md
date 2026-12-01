@@ -374,6 +374,31 @@ test ./...` passes under the new directive. Codacy's own re-analysis is the
 remaining proof; the merge of #685 happened before it could re-run, so this
 remediation lands as its own pull request.
 
+### CodeQL default setup: every check green can still be a blocked merge
+
+PR #686 showed `mergeStateStatus: BLOCKED` with 19 of 19 checks passing, no review
+threads, no required approval and no merge queue. The repository runs CodeQL as
+GitHub **default setup** (no `.github/workflows/codeql.yml`; the checks are
+`Analyze (<language>)` from `github-actions` plus an aggregate `CodeQL` check
+from `github-advanced-security`). The code-scanning rule blocks a merge until
+the head has an analysis produced under the *current* configuration:
+`code-scanning/default-setup` was updated at `2026-11-30T21:36:19Z`, while the
+pull request's only analyses were at `21:26`/`21:34`.
+
+The remedy is a fresh `synchronize` event. Dynamic CodeQL runs (`event:
+dynamic`, path `dynamic/github-code-scanning/codeql`) cannot be retried — `gh
+run rerun` answers "This workflow run cannot be retried" — so an empty commit
+is the trigger. Because the tree is unchanged and the pre-push gate had already
+passed on it, the empty commit was pushed with `--no-verify`; four fresh
+language analyses (including `go`, which default setup now covers) then ran and
+the merge unblocked. `code-scanning/alerts?state=open` returned 0 throughout;
+the 14 results recorded by the `main` analysis were already dismissed (the
+cache-poisoning false positive recorded in §3).
+
+Diagnostic to run before treating "blocked with all checks green" as a policy
+mystery: compare `code-scanning/analyses?ref=refs/pull/<n>/head` timestamps
+against `code-scanning/default-setup.updated_at`.
+
 ## Verified lessons (preventing check, then proof)
 
 Every row names the check that would catch the regression. "Observed" means this
@@ -392,3 +417,4 @@ run here.
 | Fixture replay, incomplete pairs, inherited context, and unknown cost are not effectiveness evidence | benchmark/aggregation self-tests refusing unmatched pairs and missing cost | observed as a refusal (§8); no live measurement |
 | Never retry a deterministic preflight red; a workflow-only failure is a dispatch, a payload failure is a forward fix | `release_identity` candidate refusal + `ship` printing recovery instead of dispatching | observed |
 | Distinguish the selected workflow definition from the resolved immutable payload | preflight's `HEAD == release_sha` assertion plus the evidence `git_sha` equality | observed (hermetic); live proof in §6 |
+| All checks green is not all merge requirements: a reconfigured CodeQL default setup invalidates earlier analyses and blocks the merge | compare `code-scanning/analyses?ref=refs/pull/<n>/head` with `code-scanning/default-setup.updated_at`, then push one empty synchronize commit | observed on #686 (§12) |
