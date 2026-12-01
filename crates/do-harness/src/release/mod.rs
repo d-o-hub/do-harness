@@ -1,0 +1,142 @@
+//! `do-harness release` — release tooling shipped with the binary.
+//!
+//! The notes half ports `scripts/release-notes.sh` (#680): deterministic
+//! composition of the `GitHub` Release body, offline and hermetic, while the
+//! calling workflow owns the `gh api` network I/O.
+
+pub mod notes;
+
+use std::path::Path;
+
+use anyhow::{Context, Result, bail};
+
+use crate::cli::{NotesAction, ReleaseAction};
+use crate::report::Format;
+
+/// Dispatches a `release` action.
+///
+/// # Errors
+///
+/// Returns the compose/check/seed failure verbatim; the caller classifies it
+/// (exit 1) rather than the command deciding its own exit code.
+pub fn run(root: &Path, action: ReleaseAction) -> Result<()> {
+    let ReleaseAction::Notes { action } = action;
+    match action {
+        NotesAction::Compose {
+            tag,
+            generated,
+            out,
+            curated,
+            impact,
+            artifacts,
+        } => notes::compose(
+            root,
+            &tag,
+            &generated,
+            &out,
+            curated.as_deref(),
+            impact.as_deref(),
+            artifacts.as_deref(),
+        ),
+        NotesAction::Check { tag, file, .. } => notes::check(&tag, &file),
+        NotesAction::Seed { tag, out } => notes::seed(root, &tag, out.as_deref()),
+        NotesAction::SelfTest { .. } => self_test(root, Format::Text),
+    }
+}
+
+/// Hermetic can-fail proofs, the port of the script's `--self-test`: a
+/// compliant body passes, and every refusal class is proven to fire.
+///
+/// # Errors
+///
+/// Returns an error naming the proof that failed.
+pub fn self_test(root: &Path, format: Format) -> Result<()> {
+    let work = tempfile::tempdir().context("failed to create the self-test workspace")?;
+    let generated = work.path().join("generated.md");
+    let impact = work.path().join("impact.md");
+    let artifacts = work.path().join("artifacts.json");
+    std::fs::write(&generated, notes::SELF_TEST_GENERATED)?;
+    std::fs::write(&impact, notes::SELF_TEST_IMPACT)?;
+    std::fs::write(&artifacts, notes::SELF_TEST_ARTIFACTS)?;
+
+    let composed = work.path().join("composed.md");
+    notes::compose(
+        root,
+        "v0.1.3",
+        &generated,
+        &composed,
+        None,
+        Some(&impact),
+        Some(&artifacts),
+    )?;
+    notes::check("v0.1.3", &composed)
+        .context("self-test: notes composed from the template failed the check")?;
+
+    let body = std::fs::read_to_string(&composed)?;
+    if body.find("## Consumer Impact").unwrap_or(0) > body.find("## Changes").unwrap_or(0) {
+        bail!("self-test: the Consumer Impact section is not before the change list");
+    }
+    let (regrouped, want, have) = notes::regroup(notes::SELF_TEST_GENERATED);
+    if want != have {
+        bail!("self-test: the composed body lost pull requests");
+    }
+    if !regrouped.contains("### Breaking changes") {
+        bail!("self-test: a breaking change lost its section");
+    }
+
+    // Negative control: the bare generator output is exactly the shape a
+    // release must not ship.
+    let reason = match notes::check("v0.1.3", &generated) {
+        Ok(()) => bail!("self-test: a bare generated dump passed the check"),
+        Err(error) => format!("{error:#}"),
+    };
+    if !reason.contains("## Install") {
+        bail!("self-test: the rejection did not name the missing sections");
+    }
+
+    // Negative control: a placeholder that survived substitution.
+    let placeholder = work.path().join("placeholder.md");
+    std::fs::write(&placeholder, body.replace("v0.1.3", "{{TAG}}"))?;
+    if notes::check("v0.1.3", &placeholder).is_ok() {
+        bail!("self-test: an unsubstituted placeholder passed the check");
+    }
+
+    // Negative control: a body composed without the impact matrix.
+    let no_impact = work.path().join("no-impact.md");
+    notes::compose(root, "v0.1.3", &generated, &no_impact, None, None, None)?;
+    let reason = match notes::check("v0.1.3", &no_impact) {
+        Ok(()) => bail!("self-test: a body without the matrix passed the check"),
+        Err(error) => format!("{error:#}"),
+    };
+    if !reason.contains("## Consumer Impact") {
+        bail!("self-test: the rejection did not name the missing matrix section");
+    }
+
+    // `seed` controls: byte-identical, never overwriting, refusing a bad tag.
+    let stub = work.path().join("stub.md");
+    notes::seed(root, "v0.1.3", Some(&stub))?;
+    let template = root.join(".github").join("release-notes-template.md");
+    if std::fs::read(&stub)? != std::fs::read(&template)? {
+        bail!("self-test: the seeded stub is not byte-identical to the template");
+    }
+    std::fs::write(
+        &stub,
+        std::fs::read_to_string(&stub)? + "edited during review\n",
+    )?;
+    notes::seed(root, "v0.1.3", Some(&stub))?;
+    if !std::fs::read_to_string(&stub)?.ends_with("edited during review\n") {
+        bail!("self-test: a second seed overwrote an edited header");
+    }
+    let rejected = work.path().join("no-v-prefix.md");
+    if notes::seed(root, "0.1.3", Some(&rejected)).is_ok() || rejected.exists() {
+        bail!("self-test: seed accepted a tag without the v prefix or wrote a file");
+    }
+    let message = "release notes self-test OK (regroups by type, keeps every bullet, places the \
+        impact matrix before the changes, seeds without overwriting, and rejects a bare dump, \
+        an unsubstituted placeholder, and a missing matrix)";
+    match format {
+        Format::Json => println!("{{\"ok\": true, \"message\": \"{message}\"}}"),
+        Format::Text => println!("{message}"),
+    }
+    Ok(())
+}

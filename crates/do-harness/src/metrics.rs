@@ -1,6 +1,7 @@
 //! `do-harness metrics`: longitudinal harness trends.
 
 pub mod pr_loop;
+pub mod tokens;
 
 use std::path::Path;
 
@@ -124,6 +125,41 @@ pub async fn dispatch(
             recompute,
         };
         return pr_loop::run(root, &opts, format);
+    }
+    if let Some(MetricsAction::Tokens {
+        db,
+        sessions,
+        all,
+        limit,
+        directory,
+        out,
+        report,
+    }) = action
+    {
+        if filter.sensor.is_some()
+            || filter.skill.is_some()
+            || filter.since.is_some()
+            || filter.until.is_some()
+            || filter.scope.is_some()
+            || filter.task.is_some()
+            || filter.branch.is_some()
+            || filter.all
+        {
+            return Err(CliError::Usage(anyhow::anyhow!(
+                "--sensor/--skill/--since/--scope/--task/--branch/--all filter the sensor report \
+                 and do not apply to `metrics tokens`"
+            )));
+        }
+        let opts = tokens::TokenOpts {
+            db,
+            sessions,
+            all,
+            limit,
+            directory,
+            out,
+            report_only: report,
+        };
+        return tokens::run(root, &opts, format).await;
     }
     run_metrics(root, format, &filter)
         .await

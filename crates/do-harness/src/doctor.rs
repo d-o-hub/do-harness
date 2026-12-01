@@ -16,6 +16,8 @@ mod checks;
 mod client_profile;
 
 use checks::{check_sensor_argv, check_task_export, config_schema, helper_portability, hook_line};
+mod portability;
+use portability::{shell_routed_baseline, shell_routed_count};
 
 /// Outcome of the event-chain tamper audit, computed once so both output
 /// formats report it. Before this existed the audit ran only in the text
@@ -356,6 +358,28 @@ pub(crate) async fn run_with_status(
                 );
             } else {
                 println!("  [OK] helper portability: {} native ({argv})", helper.name);
+            }
+        }
+
+        // The shell-routed-sensor ratchet (#684): the count may only shrink.
+        // A missing baseline is a warning, not a pass — a ratchet without its
+        // number cannot fail.
+        let shell_routed = shell_routed_count(root).await;
+        match shell_routed_baseline(root) {
+            Some(baseline) if shell_routed > baseline => {
+                let line = format!(
+                    "{shell_routed} shell-routed sensors exceed the portability baseline of {baseline}; port the new sensor natively or record the decision"
+                );
+                println!("  [FAIL] helper portability: {line}");
+                failures.push(line);
+            }
+            Some(baseline) => println!(
+                "  [OK] helper portability: {shell_routed} shell-routed sensors within the baseline of {baseline}"
+            ),
+            None => {
+                println!(
+                    "  [WARN] helper portability: {shell_routed} shell-routed sensors; no shell-routed-sensors baseline recorded in plans/baselines.json"
+                );
             }
         }
 

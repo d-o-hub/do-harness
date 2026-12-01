@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH do-harness 1  "do-harness 0.7.0 (1a6b21b-dirty 2026-11-29)" 
+.TH do-harness 1  "do-harness 0.7.0 (18ed267-dirty 2026-12-01)" 
 .SH NAME
 do\-harness \- do\-harness agent execution harness CLI
 .SH SYNOPSIS
@@ -130,6 +130,9 @@ Prune old beats and compact the state database
 do\-harness cleanup
 Reclaim the build output of provably merged, idle worktrees
 .TP
+do\-harness release
+Release tooling: compose, validate, and seed the `GitHub` Release body
+.TP
 do\-harness compliance
 Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act
 .TP
@@ -171,4 +174,4 @@ Exit Codes:
   1  Verification or check failure
   2  Usage, configuration, or environment error
 .SH VERSION
-v0.7.0 (1a6b21b\-dirty 2026\-11\-29)
+v0.7.0 (18ed267\-dirty 2026\-12\-01)

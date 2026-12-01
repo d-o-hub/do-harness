@@ -502,5 +502,215 @@
     "rationale": "do-harness is a harness for every codebase, not this repository: an adopter outside this checkout must get identical behavior with no dependency on this repository's scripts, Python, or a POSIX shell. The loc gate and helpers set the pattern (native subcommand, shell wrapper demoted to delegation), and design-review follows it: the fresh-context design-review pilot landed first as repository-local Python, then moved into the CLI so every adopting codebase can run design reviews. A capability that only works in this checkout is a defect, not a feature",
     "sensor": "do-harness design-review (native command; fresh-context-review sensor) + doctor helper-portability warnings + repo-links sensor",
     "category": "architecture"
+  },
+  {
+    "invariant": "Every script-wrapped sensor in do-harness.toml carries a porting decision: a native CLI target (the loc/helpers/design-review pattern, with the script demoted to a delegating wrapper and retired once no config names it) or an explicit wontfix with rationale; the shell-routed-sensor count is a baseline ratchet that fails on increase",
+    "rationale": "A sensor whose argv starts with bash/sh/python3 against scripts/** works only where this checkout's shell and Python exist: a Windows adopter whose only bash is the WSL launcher fails before the check measures anything, and the capability stays repository-local against the Repository-Agnostic Capability Contract. The ratchet makes the fix monotonic: the count in plans/baselines.json (sensors.shell-routed-sensors) may only shrink, doctor reports the count and fails when it increases, and each port preserves the porting contract (fail-closed semantics, the SKIP vs fail-closed-under-CI=true/DO_HARNESS_REQUIRE_TOOLS=1 rules, FINDINGS ratchet markers against plans/baselines.json, and --self-test both-directions proofs). #680 (release notes) and #678 (metrics tokens) are the first landed ratchet entries; #679, #681, #682, and the docs.py family follow; wontfix entries record the external-tool wrappers whose SKIP/fail-closed policy already is the shipped contract",
+    "sensor": "do-harness doctor (shell-routed ratchet against plans/baselines.json sensors.shell-routed-sensors) + do-harness release notes self-test + cargo test -p do-harness (doctor_tests portability, release::notes, metrics::tokens, cleanup::worktrees, pr::approve_runs)",
+    "category": "portability",
+    "inventory": [
+      {
+        "scope": "shell-routed sensors in do-harness.toml at the baseline commit",
+        "count": 39
+      },
+      {
+        "scope": "ported in this decision",
+        "entries": [
+          {
+            "sensor": "skills",
+            "native_target": "native skills-sync check",
+            "status": "planned"
+          },
+          {
+            "sensor": "skills-docs",
+            "native_target": "native skills-docs check",
+            "status": "planned"
+          },
+          {
+            "sensor": "docs-sync",
+            "native_target": "native docs sync subcommand (docs.py family; #684 first candidate)",
+            "status": "planned"
+          },
+          {
+            "sensor": "docs-examples",
+            "native_target": "native docs examples subcommand (docs.py family)",
+            "status": "planned"
+          },
+          {
+            "sensor": "docs-links",
+            "native_target": "native docs links subcommand (docs.py family)",
+            "status": "planned"
+          },
+          {
+            "sensor": "docs-pins",
+            "native_target": "native docs pins subcommand (docs.py family)",
+            "status": "planned"
+          },
+          {
+            "sensor": "check-invariants",
+            "native_target": "native invariants check (repository-agnostic policy reader)",
+            "status": "planned"
+          },
+          {
+            "sensor": "check-promotions",
+            "native_target": "native promotion-decision coherence check",
+            "status": "planned"
+          },
+          {
+            "sensor": "magic-numbers",
+            "native_target": "native magic-numbers lint",
+            "status": "planned"
+          },
+          {
+            "sensor": "privacy",
+            "native_target": "native privacy sensor",
+            "status": "planned"
+          },
+          {
+            "sensor": "untrusted-ingest",
+            "native_target": "native untrusted-ingest sink lint",
+            "status": "planned"
+          },
+          {
+            "sensor": "repo-links",
+            "native_target": "native repo-links check with --self-test",
+            "status": "planned"
+          },
+          {
+            "sensor": "artifact-versions",
+            "native_target": "native artifact-version reader",
+            "status": "planned"
+          },
+          {
+            "sensor": "release-notes",
+            "native_target": "do-harness release notes compose/check/seed/self-test (#680, ported)"
+          },
+          {
+            "sensor": "release-manager",
+            "native_target": "do-harness release derive/prepare (#679)",
+            "status": "planned"
+          },
+          {
+            "sensor": "release-manager-e2e",
+            "native_target": "do-harness release derive --e2e (#679)",
+            "status": "planned"
+          },
+          {
+            "sensor": "publish-npm",
+            "native_target": "do-harness release publish --channel npm (#682 scope)",
+            "status": "planned"
+          },
+          {
+            "sensor": "verify-published",
+            "native_target": "do-harness release verify-published (#682 scope)",
+            "status": "planned"
+          },
+          {
+            "sensor": "dora",
+            "native_target": "native dora collector extension",
+            "status": "planned"
+          },
+          {
+            "sensor": "ci-concurrency-guardrails",
+            "native_target": "native concurrency-guardrails check",
+            "status": "planned"
+          },
+          {
+            "sensor": "workflow-benchmark",
+            "native_target": "native workflow-benchmark measurement (#458)",
+            "status": "planned"
+          },
+          {
+            "sensor": "workflow-adopter-benchmark",
+            "native_target": "native adopter-benchmark measurement (#458)",
+            "status": "planned"
+          },
+          {
+            "sensor": "fresh-context-decision",
+            "native_target": "native fresh-context-decision (#499)",
+            "status": "planned"
+          },
+          {
+            "sensor": "ci-workflow-costs",
+            "native_target": "native ci-workflow-costs check",
+            "status": "planned"
+          },
+          {
+            "sensor": "release-tooling-parity",
+            "native_target": "native release-tooling-parity test (#682)",
+            "status": "planned"
+          },
+          {
+            "sensor": "latest-main-guardrails",
+            "native_target": "native latest-main guardrails check",
+            "status": "planned"
+          },
+          {
+            "sensor": "token-usage",
+            "native_target": "do-harness metrics tokens (#678, ported; the sensor itself runs the port's test suite until it is re-pointed)"
+          },
+          {
+            "sensor": "contract-first",
+            "native_target": "native contract-first check",
+            "status": "planned"
+          },
+          {
+            "sensor": "sdk-pack",
+            "native_target": "native sdk-pack check (#583 SDK epic)",
+            "status": "planned"
+          },
+          {
+            "sensor": "release-impact-matrix",
+            "native_target": "do-harness release impact-matrix (#682 scope)",
+            "status": "planned"
+          }
+        ]
+      },
+      {
+        "scope": "wontfix with rationale",
+        "entries": [
+          {
+            "sensor": "test",
+            "wontfix": "wraps `cargo test --workspace`, the canonical native invocation; the wrapper only adds sensor reporting, which verify --record already records"
+          },
+          {
+            "sensor": "coverage",
+            "wontfix": "wraps cargo-llvm-cov; a coverage runner is a CI-only tool-dependent job (CARGO_BUILD_JOBS=1, NEXTEST_TEST_THREADS=1), not a portable adopter capability"
+          },
+          {
+            "sensor": "shell",
+            "wontfix": "shellcheck is an external tool; the SKIP / fail-closed-under-CI policy is the shipped contract and moving the wrapper changes no portability outcome for a tool an adopter must install anyway"
+          },
+          {
+            "sensor": "markdownlint",
+            "wontfix": "markdownlint-cli2 is an external tool; same SKIP / fail-closed policy as shellcheck"
+          },
+          {
+            "sensor": "yamllint",
+            "wontfix": "yamllint is an external tool; the wrapper exists to declare env and policy, and the port is the wrapper itself only if the policy grows"
+          },
+          {
+            "sensor": "actionlint",
+            "wontfix": "actionlint is an external tool; tool-dependent so it SKIPs locally and fails closed under CI=true"
+          },
+          {
+            "sensor": "action-pins",
+            "wontfix": "pins policy over external workflow YAML; the PyYAML dependency is the same class as actionlint's tool dependency"
+          },
+          {
+            "sensor": "workflow-shell",
+            "wontfix": "shellcheck re-check of workflow run: blocks; same external-tool policy as shell"
+          },
+          {
+            "sensor": "powerset",
+            "wontfix": "cargo feature powerset via cargo-hack; a CI-heavy developer job, not an adopter capability"
+          },
+          {
+            "sensor": "machete",
+            "wontfix": "cargo-machete is an external developer tool"
+          }
+        ]
+      }
+    ]
   }
 ]

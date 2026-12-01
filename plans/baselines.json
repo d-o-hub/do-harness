@@ -1,6 +1,7 @@
 {
   "sensors": {
     "dora": 3,
-    "magic-numbers": 1719
+    "magic-numbers": 1719,
+    "shell-routed-sensors": 39
   }
 }

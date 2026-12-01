@@ -121,6 +121,7 @@
       "overlap",
       "maintenance",
       "cleanup",
+      "release",
       "compliance",
       "audit-chain",
       "dora",
@@ -980,6 +981,7 @@
         "no-effect",
         "review",
         "ready",
+        "approve-runs",
         "checks",
         "waivers",
         "disposition",
@@ -1239,6 +1241,53 @@
           "default_values": [],
           "possible_values": [],
           "help": "Re-validate a previously issued authorization receipt (the full `pr ready --format json` report file). The snapshot is recomputed",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "pr approve-runs",
+      "about": "Approve the held workflow runs of a release pull request; anything outside the release policy (branch, workflow, actor) is listed and left for human review",
+      "usage": "do-harness pr approve-runs [OPTIONS] --branch <BRANCH>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "branch",
+          "kind": "option",
+          "short": null,
+          "long": "branch",
+          "value_names": [
+            "BRANCH"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Release branch to approve (must match `release/*`)",
           "index": null
         },
         {
@@ -3984,7 +4033,8 @@
         }
       ],
       "subcommands": [
-        "pr"
+        "pr",
+        "tokens"
       ],
       "invocable": true
     },
@@ -4081,6 +4131,128 @@
             "json"
           ],
           "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "metrics tokens",
+      "about": "Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event",
+      "usage": "do-harness metrics tokens [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "db",
+          "kind": "option",
+          "short": null,
+          "long": "db",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "`OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`)",
+          "index": null
+        },
+        {
+          "id": "sessions",
+          "kind": "option",
+          "short": null,
+          "long": "session",
+          "value_names": [
+            "ID"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Restrict to one session id (repeatable)",
+          "index": null
+        },
+        {
+          "id": "all",
+          "kind": "option",
+          "short": null,
+          "long": "all",
+          "value_names": [
+            "ALL"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Report every session in the directory, newest first",
+          "index": null
+        },
+        {
+          "id": "limit",
+          "kind": "option",
+          "short": null,
+          "long": "limit",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Cap the number of sessions (default 1, or 20 with --all)",
+          "index": null
+        },
+        {
+          "id": "directory",
+          "kind": "option",
+          "short": null,
+          "long": "directory",
+          "value_names": [
+            "DIR"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Filter sessions by directory instead of the current one",
+          "index": null
+        },
+        {
+          "id": "out",
+          "kind": "option",
+          "short": null,
+          "long": "out",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Event file path (default: the dated events directory)",
+          "index": null
+        },
+        {
+          "id": "report",
+          "kind": "option",
+          "short": null,
+          "long": "report",
+          "value_names": [
+            "REPORT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Print the report only; write no event file",
           "index": null
         }
       ],
@@ -4674,6 +4846,70 @@
       "aliases": [],
       "args": [
         {
+          "id": "worktrees",
+          "kind": "option",
+          "short": null,
+          "long": "worktrees",
+          "value_names": [
+            "WORKTREES"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)",
+          "index": null
+        },
+        {
+          "id": "apply",
+          "kind": "option",
+          "short": null,
+          "long": "apply",
+          "value_names": [
+            "APPLY"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Act on the reported worktree verdicts (checkout reclamation only)",
+          "index": null
+        },
+        {
+          "id": "unmerged_checkouts",
+          "kind": "option",
+          "short": null,
+          "long": "unmerged-checkouts",
+          "value_names": [
+            "UNMERGED_CHECKOUTS"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)",
+          "index": null
+        },
+        {
+          "id": "base",
+          "kind": "option",
+          "short": null,
+          "long": "base",
+          "value_names": [
+            "REF"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Comparison ref for the landed-work evidence (default `origin/main`)",
+          "index": null
+        },
+        {
           "id": "keep",
           "kind": "option",
           "short": null,
@@ -4753,6 +4989,273 @@
           "help": "Clean even when the merge proof is unavailable (documented risk)",
           "index": null
         },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release",
+      "about": "Release tooling: compose, validate, and seed the `GitHub` Release body",
+      "usage": "do-harness release [OPTIONS] <COMMAND>",
+      "aliases": [],
+      "args": [],
+      "subcommands": [
+        "notes"
+      ],
+      "invocable": false
+    },
+    {
+      "path": "release notes",
+      "about": "Compose, validate, and seed the `GitHub` Release body",
+      "usage": "do-harness release notes [OPTIONS] <COMMAND>",
+      "aliases": [],
+      "args": [],
+      "subcommands": [
+        "compose",
+        "check",
+        "seed",
+        "self-test"
+      ],
+      "invocable": false
+    },
+    {
+      "path": "release notes compose",
+      "about": "Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file",
+      "usage": "do-harness release notes compose [OPTIONS] --tag <TAG> --generated <FILE> --out <FILE>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "tag",
+          "kind": "option",
+          "short": null,
+          "long": "tag",
+          "value_names": [
+            "TAG"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Release tag (e.g. `v1.2.3`)",
+          "index": null
+        },
+        {
+          "id": "generated",
+          "kind": "option",
+          "short": null,
+          "long": "generated",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "`GitHub`'s generated release notes for the range",
+          "index": null
+        },
+        {
+          "id": "out",
+          "kind": "option",
+          "short": null,
+          "long": "out",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Composed output file",
+          "index": null
+        },
+        {
+          "id": "curated",
+          "kind": "option",
+          "short": null,
+          "long": "curated",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Curated header (default: `docs/releases/<tag>.md`, else the template)",
+          "index": null
+        },
+        {
+          "id": "impact",
+          "kind": "option",
+          "short": null,
+          "long": "impact",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Consumer Impact Matrix section, heading included",
+          "index": null
+        },
+        {
+          "id": "artifacts",
+          "kind": "option",
+          "short": null,
+          "long": "artifacts",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Artifact-version rows as a JSON array of `{ \"name\": ..., \"version\": ... }`",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release notes check",
+      "about": "Fail unless the release body carries the sections a reader needs",
+      "usage": "do-harness release notes check [OPTIONS] --tag <TAG> --file <FILE>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "tag",
+          "kind": "option",
+          "short": null,
+          "long": "tag",
+          "value_names": [
+            "TAG"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Release tag (e.g. `v1.2.3`)",
+          "index": null
+        },
+        {
+          "id": "file",
+          "kind": "option",
+          "short": null,
+          "long": "file",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Composed release notes to validate",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release notes seed",
+      "about": "Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten",
+      "usage": "do-harness release notes seed [OPTIONS] <TAG> [FILE]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "tag",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "TAG"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Release tag (e.g. `v1.2.3`)",
+          "index": 1
+        },
+        {
+          "id": "out",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Stub destination (default: `docs/releases/<tag>.md`)",
+          "index": 2
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release notes self-test",
+      "about": "Hermetic can-fail proofs: composition, regrouping, and every refusal",
+      "usage": "do-harness release notes self-test [OPTIONS]",
+      "aliases": [],
+      "args": [
         {
           "id": "format",
           "kind": "option",

@@ -67,6 +67,24 @@ pub enum PrAction {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Approve the held workflow runs of a release pull request; anything
+    /// outside the release policy (branch, workflow, actor) is listed and
+    /// left for human review.
+    ///
+    /// Exit codes: 0 when every eligible run was approved (or none were
+    /// held), 1 when an eligible run could not be approved, and 2 when the
+    /// branch or repository cannot be resolved.
+    ApproveRuns {
+        /// Release branch to approve (must match `release/*`).
+        #[arg(long, value_name = "BRANCH")]
+        branch: String,
+        /// List the runs that would be approved without approving anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
     /// Classify a pull request's CI checks and commit statuses; fail closed on unknown.
     Checks {
         /// Pull request number.
