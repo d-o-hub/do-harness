@@ -8227,7 +8227,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__timeline)
-            opts="-q -h -V --evidence --status --out --format --root --config --quiet --output --dry-run --help --version"
+            opts="-q -h -V --evidence --status --out --format --capture --client --session --set --task --root --config --quiet --output --dry-run --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -8280,6 +8280,22 @@ _do__harness() {
                     ;;
                 --format)
                     COMPREPLY=($(compgen -W "html json" -- "${cur}"))
+                    return 0
+                    ;;
+                --client)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --session)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --set)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --task)
+                    COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
                 --root)

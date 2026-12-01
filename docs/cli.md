@@ -1337,15 +1337,24 @@ read-only: it never runs a sensor and never writes state.
 ### `timeline`
 
 <!-- BEGIN GENERATED: cli-contract timeline -->
-`do-harness timeline [OPTIONS] --evidence <FILE>`
+`do-harness timeline [OPTIONS]`
 
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
-| `--evidence <FILE>` (repeatable) | yes | — | — | Saved evidence artifact, in attempt order (repeat once per attempt) |
+| `--evidence <FILE>` (repeatable) | no | — | — | Saved evidence artifact, in attempt order (repeat once per attempt) |
 | `--status <FILE>` (repeatable) | no | — | — | Captured `status --format json` snapshot (repeat once per observation) |
 | `--out <FILE>` | no | — | — | Write the rendered timeline here; `-` writes to stdout (default: timeline.html for HTML, stdout for JSON) |
 | `--format <FORMAT>` | no | `html` | `html`, `json` | Output format |
+| `--capture` | no | — | — | Capture one attempt for an explicit agent session instead of rendering |
+| `--client <NAMESPACE>` | no | — | — | Client namespace the capturing agent identifies itself with |
+| `--session <ID>` | no | — | — | Caller-chosen session id; resumed runs reuse it |
+| `--set <SET>` | no | — | — | Signal set to capture (`verify --set <SET>`) |
+| `--task <ID>` | no | — | — | Task to attribute the attempt to; recording stays off, so no beat is written |
 <!-- END GENERATED: cli-contract timeline -->
+
+Either `--evidence` or `--capture` is required (they are mutually exclusive; the
+generated table cannot express a conditional requirement). Running the command
+with neither is a usage error.
 
 Render saved verification attempts as one local page: the order the caller
 supplied, each attempt's revision and signal set, per-sensor verdicts, and the
@@ -1390,14 +1399,40 @@ fingerprints and says so; a snapshot that matches no supplied attempt is reporte
 as a coverage gap rather than assigned to one. An attempt with no observation
 renders `freshness: unknown`.
 
-For an explicitly instrumented agent session, use the
-[session capture helper](../integrations/verification-timeline/capture.py).
-Pass the client namespace and its opaque session ID at invocation time. The
-helper creates a new attempt directory, captures one verification and status
-observation, and records the attempt ID and exact evidence digest alongside
-them. Keep the directory name and files together when copying a capture.
-The timeline displays the association when it matches the capture, shows old
-or uninstrumented attempts as unlinked, and rejects conflicting bindings.
+### Capturing an instrumented session
+
+An agent that wants its attempts attributed invokes the capture mode instead of
+running `verify` itself:
+
+<!-- example: id=cli_timeline_capture_session classification=illustrative reason="Native session capture invocation" -->
+```bash
+do-harness timeline --capture --client claude-code --session run-42 \
+  --set verification --task 7
+```
+
+The capture runs `verify --set <SET>` in this workspace with recording **off** —
+attribution is not a beat write, and the command must never mutate task evidence
+as a side effect — then writes three files under one fresh
+`.do-harness/timeline/<attempt>/` directory: `evidence.json`, its
+`status.json` projection, and the sidecar `evidence.json.session.json`. The
+sidecar holds the schema version, `client`, `session_id`, `attempt_id`, the exact
+`evidence_sha256`, the workspace, and the task id, and it is written atomically
+after the artifact's digest and scope are validated. The captured artifact's path
+is printed, so it feeds `timeline --evidence` directly.
+
+The verification verdict is the exit code: a **red** attempt is captured, keeps
+its sidecar, and still exits 1 — a failing run is exactly the evidence a triage
+study needs, so capture never converts it to success. A run that produces no
+artifact writes no binding and leaves no partial attempt directory. Resumed runs
+reuse `--session` and get a new `attempt_id`; two captures in the same second, in
+different worktrees, with the same task id stay separate attempts.
+
+`--capture` and the render inputs (`--evidence`, `--status`, `--out`) are
+mutually exclusive, and rendering still requires `--evidence`. The timeline
+displays the association only when `evidence_sha256`, the workspace, the task id
+and the directory name all match the captured artifact; older or uninstrumented
+attempts render as `session: unlinked`, and a conflicting or edited binding is
+rejected rather than silently relinked.
 Session metadata describes attribution. Verification and freshness continue
 to use the saved evidence contract.
 

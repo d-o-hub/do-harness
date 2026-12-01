@@ -460,6 +460,16 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
             };
             crate::reports::run(root, &filter, args.format).await
         }
+        Command::Timeline(args) if args.capture => {
+            crate::timeline::capture_run(
+                root,
+                args.client.as_deref().unwrap_or_default(),
+                args.session.as_deref().unwrap_or_default(),
+                args.signal_set.as_deref().unwrap_or_default(),
+                args.task,
+            )
+            .await
+        }
         Command::Timeline(args) => crate::timeline::run(
             root,
             &args.evidence,

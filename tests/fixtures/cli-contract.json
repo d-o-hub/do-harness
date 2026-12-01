@@ -4234,7 +4234,7 @@
     {
       "path": "timeline",
       "about": "Render an offline timeline of saved verification attempts (issue #647)",
-      "usage": "do-harness timeline [OPTIONS] --evidence <FILE>",
+      "usage": "do-harness timeline [OPTIONS]",
       "aliases": [],
       "args": [
         {
@@ -4245,7 +4245,7 @@
           "value_names": [
             "FILE"
           ],
-          "required": true,
+          "required": false,
           "repeatable": true,
           "takes_value": true,
           "default_values": [],
@@ -4304,6 +4304,86 @@
             "json"
           ],
           "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "capture",
+          "kind": "option",
+          "short": null,
+          "long": "capture",
+          "value_names": [
+            "CAPTURE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Capture one attempt for an explicit agent session instead of rendering",
+          "index": null
+        },
+        {
+          "id": "client",
+          "kind": "option",
+          "short": null,
+          "long": "client",
+          "value_names": [
+            "NAMESPACE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Client namespace the capturing agent identifies itself with",
+          "index": null
+        },
+        {
+          "id": "session",
+          "kind": "option",
+          "short": null,
+          "long": "session",
+          "value_names": [
+            "ID"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Caller-chosen session id; resumed runs reuse it",
+          "index": null
+        },
+        {
+          "id": "signal_set",
+          "kind": "option",
+          "short": null,
+          "long": "set",
+          "value_names": [
+            "SET"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Signal set to capture (`verify --set <SET>`)",
+          "index": null
+        },
+        {
+          "id": "task",
+          "kind": "option",
+          "short": null,
+          "long": "task",
+          "value_names": [
+            "ID"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task to attribute the attempt to; recording stays off, so no beat is written",
           "index": null
         }
       ],

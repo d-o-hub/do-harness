@@ -16,6 +16,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use sha2::Digest as _;
 
+mod capture;
 mod render;
 mod session;
 #[cfg(test)]
@@ -27,6 +28,8 @@ const MIN_SCHEMA: u32 = crate::evidence::MIN_CURRENT_SCHEMA_VERSION;
 const MAX_SCHEMA: u32 = crate::evidence::EVIDENCE_SCHEMA_VERSION;
 /// Version of the timeline's own JSON document, independent of the evidence schema.
 const TIMELINE_SCHEMA: u32 = 1;
+
+pub use capture::run as capture_run;
 
 /// Output format for `timeline`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]

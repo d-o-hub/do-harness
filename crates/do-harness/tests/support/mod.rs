@@ -167,4 +167,5 @@ pub mod pr_readiness_fixtures;
 pub mod pr_sweep;
 pub mod range_selection;
 pub mod reuse;
+pub mod timeline;
 pub mod update_base;

@@ -1759,14 +1759,19 @@ prometheus\:"Prometheus text exposition (v0.0.4) of window aggregates"))' \
 ;;
 (timeline)
 _arguments "${_arguments_options[@]}" : \
-'*--evidence=[Saved evidence artifact, in attempt order (repeat once per attempt)]:FILE:_files' \
+'(--capture)*--evidence=[Saved evidence artifact, in attempt order (repeat once per attempt)]:FILE:_files' \
 '*--status=[Captured \`status --format json\` snapshot (repeat once per observation)]:FILE:_files' \
 '--out=[Write the rendered timeline here; \`-\` writes to stdout (default\: timeline.html for HTML, stdout for JSON)]:FILE:_files' \
 '--format=[Output format]:FORMAT:((html\:"One self-contained HTML page that opens offline"
 json\:"The same timeline as a JSON document"))' \
+'--client=[Client namespace the capturing agent identifies itself with]:NAMESPACE:_default' \
+'--session=[Caller-chosen session id; resumed runs reuse it]:ID:_default' \
+'--set=[Signal set to capture (\`verify --set <SET>\`)]:SET:_default' \
+'--task=[Task to attribute the attempt to; recording stays off, so no beat is written]:ID:_default' \
 '--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
 '--config=[Explicit path to do-harness.toml]:FILE:_files' \
 '--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'--capture[Capture one attempt for an explicit agent session instead of rendering]' \
 '-q[Suppress PASS/WARN verdict lines and the success footer]' \
 '--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
 '--dry-run[Dry run without side effects]' \
