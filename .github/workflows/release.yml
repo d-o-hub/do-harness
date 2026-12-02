@@ -833,6 +833,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # Declared here, not inherited: this step composes against the release
+          # tag, and `set -u` turns a missing declaration into an immediate
+          # failure. v0.7.0's recovery (run 46879441706) died on exactly that:
+          # every sibling step in this job declared it, this one did not.
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
         run: |
           set -euo pipefail
           previous="$(git describe --tags --abbrev=0 "${RELEASE_TAG}^" 2>/dev/null || true)"
