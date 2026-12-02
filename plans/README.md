@@ -44,9 +44,17 @@ you. Rename any of them in a reviewed change that also updates the consumer.
 | `serde-yaml-migration.md` | The live reason `RUSTSEC-2024-0449` is ignored |
 | `ci-concurrency-prevention.md` | CI concurrency, timeout, and OOM guardrails |
 | `ci-scope-measurement.md` | Measurement behind change-selection scoping |
-| `merge-receipt-latency.md` | Merge receipt lifetime under slow revalidation (#574) and the 0.5.0 delivery contract |
+| `merge-receipt-latency.md` | Merge receipt lifetime under slow revalidation (#574); contract recorded at schema version 2 |
 | `verify-change-selection-proposal.md` | Proposed CLI fixes for `verify --changed` |
 | `sync-adopter-validation.md` | `sync` validated against an external adopter |
+| `release-reliability.md` | Release-proof order, receipt bootstrap, and the deferred cutovers (#575, #583, #458, #499) |
+| `actions-lockfile-evaluation.md` | `actions.lock` adoption verdict (Defer) and the preconditions that would reopen it |
+| `ci-scope-decision.md` | Recorded decision behind change-selection scoping, with revisit triggers |
+| `coverage-ratchet-decision.md` | Recorded coverage-ratchet decision, with revisit triggers |
+| `dependency-checkpoints.md` | Dated supply-chain checkpoints (next due 2027-02-15) |
+| `timeline-triage-study.md` | Verification-timeline triage study protocol (#648) |
+| `fresh-context-review-decision-protocol.md` | Frozen #499 protocol; thresholds still placeholders |
+| `fresh-context-review-experiment.md` | #499 experiment record, awaiting a held-out verdict |
 
 ## Archive
 
