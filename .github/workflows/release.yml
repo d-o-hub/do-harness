@@ -626,8 +626,18 @@ jobs:
     # payload it names has already passed strict preflight and every native
     # build, so the tag follows the proof instead of preceding it — the
     # inversion that made four v0.7.0 dispatches retry an unbuildable tag.
+    #
+    # This job carries no `if`, deliberately: a job-level condition that is
+    # false marks the job *skipped*, and a skip disqualifies every job below it
+    # exactly like a failure does — "a failure or skip applies to all jobs in
+    # the dependency chain from the point of failure or skip onwards"
+    # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-jobs).
+    # Gated here, a push or a recovery skipped this job and dragged `publish`,
+    # `release`, `npm-publish`, `verify-published` and `verify-windows-npm` down
+    # with it, so `release-complete` could never post a receipt (observed on
+    # v0.7.0 recovery run 46858439650). It now runs in every mode and its only
+    # writing step returns before the first API call unless it is a candidate.
     needs: [resolve, preflight, build]
-    if: needs.resolve.outputs.mode == 'candidate'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -645,6 +655,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          MODE: ${{ needs.resolve.outputs.mode }}
           RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
           RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
         # `require-main` re-reads the remote immediately before the write: the
@@ -655,6 +666,10 @@ jobs:
         # even if main advances in the next second.
         run: |
           set -euo pipefail
+          if [ "$MODE" != 'candidate' ]; then
+            echo "mode is $MODE: a tag is created only for a candidate, so nothing is written here"
+            exit 0
+          fi
           python3 scripts/release_identity.py require-main --repo "$REPO" --sha "$RELEASE_SHA"
           response="$(gh api --method POST "repos/${REPO}/git/refs" \
             -f "ref=refs/tags/${RELEASE_TAG}" -f "sha=${RELEASE_SHA}")"
@@ -675,15 +690,16 @@ jobs:
     # The common publication prerequisite, read-only: whatever created the tag
     # (this run's candidate writer, or a push / recovery that found it already
     # there), publication starts only once the remote tag provably peels to
-    # `release_sha`. A skipped `tag-candidate` is accepted here and nowhere else,
-    # and only because the proof below is the same proof in every mode.
+    # `release_sha`. `tag-candidate` reports success in every mode — it writes
+    # nothing outside candidate mode — so this job accepts no skipped sibling
+    # and no conditional skip can reach the publish chain through it.
     needs: [resolve, preflight, build, tag-candidate]
     if: >-
       always() &&
       needs.resolve.outputs.mode != 'dry-run' &&
       needs.preflight.result == 'success' &&
       needs.build.result == 'success' &&
-      (needs.tag-candidate.result == 'success' || needs.tag-candidate.result == 'skipped')
+      needs.tag-candidate.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
