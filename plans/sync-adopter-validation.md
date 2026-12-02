@@ -74,8 +74,9 @@ trees, not only on the synthetic bare-remote fixtures.
 
 ## Residual risk
 
-- Validation used `0.4.2` built from this branch, not a published release, so the
-  probe's `validated_through` note stays open until a release carries `sync`.
+- Validation used `0.4.2` built from this branch, not a published release. That
+  gap is closed: `0.7.0` is published and carries `sync`, so the probe's
+  `validated_through` note no longer describes an unreleased command.
 - Their `pin = 0.1.0` predates `sync`; adopters on the pin do not get the command
   and keep using `latest-main.sh` — which is exactly what the bootstrap fallback
   in this repository's own guidance is for.
