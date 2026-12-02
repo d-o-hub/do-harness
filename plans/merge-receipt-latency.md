@@ -1,6 +1,10 @@
 # Merge receipt latency: expire on the validator's clock, not the generator's
 
-> **Status:** active - #574 implemented on `fix/merge-receipt-latency-20261116`; evidence pending
+> **Status:** recorded — the contract shipped as `RECEIPT_SCHEMA_VERSION = 2`
+> (`crates/do-harness/src/pr/readiness/reason.rs:6`) with the lifetime derived
+> from the receipt's generation time by `receipt_lifetime_seconds`
+> (`crates/do-harness/src/pr/readiness/receipt.rs:86`). Step 8's commands below
+> remain the re-check path if the contract is touched again.
 > **Issue:** #574
 > **Target:** `main` at `d7d9d0d` (v0.4.7 plus #573); line references are from that commit
 > **Delivery:** sequential PRs merged with `pr-triage`, libSQL dogfood evidence, target release **0.5.0**
