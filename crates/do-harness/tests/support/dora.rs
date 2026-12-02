@@ -10,12 +10,15 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use super::git_command;
+use super::{git_command, isolate_command};
 
 /// First fixture commit timestamp.
 pub const T0: i64 = 1_700_000_000;
 
 /// Builds a `do-harness --root <root>` command using the real binary.
+///
+/// Spawn it through [`run`], which is what keeps the child from inheriting the
+/// outer cargo session.
 pub fn harness(root: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
     cmd.arg("--root").arg(root);
@@ -23,7 +26,20 @@ pub fn harness(root: &Path) -> Command {
 }
 
 /// Runs a harness command, returning (exit code, `stdout`, `stderr`).
+///
+/// [`isolate_command`] is applied here, at the single spawn point, for the same
+/// reason [`super::harness`] applies it when building a command: a nested
+/// `do-harness` that inherits the outer session is the failure mode
+/// `nested-build-isolation` documents. This fixture has one of its own on top
+/// of that — `scripts/check-dora.sh` resolves the repo build as
+/// `${CARGO_TARGET_DIR:-target}/release/do-harness` on purpose, so an inherited
+/// `CARGO_TARGET_DIR` points the shim at a tree with no repo build, it falls
+/// through to `PATH`, and the stale-binary fixtures run their stand-in instead
+/// of the build they installed (#695). Scrubbing at spawn rather than in
+/// [`harness`] is deliberate: a test may set one of these variables to prove
+/// the isolation holds, and the fixture must still not pass it on.
 pub fn run(cmd: &mut Command) -> (Option<i32>, String, String) {
+    isolate_command(cmd);
     let output = cmd.output().expect("spawn do-harness");
     (
         output.status.code(),
