@@ -45,7 +45,7 @@ with editable prose:
 
 Changing a command's help text — including a subcommand's `about` — can move
 several of these artifacts at once, so a help edit is not finished until all
-five have been regenerated. `scripts/docs.py sync --write` does not touch them:
+five have been regenerated. `do-harness docs sync --write` does not touch them:
 [completions_sync.rs](../crates/do-harness/tests/completions_sync.rs) and
 [man_sync.rs](../crates/do-harness/tests/man_sync.rs) compare the committed
 copies against the CLI instead and fail with the exact regeneration command, so
@@ -95,7 +95,7 @@ a failure, so the gate cannot pass by checking nothing.
 
 Three sensors gate the contract, all at `error` severity and all present in
 both the `verification` and `release` signal sets. `docs-sync` runs
-`python3 scripts/docs.py sync --check`, `docs-examples` runs
+`do-harness docs sync --check`, `docs-examples` runs
 `python3 scripts/docs.py examples --check`, and `docs-links` runs
 `python3 scripts/docs.py links --check`; each carries a `fix` hint that the
 harness prints with a failing verdict.
@@ -195,7 +195,7 @@ tokenizer.
 
 ## Recovery
 
-- Generated regions: run `python3 scripts/docs.py sync --write`, inspect that
+- Generated regions: run `do-harness docs sync --write`, inspect that
   diff, and re-run the check. Writing is refused while `CI` is set, and a
   structural failure needs the marker pair added or removed by hand first — the
   report names the exact file, region, and command.

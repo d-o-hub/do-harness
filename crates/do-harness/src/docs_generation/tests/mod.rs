@@ -5,6 +5,7 @@
 //! which reflects over the real CLI definition; the committed artifacts
 //! themselves are checked by `sync::generated_docs_are_in_sync`.
 
+mod command_cases;
 mod marker_cases;
 mod render_cases;
 mod support;

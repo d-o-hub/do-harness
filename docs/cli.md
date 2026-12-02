@@ -1739,6 +1739,39 @@ not an error; `1` when a candidate was skipped for an error-class reason
 deletion failed; `2` for usage errors such as an unreadable repository or an
 unregistered `--worktree`.
 
+### `docs`
+<!-- BEGIN GENERATED: cli-contract docs -->
+`do-harness docs [OPTIONS] <COMMAND>`
+
+Subcommands: `sync`.
+<!-- END GENERATED: cli-contract docs -->
+The generated documentation gate. The `docs-sync` sensor runs
+`do-harness docs sync --check`, so an adopter on any host measures the same
+facts without Python or a POSIX shell; `cargo test` runs the identical function,
+and the two can never disagree about what "in sync" means.
+
+#### `docs sync`
+<!-- BEGIN GENERATED: cli-contract docs sync -->
+`do-harness docs sync [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--check` | no | — | — | Compare and report; the default, and the sensor's mode |
+| `--write` | no | — | — | Rewrite the out-of-date blocks in place, then re-verify. Refused while `CI` is set; never inserts or deletes a marker pair |
+<!-- END GENERATED: cli-contract docs sync -->
+Compare the `cli-commands` index of `README.md`, every `cli-*` region of this
+file, and `tests/fixtures/cli-contract.json` against what the Clap definitions
+render right now, byte for byte after newline normalization. Exit `0` in sync,
+`1` on drift — the report names the file, the region, the first differing line,
+and the repair — and `2` on usage: `--write` while `CI` is set, or a contract
+that recorded no command paths, which would be a gate that measured nothing.
+
+`--write` rewrites the diffable blocks and re-verifies the whole set; it never
+inserts or deletes a marker pair, so a new or retired command needs its markers
+added or removed by hand first. `DO_HARNESS_DOCS_WRITE=1` still selects write
+mode for the maintenance test that `scripts/docs.py sync --write` launches, so
+the legacy entry point keeps working unchanged.
+
 ### `release`
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`

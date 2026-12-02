@@ -122,6 +122,7 @@
       "maintenance",
       "cleanup",
       "release",
+      "docs",
       "compliance",
       "audit-chain",
       "dora",
@@ -5275,6 +5276,59 @@
             "json"
           ],
           "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "docs",
+      "about": "Verify the CLI-generated documentation blocks; `--write` rewrites them",
+      "usage": "do-harness docs [OPTIONS] <COMMAND>",
+      "aliases": [],
+      "args": [],
+      "subcommands": [
+        "sync"
+      ],
+      "invocable": false
+    },
+    {
+      "path": "docs sync",
+      "about": "Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place",
+      "usage": "do-harness docs sync [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "check",
+          "kind": "option",
+          "short": null,
+          "long": "check",
+          "value_names": [
+            "CHECK"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Compare and report; the default, and the sensor's mode",
+          "index": null
+        },
+        {
+          "id": "write",
+          "kind": "option",
+          "short": null,
+          "long": "write",
+          "value_names": [
+            "WRITE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Rewrite the out-of-date blocks in place, then re-verify. Refused while `CI` is set; never inserts or deletes a marker pair",
           "index": null
         }
       ],

@@ -106,7 +106,7 @@ section of the README.) If you changed documentation, also run:
 
 <!-- example: id=contributing_docs_checks classification=illustrative reason="Documentation sensor commands" -->
 ```bash
-python3 scripts/docs.py sync --check
+do-harness docs sync --check
 python3 scripts/docs.py examples --check
 python3 scripts/docs.py links --check
 ```

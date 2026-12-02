@@ -2,41 +2,9 @@
 
 use std::fs;
 
-use crate::docs_generation::contract::{CliContract, build};
+use crate::docs_generation::contract::build;
 use crate::docs_generation::sync::{self, Issue};
-use crate::docs_generation::tests::support::{region, write_file};
-
-/// Builds a temporary repository whose committed artifacts match `contract`.
-fn fixture_repo(contract: &CliContract) -> tempfile::TempDir {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let root = dir.path();
-    for expectation in sync::expectations(contract) {
-        let id = expectation.region.as_deref();
-        match (expectation.file, id) {
-            (sync::README_FILE, Some(id)) => write_file(
-                root,
-                sync::README_FILE,
-                &format!(
-                    "# Fixture\n\nIntro prose.\n\n{}\nTrailing prose.\n",
-                    region(id, &expectation.expected)
-                ),
-            ),
-            (sync::CLI_REFERENCE_FILE, Some(id)) => {
-                let path = root.join(sync::CLI_REFERENCE_FILE);
-                let mut text = fs::read_to_string(&path)
-                    .unwrap_or_else(|_| String::from("# CLI reference\n\n"));
-                text.push_str(&region(id, &expectation.expected));
-                text.push('\n');
-                write_file(root, sync::CLI_REFERENCE_FILE, &text);
-            }
-            (sync::CONTRACT_FILE, None) => {
-                write_file(root, sync::CONTRACT_FILE, &expectation.expected);
-            }
-            (file, id) => panic!("unexpected expectation {file} {id:?}"),
-        }
-    }
-    dir
-}
+use crate::docs_generation::tests::support::{fixture_repo, region, write_file};
 
 /// Removes one generated region (markers included) from a fixture file.
 fn remove_region(text: &str, id: &str) -> String {

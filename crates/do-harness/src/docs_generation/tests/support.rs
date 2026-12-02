@@ -6,6 +6,39 @@ use std::path::Path;
 use crate::docs_generation::contract::{
     ArgContract, ArgKind, CliContract, CommandContract, SCHEMA_VERSION,
 };
+use crate::docs_generation::sync;
+
+/// Builds a temporary repository whose committed artifacts match `contract`.
+pub fn fixture_repo(contract: &CliContract) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    for expectation in sync::expectations(contract) {
+        let id = expectation.region.as_deref();
+        match (expectation.file, id) {
+            (sync::README_FILE, Some(id)) => write_file(
+                root,
+                sync::README_FILE,
+                &format!(
+                    "# Fixture\n\nIntro prose.\n\n{}\nTrailing prose.\n",
+                    region(id, &expectation.expected)
+                ),
+            ),
+            (sync::CLI_REFERENCE_FILE, Some(id)) => {
+                let path = root.join(sync::CLI_REFERENCE_FILE);
+                let mut text = fs::read_to_string(&path)
+                    .unwrap_or_else(|_| String::from("# CLI reference\n\n"));
+                text.push_str(&region(id, &expectation.expected));
+                text.push('\n');
+                write_file(root, sync::CLI_REFERENCE_FILE, &text);
+            }
+            (sync::CONTRACT_FILE, None) => {
+                write_file(root, sync::CONTRACT_FILE, &expectation.expected);
+            }
+            (file, id) => panic!("unexpected expectation {file} {id:?}"),
+        }
+    }
+    dir
+}
 
 /// Writes a fixture file, creating parent directories.
 pub fn write_file(root: &Path, relative: &str, content: &str) {
