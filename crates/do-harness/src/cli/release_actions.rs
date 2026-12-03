@@ -14,6 +14,36 @@ pub enum ReleaseAction {
         #[command(subcommand)]
         action: NotesAction,
     },
+    /// The derivation report for this checkout, as text: the workspace
+    /// version, the newest release tag, the commits since it, what they
+    /// classify as, and the bump they imply.
+    Status {
+        /// Revision to derive from (default: `HEAD`).
+        #[arg(long, value_name = "REV", default_value = "HEAD")]
+        r#ref: String,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+    /// The same derivation for automation: the report as `key=value` lines or,
+    /// with `--format json`, one JSON object. `bump` is one of
+    /// `major|minor|patch` (the commits since the last tag warrant a release),
+    /// `pending` (main carries a version with no tag: the missing step is a
+    /// tag), `held-rename` (a shipped-surface rename waits for confirmation),
+    /// `pending-release` (the basis tag has no published release), or `none`.
+    Next {
+        /// Revision to derive from (default: `HEAD`).
+        #[arg(long, value_name = "REV", default_value = "HEAD")]
+        r#ref: String,
+        /// Tags with a *published* release, comma-separated. Absent means
+        /// "not told" and leaves the derivation as it was; present but empty
+        /// means "nothing has published" and blocks every bump.
+        #[arg(long, value_name = "TAG[,TAG]")]
+        published: Option<String>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
 }
 
 /// Available `release notes` actions.

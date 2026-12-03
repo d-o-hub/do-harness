@@ -3,8 +3,17 @@
 //! The notes half ports `scripts/release-notes.sh` (#680): deterministic
 //! composition of the `GitHub` Release body, offline and hermetic, while the
 //! calling workflow owns the `gh api` network I/O.
+//!
+//! The derivation half ports `scripts/release-manager.sh`'s `status`/`next`
+//! (#679): conventional-commit classification, the shipped-surface rename scan,
+//! and the bump policy, all a pure function of git history plus the one fact
+//! the command cannot compute for itself — the tags that have a *published*
+//! release, passed in as `--published`.
 
+pub mod classify;
+pub mod derive;
 pub mod notes;
+pub mod version;
 
 use std::path::Path;
 
@@ -17,31 +26,55 @@ use crate::report::Format;
 ///
 /// # Errors
 ///
-/// Returns the compose/check/seed failure verbatim; the caller classifies it
-/// (exit 1) rather than the command deciding its own exit code.
+/// Returns the compose/check/seed/derive failure verbatim; the caller
+/// classifies it (exit 1) rather than the command deciding its own exit code.
 pub fn run(root: &Path, action: ReleaseAction) -> Result<()> {
-    let ReleaseAction::Notes { action } = action;
     match action {
-        NotesAction::Compose {
-            tag,
-            generated,
-            out,
-            curated,
-            impact,
-            artifacts,
-        } => notes::compose(
-            root,
-            &tag,
-            &generated,
-            &out,
-            curated.as_deref(),
-            impact.as_deref(),
-            artifacts.as_deref(),
-        ),
-        NotesAction::Check { tag, file, .. } => notes::check(&tag, &file),
-        NotesAction::Seed { tag, out } => notes::seed(root, &tag, out.as_deref()),
-        NotesAction::SelfTest { .. } => self_test(root, Format::Text),
+        ReleaseAction::Notes { action } => match action {
+            NotesAction::Compose {
+                tag,
+                generated,
+                out,
+                curated,
+                impact,
+                artifacts,
+            } => notes::compose(
+                root,
+                &tag,
+                &generated,
+                &out,
+                curated.as_deref(),
+                impact.as_deref(),
+                artifacts.as_deref(),
+            ),
+            NotesAction::Check { tag, file, .. } => notes::check(&tag, &file),
+            NotesAction::Seed { tag, out } => notes::seed(root, &tag, out.as_deref()),
+            NotesAction::SelfTest { .. } => self_test(root, Format::Text),
+        },
+        ReleaseAction::Status {
+            r#ref: revision,
+            format,
+        } => report(root, &revision, None, format),
+        ReleaseAction::Next {
+            r#ref: revision,
+            published,
+            format,
+        } => report(root, &revision, published.as_deref(), format),
     }
+}
+
+/// Derives the report and prints it in the requested shape.
+///
+/// # Errors
+///
+/// Returns the derivation's fail-closed diagnostics unchanged.
+fn report(root: &Path, revision: &str, published: Option<&str>, format: Format) -> Result<()> {
+    let derivation = derive::derive(root, revision, published)?;
+    match format {
+        Format::Text => print!("{}", derivation.render_text()),
+        Format::Json => println!("{}", derivation.render_json()?),
+    }
+    Ok(())
 }
 
 /// Hermetic can-fail proofs, the port of the script's `--self-test`: a

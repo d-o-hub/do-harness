@@ -1743,10 +1743,13 @@ unregistered `--worktree`.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `notes`.
+Subcommands: `notes`, `status`, `next`.
 <!-- END GENERATED: cli-contract release -->
-Release tooling shipped with the binary. Today the notes half: deterministic
-composition of the GitHub Release body, offline and hermetic, while the calling
+Release tooling shipped with the binary. Two halves. The derivation reads
+conventional commits since the newest release tag and derives the bump they
+imply, offline and hermetic, while the caller supplies the one fact it cannot
+compute for itself — the tags that already have a published release. The notes
+half composes the `GitHub` Release body deterministically, while the calling
 workflow owns the `gh api` network I/O. A check that cannot fail is decoration,
 so `self-test` proves every refusal direction.
 
@@ -1827,6 +1830,44 @@ bullet and files breaking changes and contributors apart, `seed` is
 byte-identical and never overwrites, and the negative controls prove a bare
 generated dump, an unsubstituted placeholder, and a missing matrix are each
 rejected with the reason named.
+
+#### `release status`
+<!-- BEGIN GENERATED: cli-contract release status -->
+`do-harness release status [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--ref <REV>` | no | `HEAD` | — | Revision to derive from (default: `HEAD`) |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release status -->
+Derive the release report for this checkout: the workspace version, the newest
+release tag reachable from `--ref`, the commits since it, what they classify as,
+and the bump those commits imply. Read-only and hermetic — a pure function of
+git history and `[workspace.package].version`, never the network. It fails
+closed rather than guessing: a ref that does not resolve, a range git cannot
+walk, a malformed workspace version, and a manifest behind the newest tag each
+refuse with the reason, because a count from nowhere is a guess, not a fact.
+
+#### `release next`
+<!-- BEGIN GENERATED: cli-contract release next -->
+`do-harness release next [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--ref <REV>` | no | `HEAD` | — | Revision to derive from (default: `HEAD`) |
+| `--published <TAG[,TAG]>` | no | — | — | Tags with a *published* release, comma-separated. Absent means "not told" and leaves the derivation as it was; present but empty means "nothing has published" and blocks every bump |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release next -->
+The same derivation for automation: `key=value` lines by default, one JSON
+object with `--format json`. `--published` carries the one input the derivation
+cannot compute for itself — the tags that already have a published `GitHub`
+Release. An absent flag means *not told* and leaves the gate inert; a
+present-but-empty list means *nothing has published* and blocks every bump
+(`bump=pending-release`), which is the case that held v0.7.0 for a day. `bump`
+is `major`, `minor`, or `patch` when the commits warrant a release, `pending`
+when `main` carries a version with no tag, `pending-release` when the basis has
+no published release, `held-rename` when a shipped-surface rename waits for
+human confirmation, and `none` when nothing releasable landed.
 
 ### `compliance`
 <!-- BEGIN GENERATED: cli-contract compliance -->

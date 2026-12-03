@@ -64,7 +64,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
-            cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
+            cand release 'Release tooling: derive the next version from conventional commits, and compose, validate, and seed the `GitHub` Release body'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -1505,6 +1505,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand status 'The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply'
+            cand next 'The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;release;notes'= {
@@ -1599,8 +1601,39 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;release;notes;help;help'= {
         }
+        &'do-harness;release;status'= {
+            cand --ref 'Revision to derive from (default: `HEAD`)'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;next'= {
+            cand --ref 'Revision to derive from (default: `HEAD`)'
+            cand --published 'Tags with a *published* release, comma-separated. Absent means "not told" and leaves the derivation as it was; present but empty means "nothing has published" and blocks every bump'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;release;help'= {
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand status 'The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply'
+            cand next 'The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;release;help;notes'= {
@@ -1616,6 +1649,10 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;help;notes;seed'= {
         }
         &'do-harness;release;help;notes;self-test'= {
+        }
+        &'do-harness;release;help;status'= {
+        }
+        &'do-harness;release;help;next'= {
         }
         &'do-harness;release;help;help'= {
         }
@@ -1993,7 +2030,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
-            cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
+            cand release 'Release tooling: derive the next version from conventional commits, and compose, validate, and seed the `GitHub` Release body'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -2193,6 +2230,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;help;release'= {
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand status 'The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply'
+            cand next 'The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`'
         }
         &'do-harness;help;release;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
@@ -2207,6 +2246,10 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;notes;seed'= {
         }
         &'do-harness;help;release;notes;self-test'= {
+        }
+        &'do-harness;help;release;status'= {
+        }
+        &'do-harness;help;release;next'= {
         }
         &'do-harness;help;compliance'= {
         }

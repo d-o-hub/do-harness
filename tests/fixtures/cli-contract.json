@@ -5016,12 +5016,14 @@
     },
     {
       "path": "release",
-      "about": "Release tooling: compose, validate, and seed the `GitHub` Release body",
+      "about": "Release tooling: derive the next version from conventional commits, and compose, validate, and seed the `GitHub` Release body",
       "usage": "do-harness release [OPTIONS] <COMMAND>",
       "aliases": [],
       "args": [],
       "subcommands": [
-        "notes"
+        "notes",
+        "status",
+        "next"
       ],
       "invocable": false
     },
@@ -5256,6 +5258,120 @@
       "usage": "do-harness release notes self-test [OPTIONS]",
       "aliases": [],
       "args": [
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release status",
+      "about": "The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply",
+      "usage": "do-harness release status [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "ref",
+          "kind": "option",
+          "short": null,
+          "long": "ref",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "HEAD"
+          ],
+          "possible_values": [],
+          "help": "Revision to derive from (default: `HEAD`)",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release next",
+      "about": "The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`",
+      "usage": "do-harness release next [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "ref",
+          "kind": "option",
+          "short": null,
+          "long": "ref",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "HEAD"
+          ],
+          "possible_values": [],
+          "help": "Revision to derive from (default: `HEAD`)",
+          "index": null
+        },
+        {
+          "id": "published",
+          "kind": "option",
+          "short": null,
+          "long": "published",
+          "value_names": [
+            "TAG[,TAG]"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Tags with a *published* release, comma-separated. Absent means \"not told\" and leaves the derivation as it was; present but empty means \"nothing has published\" and blocks every bump",
+          "index": null
+        },
         {
           "id": "format",
           "kind": "option",

@@ -67,7 +67,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('overlap', 'overlap', [CompletionResultType]::ParameterValue, 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)')
             [CompletionResult]::new('maintenance', 'maintenance', [CompletionResultType]::ParameterValue, 'Prune old beats and compact the state database')
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim the build output of provably merged, idle worktrees')
-            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: derive the next version from conventional commits, and compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
             [CompletionResult]::new('audit-chain', 'audit-chain', [CompletionResultType]::ParameterValue, 'Recompute workflow event hash chain and report first divergence')
             [CompletionResult]::new('dora', 'dora', [CompletionResultType]::ParameterValue, 'Derive DORA deployment metrics from git history (deterministic, read-only)')
@@ -1649,6 +1649,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply')
+            [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1755,8 +1757,41 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;release;notes;help;help' {
             break
         }
+        'do-harness;release;status' {
+            [CompletionResult]::new('--ref', '--ref', [CompletionResultType]::ParameterName, 'Revision to derive from (default: `HEAD`)')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;next' {
+            [CompletionResult]::new('--ref', '--ref', [CompletionResultType]::ParameterName, 'Revision to derive from (default: `HEAD`)')
+            [CompletionResult]::new('--published', '--published', [CompletionResultType]::ParameterName, 'Tags with a *published* release, comma-separated. Absent means "not told" and leaves the derivation as it was; present but empty means "nothing has published" and blocks every bump')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;release;help' {
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply')
+            [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1777,6 +1812,12 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;release;help;notes;self-test' {
+            break
+        }
+        'do-harness;release;help;status' {
+            break
+        }
+        'do-harness;release;help;next' {
             break
         }
         'do-harness;release;help;help' {
@@ -2190,7 +2231,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('overlap', 'overlap', [CompletionResultType]::ParameterValue, 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)')
             [CompletionResult]::new('maintenance', 'maintenance', [CompletionResultType]::ParameterValue, 'Prune old beats and compact the state database')
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim the build output of provably merged, idle worktrees')
-            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: derive the next version from conventional commits, and compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
             [CompletionResult]::new('audit-chain', 'audit-chain', [CompletionResultType]::ParameterValue, 'Recompute workflow event hash chain and report first divergence')
             [CompletionResult]::new('dora', 'dora', [CompletionResultType]::ParameterValue, 'Derive DORA deployment metrics from git history (deterministic, read-only)')
@@ -2464,6 +2505,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;help;release' {
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'The derivation report for this checkout, as text: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply')
+            [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation for automation: the report as `key=value` lines or, with `--format json`, one JSON object. `bump` is one of `major|minor|patch` (the commits since the last tag warrant a release), `pending` (main carries a version with no tag: the missing step is a tag), `held-rename` (a shipped-surface rename waits for confirmation), `pending-release` (the basis tag has no published release), or `none`')
             break
         }
         'do-harness;help;release;notes' {
@@ -2483,6 +2526,12 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;release;notes;self-test' {
+            break
+        }
+        'do-harness;help;release;status' {
+            break
+        }
+        'do-harness;help;release;next' {
             break
         }
         'do-harness;help;compliance' {

@@ -2127,6 +2127,41 @@ esac
     ;;
 esac
 ;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+'--ref=[Revision to derive from (default\: \`HEAD\`)]:REV:_default' \
+'--format=[Output format]:FORMAT:((text\:"Human-readable text output"
+json\:"Machine-readable JSON output"))' \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(next)
+_arguments "${_arguments_options[@]}" : \
+'--ref=[Revision to derive from (default\: \`HEAD\`)]:REV:_default' \
+'--published=[Tags with a *published* release, comma-separated. Absent means "not told" and leaves the derivation as it was; present but empty means "nothing has published" and blocks every bump]:TAG[,TAG]:_default' \
+'--format=[Output format]:FORMAT:((text\:"Human-readable text output"
+json\:"Machine-readable JSON output"))' \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
 (help)
 _arguments "${_arguments_options[@]}" : \
 ":: :_do-harness__subcmd__release__subcmd__help_commands" \
@@ -2170,6 +2205,14 @@ _arguments "${_arguments_options[@]}" : \
         esac
     ;;
 esac
+;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(next)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
 ;;
 (help)
 _arguments "${_arguments_options[@]}" : \
@@ -3136,6 +3179,14 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
+(status)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(next)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
         esac
     ;;
 esac
@@ -3300,7 +3351,7 @@ _do-harness_commands() {
 'overlap:Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)' \
 'maintenance:Prune old beats and compact the state database' \
 'cleanup:Reclaim the build output of provably merged, idle worktrees' \
-'release:Release tooling\: compose, validate, and seed the \`GitHub\` Release body' \
+'release:Release tooling\: derive the next version from conventional commits, and compose, validate, and seed the \`GitHub\` Release body' \
 'compliance:Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act' \
 'audit-chain:Recompute workflow event hash chain and report first divergence' \
 'dora:Derive DORA deployment metrics from git history (deterministic, read-only)' \
@@ -3592,7 +3643,7 @@ _do-harness__subcmd__help_commands() {
 'overlap:Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)' \
 'maintenance:Prune old beats and compact the state database' \
 'cleanup:Reclaim the build output of provably merged, idle worktrees' \
-'release:Release tooling\: compose, validate, and seed the \`GitHub\` Release body' \
+'release:Release tooling\: derive the next version from conventional commits, and compose, validate, and seed the \`GitHub\` Release body' \
 'compliance:Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act' \
 'audit-chain:Recompute workflow event hash chain and report first divergence' \
 'dora:Derive DORA deployment metrics from git history (deterministic, read-only)' \
@@ -3950,8 +4001,15 @@ _do-harness__subcmd__help__subcmd__pr__subcmd__waivers_commands() {
 _do-harness__subcmd__help__subcmd__release_commands() {
     local commands; commands=(
 'notes:Compose, validate, and seed the \`GitHub\` Release body' \
+'status:The derivation report for this checkout, as text\: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply' \
+'next:The same derivation for automation\: the report as \`key=value\` lines or, with \`--format json\`, one JSON object. \`bump\` is one of \`major|minor|patch\` (the commits since the last tag warrant a release), \`pending\` (main carries a version with no tag\: the missing step is a tag), \`held-rename\` (a shipped-surface rename waits for confirmation), \`pending-release\` (the basis tag has no published release), or \`none\`' \
     )
     _describe -t commands 'do-harness help release commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__release__subcmd__next_commands] )) ||
+_do-harness__subcmd__help__subcmd__release__subcmd__next_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help release next commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__release__subcmd__notes_commands] )) ||
 _do-harness__subcmd__help__subcmd__release__subcmd__notes_commands() {
@@ -3982,6 +4040,11 @@ _do-harness__subcmd__help__subcmd__release__subcmd__notes__subcmd__seed_commands
 _do-harness__subcmd__help__subcmd__release__subcmd__notes__subcmd__self-test_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness help release notes self-test commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__release__subcmd__status_commands] )) ||
+_do-harness__subcmd__help__subcmd__release__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help release status commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__report_commands] )) ||
 _do-harness__subcmd__help__subcmd__report_commands() {
@@ -4569,6 +4632,8 @@ _do-harness__subcmd__pr__subcmd__waivers_commands() {
 _do-harness__subcmd__release_commands() {
     local commands; commands=(
 'notes:Compose, validate, and seed the \`GitHub\` Release body' \
+'status:The derivation report for this checkout, as text\: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply' \
+'next:The same derivation for automation\: the report as \`key=value\` lines or, with \`--format json\`, one JSON object. \`bump\` is one of \`major|minor|patch\` (the commits since the last tag warrant a release), \`pending\` (main carries a version with no tag\: the missing step is a tag), \`held-rename\` (a shipped-surface rename waits for confirmation), \`pending-release\` (the basis tag has no published release), or \`none\`' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'do-harness release commands' commands "$@"
@@ -4577,6 +4642,8 @@ _do-harness__subcmd__release_commands() {
 _do-harness__subcmd__release__subcmd__help_commands() {
     local commands; commands=(
 'notes:Compose, validate, and seed the \`GitHub\` Release body' \
+'status:The derivation report for this checkout, as text\: the workspace version, the newest release tag, the commits since it, what they classify as, and the bump they imply' \
+'next:The same derivation for automation\: the report as \`key=value\` lines or, with \`--format json\`, one JSON object. \`bump\` is one of \`major|minor|patch\` (the commits since the last tag warrant a release), \`pending\` (main carries a version with no tag\: the missing step is a tag), \`held-rename\` (a shipped-surface rename waits for confirmation), \`pending-release\` (the basis tag has no published release), or \`none\`' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'do-harness release help commands' commands "$@"
@@ -4585,6 +4652,11 @@ _do-harness__subcmd__release__subcmd__help_commands() {
 _do-harness__subcmd__release__subcmd__help__subcmd__help_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness release help help commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__release__subcmd__help__subcmd__next_commands] )) ||
+_do-harness__subcmd__release__subcmd__help__subcmd__next_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness release help next commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__release__subcmd__help__subcmd__notes_commands] )) ||
 _do-harness__subcmd__release__subcmd__help__subcmd__notes_commands() {
@@ -4615,6 +4687,16 @@ _do-harness__subcmd__release__subcmd__help__subcmd__notes__subcmd__seed_commands
 _do-harness__subcmd__release__subcmd__help__subcmd__notes__subcmd__self-test_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness release help notes self-test commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__release__subcmd__help__subcmd__status_commands] )) ||
+_do-harness__subcmd__release__subcmd__help__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness release help status commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__release__subcmd__next_commands] )) ||
+_do-harness__subcmd__release__subcmd__next_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness release next commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__release__subcmd__notes_commands] )) ||
 _do-harness__subcmd__release__subcmd__notes_commands() {
@@ -4682,6 +4764,11 @@ _do-harness__subcmd__release__subcmd__notes__subcmd__seed_commands() {
 _do-harness__subcmd__release__subcmd__notes__subcmd__self-test_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness release notes self-test commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__release__subcmd__status_commands] )) ||
+_do-harness__subcmd__release__subcmd__status_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness release status commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__report_commands] )) ||
 _do-harness__subcmd__report_commands() {
