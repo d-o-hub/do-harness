@@ -184,17 +184,32 @@ pub async fn record_eval_run(
     let tx = crate::tx::begin_immediate(conn).await?;
     crate::repo_skill_eval::insert_skill_eval(&tx, latest).await?;
     let run_id = insert_skill_eval_run(&tx, run).await?;
-    insert_dim_rates(&tx, run_id, dims).await?;
+    insert_dim_rates_in_tx(&tx, run_id, dims).await?;
     tx.commit().await?;
     Ok(run_id)
 }
 
-/// Appends per-dimension breakdown rows for one eval run.
+/// Appends per-dimension breakdown rows for one eval run, atomically.
+///
+/// Opens its own immediate transaction, so a failure midway leaves no partial
+/// rows. Callers already inside a transaction use the crate-private in-tx
+/// variant instead; transactions do not nest.
 ///
 /// # Errors
 ///
-/// Returns an error when the insert statement fails.
+/// Returns an error when an insert fails; no rows are kept in that case.
 pub async fn insert_dim_rates(
+    conn: &Connection,
+    run_id: i64,
+    rates: &[NewSkillEvalDimRate<'_>],
+) -> Result<()> {
+    let tx = crate::tx::begin_immediate(conn).await?;
+    insert_dim_rates_in_tx(&tx, run_id, rates).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn insert_dim_rates_in_tx(
     conn: &Connection,
     run_id: i64,
     rates: &[NewSkillEvalDimRate<'_>],

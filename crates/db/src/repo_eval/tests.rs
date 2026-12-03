@@ -271,6 +271,38 @@ async fn skill_eval_summary_aggregates_history() {
     assert_eq!(empty.len(), 0);
 }
 
+/// A failure midway through a direct `insert_dim_rates` call keeps no rows.
+#[tokio::test(flavor = "current_thread")]
+async fn insert_dim_rates_is_atomic_when_called_directly() {
+    let dir = connect();
+    let conn = open(&dir).await;
+    let run_id = insert_skill_eval_run(
+        &conn,
+        &NewSkillEvalRun {
+            skill_name: "harness",
+            mode: EvalMode::Deterministic,
+            graded: 2,
+            passed: 1,
+            pass_rate: Some(0.5),
+            without_pass_rate: None,
+            skill_words: None,
+            walk_secs: None,
+        },
+    )
+    .await
+    .unwrap();
+    let rate = |dim| NewSkillEvalDimRate {
+        dim,
+        graded: 1,
+        passed: 1,
+        without_passed: None,
+    };
+    // The repeated dimension violates the (run_id, dim) primary key on row two.
+    let result = insert_dim_rates(&conn, run_id, &[rate("a"), rate("b"), rate("a")]).await;
+    assert!(result.is_err());
+    assert_eq!(dim_rates_for_run(&conn, run_id).await.unwrap().len(), 0);
+}
+
 /// Lift columns round-trip and dim breakdown rows attach to their run.
 #[tokio::test(flavor = "current_thread")]
 async fn lift_columns_and_dim_rates_roundtrip() {
