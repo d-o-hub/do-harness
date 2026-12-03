@@ -78,11 +78,66 @@ pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> anyhow::Resu
         .with_context(|| format!("failed to replace {}", path.display()))
 }
 
+/// Restores `original` at `path` after a failed edit and returns `error`,
+/// noting in its message when the restore itself failed.
+pub(crate) fn restore_after_failure(
+    path: &std::path::Path,
+    original: &[u8],
+    error: crate::CliError,
+) -> crate::CliError {
+    let Err(restore) = write_atomic(path, original) else {
+        return error;
+    };
+    let note = format!(
+        "{error}; also failed to restore {}: {restore:#}",
+        path.display()
+    );
+    match error {
+        crate::CliError::Usage(_) => crate::CliError::Usage(anyhow::anyhow!(note)),
+        crate::CliError::Verify(_) => crate::CliError::Verify(anyhow::anyhow!(note)),
+        crate::CliError::Running(_) => crate::CliError::Running(anyhow::anyhow!(note)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use super::{percentile, strip_verbatim_prefix};
+    use super::{percentile, restore_after_failure, strip_verbatim_prefix};
+
+    #[test]
+    fn restore_rewrites_original_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("do-harness.toml");
+        std::fs::write(&path, "changed").unwrap();
+        let error = restore_after_failure(
+            &path,
+            b"original",
+            crate::CliError::Usage(anyhow::anyhow!("boom")),
+        );
+        assert_eq!(error.to_string(), "boom");
+        assert_eq!(std::fs::read(&path).unwrap(), b"original");
+    }
+
+    #[test]
+    fn failed_restore_is_named_in_the_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("do-harness.toml");
+        // A directory cannot be replaced by a file, so the restore must fail.
+        std::fs::create_dir(&path).unwrap();
+        let error = restore_after_failure(
+            &path,
+            b"original",
+            crate::CliError::Usage(anyhow::anyhow!("boom")),
+        );
+        let message = error.to_string();
+        assert!(
+            message.starts_with("boom; also failed to restore "),
+            "{message}"
+        );
+        assert!(message.contains("do-harness.toml"), "{message}");
+        assert_eq!(error.exit_code(), 2);
+    }
 
     /// Windows canonicalization prefixes paths; a root captured with it stops
     /// matching the paths the harness builds from it with `join`.

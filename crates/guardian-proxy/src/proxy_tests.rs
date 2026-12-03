@@ -435,3 +435,25 @@ fn test_decide_with_feature_allows() {
     let decision = mediator.decide(&call).expect("decide");
     assert_eq!(decision, ForwardDecision::Allow);
 }
+
+/// The guard must read the host the HTTP client dials, including for inputs
+/// where a hand-rolled split disagrees with the WHATWG parser.
+#[test]
+fn test_ssrf_host_matches_what_the_http_client_dials() {
+    for upstream in [
+        r"http://169.254.169.254\@allowed.example/",
+        "http://169.254.\t169.254/",
+        "http://%31%36%39.254.169.254/",
+    ] {
+        let mut cfg = test_config();
+        cfg.upstream = upstream.into();
+        let err = validate_upstream(&cfg).unwrap_err().to_string();
+        assert!(err.contains("link-local"), "{upstream:?}: {err}");
+    }
+    assert_eq!(upstream_host("http://[::1]:9/x").as_deref(), Some("::1"));
+    assert_eq!(
+        upstream_host("https://user:pw@Api.Example.com:8443/p").as_deref(),
+        Some("api.example.com")
+    );
+    assert_eq!(upstream_host("ftp://example.com/"), None);
+}
