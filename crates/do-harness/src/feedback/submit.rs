@@ -1,85 +1,22 @@
 //! Issue submission, deduplication search, and receipt recording (WF-09).
 
 use std::fs;
-use std::io::{Read, Write};
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::process::{Command, Output};
 
 use anyhow::{Context, Result, bail};
 
 use super::draft::validate_repo;
 use super::types::{FeedbackDraft, SubmissionReceipt, SubmissionResult};
-use crate::shell;
+use crate::gh;
+use crate::util::write_atomic;
 
-/// Wall-clock budget for one `gh` invocation.
-const GH_TIMEOUT: Duration = Duration::from_secs(10);
-/// Poll interval while waiting for `gh`.
-const GH_POLL: Duration = Duration::from_millis(20);
+const RECEIPTS_PATH: &str = ".do-harness/feedback/receipts.json";
 
-/// Reads a child pipe to EOF on its own thread.
-///
-/// The reader must not block the wait loop: a child that fills a pipe would
-/// otherwise never exit, and the timeout would fire on a healthy process.
-fn read_pipe(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut buffer);
-        }
-        buffer
-    })
-}
-
-/// Waits for `child`, killing its process tree once [`GH_TIMEOUT`] elapses.
-fn wait_bounded(child: &mut Child) -> Result<ExitStatus> {
-    let deadline = Instant::now() + GH_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
-            Ok(None) if Instant::now() >= deadline => {
-                shell::kill_tree(child);
-                bail!("gh exceeded {GH_TIMEOUT:?}");
-            }
-            Ok(None) => std::thread::sleep(GH_POLL),
-            Err(error) => bail!("wait for gh failed: {error}"),
-        }
-    }
-}
-
-/// Runs `gh` in a private process group with a bounded wall clock.
-///
-/// A hung `gh` must not hang a CLI that has already failed, so the child and
-/// its descendants are killed when the budget expires.
+/// Runs `gh` through the shared bounded runner.
 fn run_gh(mut command: Command, body: Option<&str>) -> Result<Output> {
-    shell::configure_process_group(&mut command);
-    command
-        .stdin(if body.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().context("spawn gh")?;
-    // Drain the output pipes before writing the body: a child that fills a pipe
-    // while we are still writing stdin would deadlock both sides.
-    let stdout = read_pipe(child.stdout.take());
-    let stderr = read_pipe(child.stderr.take());
-    if let Some(body) = body {
-        if let Some(mut stdin) = child.stdin.take() {
-            if let Err(error) = stdin.write_all(body.as_bytes()) {
-                shell::kill_tree(&mut child);
-                return Err(error).context("write gh stdin");
-            }
-        }
-    }
-    let status = wait_bounded(&mut child)?;
-    Ok(Output {
-        status,
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
-    })
+    command.env("GH_PROMPT_DISABLED", "1");
+    gh::run(command, body, "feedback")
 }
 
 /// Searches for an existing issue with the exact fingerprint marker.
@@ -137,25 +74,41 @@ fn find_existing_issue(repo: &str, fingerprint: &str) -> Result<Option<(u64, Str
     Ok(None)
 }
 
-fn load_receipts(root: &Path) -> Vec<SubmissionReceipt> {
-    let path = root.join(".do-harness/feedback/receipts.json");
-    if let Ok(data) = fs::read(path) {
-        serde_json::from_slice(&data).unwrap_or_default()
-    } else {
-        Vec::new()
+/// Loads recorded receipts; a missing file is empty, a corrupt one is an error
+/// so it is never overwritten and the dedupe history is never silently lost.
+fn load_receipts(root: &Path) -> Result<Vec<SubmissionReceipt>> {
+    let path = root.join(RECEIPTS_PATH);
+    match fs::read(&path) {
+        Ok(data) => serde_json::from_slice(&data)
+            .with_context(|| format!("corrupt feedback receipts at {}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error).with_context(|| format!("read {}", path.display())),
     }
 }
 
 fn store_receipt(root: &Path, receipt: &SubmissionReceipt) -> Result<()> {
-    let dir = root.join(".do-harness/feedback");
-    fs::create_dir_all(&dir).context("create feedback state directory")?;
-    let path = dir.join("receipts.json");
-    let mut receipts = load_receipts(root);
+    let path = root.join(RECEIPTS_PATH);
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).context("create feedback state directory")?;
+    }
+    let mut receipts = load_receipts(root)?;
     receipts.retain(|r| r.fingerprint != receipt.fingerprint);
     receipts.push(receipt.clone());
     let data = serde_json::to_vec_pretty(&receipts).context("serialize receipts")?;
-    fs::write(path, data).context("write feedback receipts")?;
-    Ok(())
+    write_atomic(&path, &data)
+}
+
+/// Records a receipt for an issue that already exists remotely.
+///
+/// The issue is live, so a failed save must not fail the command; it is
+/// reported on stderr with the URL so the dedupe record can be restored.
+fn store_receipt_or_warn(root: &Path, receipt: &SubmissionReceipt) {
+    if let Err(error) = store_receipt(root, receipt) {
+        eprintln!(
+            "warning: issue {} exists but its receipt was not saved ({error:#}); a rerun may file a duplicate",
+            receipt.issue_url
+        );
+    }
 }
 
 /// Submits or links a feedback draft.
@@ -169,7 +122,7 @@ pub fn submit_draft(
     let repo = explicit_repo.unwrap_or(&draft.target_repo);
     validate_repo(repo)?;
 
-    let local_receipts = load_receipts(root);
+    let local_receipts = load_receipts(root)?;
     if let Some(existing) = local_receipts
         .iter()
         .find(|r| r.fingerprint == draft.fingerprint)
@@ -190,7 +143,7 @@ pub fn submit_draft(
             timestamp: do_harness_db::unix_now(),
             status: "linked_existing".to_owned(),
         };
-        let _ = store_receipt(root, &receipt);
+        store_receipt_or_warn(root, &receipt);
         return Ok(SubmissionResult::LinkedExisting {
             issue_number: number,
             issue_url: url,
@@ -246,10 +199,14 @@ pub fn submit_draft(
         timestamp: do_harness_db::unix_now(),
         status: "created".to_owned(),
     };
-    let _ = store_receipt(root, &receipt);
+    store_receipt_or_warn(root, &receipt);
 
     Ok(SubmissionResult::Created {
         issue_number,
         issue_url,
     })
 }
+
+#[cfg(test)]
+#[path = "submit_tests.rs"]
+mod tests;

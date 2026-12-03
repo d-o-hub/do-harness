@@ -13,10 +13,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::pr::gh;
+use crate::util::write_atomic;
 
 /// Relative state path inside the git metadata directory.
 pub const STATE_GIT_PATH: &str = "pr-triage/sweep-state-v1.json";
@@ -104,26 +105,35 @@ impl SweepStateV1 {
         }
     }
 
-    /// Loads the state file, starting fresh when absent or malformed.
-    #[must_use]
-    pub fn load(path: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            return Self::fresh(ModeRecord {
-                dry_run: true,
-                execute: false,
-                merge: false,
-            });
+    /// Loads the state file, starting fresh only when it is absent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file cannot be read or is malformed, so a
+    /// corrupt audit record is never silently discarded and overwritten.
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::fresh(ModeRecord {
+                    dry_run: true,
+                    execute: false,
+                    merge: false,
+                }));
+            }
+            Err(error) => {
+                return Err(error).with_context(|| format!("read {}", path.display()));
+            }
         };
-        serde_json::from_str(&text).unwrap_or_else(|_| {
-            Self::fresh(ModeRecord {
-                dry_run: true,
-                execute: false,
-                merge: false,
-            })
+        serde_json::from_str(&text).with_context(|| {
+            format!(
+                "malformed sweep state at {}; fix or remove it to start fresh",
+                path.display()
+            )
         })
     }
 
-    /// Persists the state (parent directories are created).
+    /// Persists the state atomically (parent directories are created).
     ///
     /// # Errors
     ///
@@ -133,8 +143,7 @@ impl SweepStateV1 {
             std::fs::create_dir_all(parent)?;
         }
         let text = serde_json::to_string_pretty(self)?;
-        std::fs::write(path, text)?;
-        Ok(())
+        write_atomic(path, text.as_bytes())
     }
 
     /// Reconciles an uncertain prior branch-update request.
@@ -189,3 +198,7 @@ pub fn state_path(root: &Path) -> PathBuf {
     }
     root.join(".git").join(STATE_GIT_PATH)
 }
+
+#[cfg(test)]
+#[path = "state_tests.rs"]
+mod tests;

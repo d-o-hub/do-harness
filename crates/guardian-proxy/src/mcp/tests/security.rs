@@ -272,7 +272,7 @@ async fn duplicate_routing_headers_are_rejected_before_forwarding() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn unknown_method_maps_upstream_not_found_to_404() {
+async fn unknown_method_is_404_without_upstream_contact() {
     let upstream = spawn_mock_upstream().await;
     let router = create_router(test_mediator(&upstream.url));
     let response = router
@@ -287,8 +287,10 @@ async fn unknown_method_maps_upstream_not_found_to_404() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let value = body_json(response).await;
     assert_eq!(value["error"]["code"], json!(-32601));
-    let calls = upstream.calls.lock();
-    assert_eq!(calls.last().unwrap()["method"], json!("x-vendor/missing"));
+    assert!(
+        upstream.calls.lock().is_empty(),
+        "unmediated methods must never reach the upstream"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

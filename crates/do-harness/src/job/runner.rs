@@ -165,18 +165,18 @@ pub async fn run(options: Options<'_>) -> Result<RunOutcome> {
             timeout: Duration::from_secs(spec.executor_timeout_seconds).min(remaining(&receipt)),
         });
         let mut outcome = gate::run(&paths.workspace, &spec.signal_set, remaining(&receipt));
-        let mut repairs_applied = Vec::new();
+        let mut repairs = repair::RepairReport::default();
         if !outcome.green {
             let budget = remaining(&receipt);
-            repairs_applied = repair::apply(
+            repairs = repair::apply(
                 &cfg.repairs,
                 outcome.verification.as_ref(),
                 &mut receipt,
                 &paths.workspace,
                 options.root,
                 budget,
-            );
-            if !repairs_applied.is_empty() {
+            )?;
+            if !repairs.applied.is_empty() {
                 outcome = gate::run(&paths.workspace, &spec.signal_set, remaining(&receipt));
             }
         }
@@ -186,7 +186,8 @@ pub async fn run(options: Options<'_>) -> Result<RunOutcome> {
             started_at,
             finished_at: now(),
             executor: observation,
-            repairs_applied,
+            repairs_applied: repairs.applied,
+            repairs_failed: repairs.failed,
             verification: outcome.verification.clone(),
             failure_signature: None,
             failure_set: Vec::new(),

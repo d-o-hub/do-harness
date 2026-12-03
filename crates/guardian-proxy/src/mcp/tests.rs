@@ -45,13 +45,6 @@ async fn spawn_mock_upstream() -> MockUpstream {
                     .get("method")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                if method == "x-vendor/missing" {
-                    return Json(json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "error": {"code": -32601, "message": "method not found"}
-                    }));
-                }
                 let result = match method {
                     "tools/list" => json!({
                         "tools": [{
@@ -262,9 +255,12 @@ async fn call_tool_in_degraded_mode_never_reaches_upstream() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn custom_method_is_passed_through() {
+async fn custom_method_is_denied_without_reaching_upstream() {
     let upstream = spawn_mock_upstream().await;
-    let router = create_router(test_mediator(&upstream.url));
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("audit.jsonl");
+    let audit = AuditLog::open(&path).expect("audit");
+    let router = create_router_with_audit(test_mediator(&upstream.url), audit);
     let response = router
         .oneshot(mcp_request(
             "x-vendor/echo",
@@ -275,7 +271,13 @@ async fn custom_method_is_passed_through() {
         .await
         .expect("response");
     let value = body_json(response).await;
-    assert_eq!(value["result"]["echo"]["n"], json!(1));
+    assert_eq!(value["error"]["code"], json!(-32601), "{value}");
+    assert!(value.get("result").is_none(), "{value}");
+    assert!(upstream.calls.lock().is_empty(), "upstream was contacted");
+    AuditLog::verify(&path).expect("intact chain");
+    let contents = std::fs::read_to_string(&path).expect("audit file");
+    assert!(contents.contains(r#""tool":"x-vendor/echo""#), "{contents}");
+    assert!(contents.contains(r#""decision":"deny""#), "{contents}");
 }
 
 #[tokio::test(flavor = "current_thread")]
