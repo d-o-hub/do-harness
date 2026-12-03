@@ -47,6 +47,7 @@ fn green_gate_at_deadline_persists_a_blocked_attempt() {
             report_error: None,
         },
         repairs_applied: Vec::new(),
+        repairs_failed: Vec::new(),
         verification: Some(VerificationRecord {
             state: "green".to_owned(),
             reason: "current".to_owned(),

@@ -17,6 +17,8 @@ pub mod step;
 
 use std::path::Path;
 
+use anyhow::Context;
+
 use crate::CliError;
 use crate::pr::gh;
 use crate::report::Format;
@@ -94,9 +96,11 @@ pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
 
     let state_file = state::state_path(root);
     if let Some(parent) = state_file.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("create {}", parent.display()))
+            .map_err(CliError::Usage)?;
     }
-    let mut sweep_state = state::SweepStateV1::load(&state_file);
+    let mut sweep_state = state::SweepStateV1::load(&state_file).map_err(CliError::Usage)?;
     let open_numbers: Vec<u64> = planned.iter().map(|planned| planned.entry.number).collect();
     sweep_state.reconcile(root, &open_numbers);
 

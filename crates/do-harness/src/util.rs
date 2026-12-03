@@ -61,6 +61,23 @@ pub(crate) fn percentile<T: Ord + Copy>(sorted: &[T], pct: u32) -> Option<T> {
     sorted.get(index).copied()
 }
 
+/// Writes `bytes` to `path` through a sibling temp file and a rename, so a
+/// crash never leaves a truncated state file.
+///
+/// # Errors
+///
+/// Returns an error when the temp file cannot be written or renamed into place.
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".tmp");
+    let temporary = path.with_file_name(name);
+    std::fs::write(&temporary, bytes)
+        .with_context(|| format!("failed to write {}", temporary.display()))?;
+    std::fs::rename(&temporary, path)
+        .with_context(|| format!("failed to replace {}", path.display()))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]

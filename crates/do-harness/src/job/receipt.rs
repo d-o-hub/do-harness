@@ -193,6 +193,9 @@ pub struct AttemptRecord {
     pub executor: ExecutorObservation,
     /// Repair identifiers applied during this attempt.
     pub repairs_applied: Vec<String>,
+    /// Repairs that ran but did not succeed, each as `key: reason`.
+    #[serde(default)]
+    pub repairs_failed: Vec<String>,
     /// Authoritative gate result; absent when the gate could not run.
     pub verification: Option<VerificationRecord>,
     /// Progress signature derived from sensor names, never error text.
