@@ -1,6 +1,7 @@
 //! Connection and migration management for the agent-state libSQL store.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::{DbError, Result};
 use crate::migrate_catalog::MIGRATIONS;
@@ -8,12 +9,14 @@ use libsql::{Builder, Connection, OpenFlags, params::Params};
 
 mod backup;
 mod checksum;
+mod lock;
 
 use backup::backup_state_file;
 use checksum::{
     BUSY_RETRY_ATTEMPTS, applied_checksums, applied_versions, apply_migration,
     ensure_checksum_column, migrate_with_retry, verify_migration_checksum,
 };
+use lock::MigrationLock;
 
 /// Opens (creating if necessary) the local libSQL database at `path`.
 ///
@@ -27,10 +30,12 @@ use checksum::{
 pub async fn connect(path: impl AsRef<Path>) -> Result<Connection> {
     let path = path.as_ref();
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| DbError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|source| DbError::Io {
+                path: parent.to_path_buf(),
+                source,
+            })?;
     }
     let db = Builder::new_local(path)
         .build()
@@ -63,9 +68,35 @@ pub async fn connect(path: impl AsRef<Path>) -> Result<Connection> {
         "PRAGMA synchronous = NORMAL",
     ] {
         let mut rows = conn.query(pragma, Params::None).await?;
+        let first = rows.next().await?;
+        if pragma.contains("journal_mode") {
+            let mode: Option<String> = first.and_then(|row| row.get(0).ok());
+            warn_unless_wal(path, mode.as_deref());
+        }
         while rows.next().await?.is_some() {}
     }
     Ok(conn)
+}
+
+/// Whether `SQLite` reported a journal mode this crate can run under.
+/// In-memory databases legitimately report `memory`.
+fn journal_mode_is_accepted(mode: &str) -> bool {
+    mode.eq_ignore_ascii_case("wal") || mode.eq_ignore_ascii_case("memory")
+}
+
+/// Warns once per process when WAL could not be enabled (e.g. a filesystem
+/// without shared-memory support), since concurrent writers then risk
+/// `SQLITE_BUSY`. Not an error: such databases still work, just less robustly.
+fn warn_unless_wal(path: &Path, mode: Option<&str>) {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    if mode.is_some_and(journal_mode_is_accepted) || WARNED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    eprintln!(
+        "warning: {} did not switch to WAL journal mode (got {}); concurrent writers may see 'database is locked'",
+        path.display(),
+        mode.unwrap_or("no result"),
+    );
 }
 
 /// Opens an existing local libSQL database read-only.
@@ -276,18 +307,29 @@ pub async fn connect_and_migrate(root: &Path) -> Result<Connection> {
 /// Single attempt body for [`connect_and_migrate`], retried as a unit when the
 /// connection or migration probe hits transient lock contention.
 async fn connect_and_migrate_once(root: &Path) -> Result<Connection> {
-    crate::root::validate_state_paths(root)?;
+    crate::root::validate_state_paths_blocking(root).await?;
     let path = crate::root::db_path(root);
     let conn = connect(&path).await?;
-    let skew = inspect_migrations(&conn).await?;
+    // Backup and migration are serialized across processes so a late starter
+    // never snapshots a migrated database over the pre-migration backup.
+    let lock = MigrationLock::acquire(&path).await?;
+    let outcome = backup_and_migrate(&conn, &path).await;
+    lock.release().await;
+    outcome?;
+    Ok(conn)
+}
+
+/// Snapshots (when migrations are pending) and migrates; the skew is read here,
+/// under the migration lock, rather than before it.
+async fn backup_and_migrate(conn: &Connection, path: &Path) -> Result<()> {
+    let skew = inspect_migrations(conn).await?;
     if skew
         .applied_max
         .is_some_and(|applied| applied < skew.known_max)
     {
-        backup_state_file(&conn, &path).await?;
+        backup_state_file(conn, path).await?;
     }
-    migrate_with_retry(&conn).await?;
-    Ok(conn)
+    migrate_with_retry(conn).await
 }
 
 /// Current unix time in seconds.
