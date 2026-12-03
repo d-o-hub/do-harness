@@ -375,3 +375,28 @@ async fn notification_is_accepted_with_202() {
     let response = router.oneshot(request).await.expect("response");
     assert_eq!(response.status(), StatusCode::ACCEPTED);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn chunked_upstream_body_is_cut_off_at_the_cap() {
+    let (url, upstream) = crate::test_support::spawn_endless_upstream();
+    let router = create_router(test_mediator(&url));
+    let started = std::time::Instant::now();
+    let response = router
+        .oneshot(mcp_request(
+            "tools/list",
+            None,
+            &json!({"_meta": meta()}),
+            true,
+        ))
+        .await
+        .expect("response");
+    let elapsed = started.elapsed();
+    let value = body_json(response).await;
+    let message = value["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("exceeds size limit"), "{value}");
+    assert!(
+        elapsed < std::time::Duration::from_secs(10),
+        "took {elapsed:?}"
+    );
+    upstream.join().expect("upstream thread");
+}
