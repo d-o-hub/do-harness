@@ -91,19 +91,12 @@ fn reaching_breach_count_never_quarantines_the_sensor() {
     assert_eq!(last["sensors"][0]["findings"], serde_json::json!(2));
 }
 
-/// The shim must prefer the repo build over a stale PATH-installed binary.
-///
-/// `~/.cargo/bin/do-harness` can predate the workspace, and a `PATH` lookup
-/// that wins over the fresh repo build makes `verify` dogfood an old CLI —
-/// observed as `unrecognized subcommand 'dora'` from a pre-dora binary, a
-/// failure the working tree does not have. `hook_script.rs` guards this with
-/// "repo build newer wins"; the shim must too. With no repo build present,
-/// falling back to `PATH` is correct, so the fixture provides one.
-#[test]
-fn a_stale_path_binary_does_not_shadow_the_repo_build() {
-    let (_dir, root) = installed_sensor_repo();
+/// What the stale stand-in prints, so an assertion can name what must not run.
+const STALE_MESSAGE: &str = "unrecognized subcommand";
 
-    // A repo-local release build, newer than the PATH stand-in below.
+/// Copies the binary under test to `target/release`: the repo build the shim
+/// prefers over `PATH`.
+fn install_repo_build(root: &Path) {
     let repo_bin = root.join("target/release");
     std::fs::create_dir_all(&repo_bin).unwrap();
     std::fs::copy(
@@ -111,15 +104,22 @@ fn a_stale_path_binary_does_not_shadow_the_repo_build() {
         repo_bin.join("do-harness"),
     )
     .unwrap();
+}
 
-    // A fake `do-harness` on PATH that cannot run `dora`, standing in for a
-    // cargo-installed binary that predates this workspace.
+/// Writes a fake `do-harness` on `PATH` that cannot run `dora`, standing in
+/// for a cargo-installed binary that predates this workspace, and returns the
+/// `PATH` value that puts it first.
+///
+/// The stand-in is aged so the repo build is strictly newer, and it fails
+/// loudly rather than succeeding quietly, so a fixture that ends up executing
+/// it shows up in the report instead of passing.
+fn stale_path(root: &Path) -> String {
     let stale_dir = root.join("stale-bin");
     std::fs::create_dir_all(&stale_dir).unwrap();
     let stale = stale_dir.join("do-harness");
     std::fs::write(
         &stale,
-        "#!/bin/sh\necho \"unrecognized subcommand\" >&2\nexit 2\n",
+        format!("#!/bin/sh\necho \"{STALE_MESSAGE}\" >&2\nexit 2\n"),
     )
     .unwrap();
     #[cfg(unix)]
@@ -133,11 +133,28 @@ fn a_stale_path_binary_does_not_shadow_the_repo_build() {
     handle.set_modified(old).unwrap();
     drop(handle);
 
-    let path = format!(
+    format!(
         "{}:{}",
         stale_dir.display(),
         std::env::var("PATH").unwrap_or_default()
-    );
+    )
+}
+
+/// The shim must prefer the repo build over a stale PATH-installed binary.
+///
+/// `~/.cargo/bin/do-harness` can predate the workspace, and a `PATH` lookup
+/// that wins over the fresh repo build makes `verify` dogfood an old CLI —
+/// observed as `unrecognized subcommand 'dora'` from a pre-dora binary, a
+/// failure the working tree does not have. `hook_script.rs` guards this with
+/// "repo build newer wins"; the shim must too. With no repo build present,
+/// falling back to `PATH` is correct, so the fixture provides one.
+#[test]
+fn a_stale_path_binary_does_not_shadow_the_repo_build() {
+    let (_dir, root) = installed_sensor_repo();
+    // A repo-local release build, newer than the PATH stand-in below.
+    install_repo_build(&root);
+    let path = stale_path(&root);
+
     let (code, stdout, stderr) = run(harness(&root)
         .args(["verify", "--only", "dora", "--format", "json"])
         .env("DO_HARNESS_BIN", "")
@@ -155,7 +172,58 @@ fn a_stale_path_binary_does_not_shadow_the_repo_build() {
         "the fresh repo build must be the one executed: {report}"
     );
     assert!(
-        !stderr.contains("unrecognized subcommand"),
+        !stderr.contains(STALE_MESSAGE),
+        "the stale stand-in must never run:\n{stderr}"
+    );
+}
+
+/// An exported `CARGO_TARGET_DIR` must not hide the repo build from the shim.
+///
+/// `scripts/check-dora.sh` honours `CARGO_TARGET_DIR` on purpose — a build
+/// redirected away from `target/` must not leave the shim executing a binary
+/// that predates the schema — so the variable decides which tree the shim
+/// looks in for the repo build. A fixture that lets it through resolves the
+/// repo build inside the outer cargo session, where the fixture's
+/// `target/release/do-harness` does not exist, and falls through to `PATH`:
+/// that is how `a_stale_path_binary_does_not_shadow_the_repo_build` failed for
+/// everyone who exported it (#695). The fixture scrubs the session variables
+/// for the child; this test sets one deliberately and still demands the repo
+/// build, so deleting the scrub breaks it.
+#[test]
+fn an_exported_target_dir_cannot_hide_the_repo_build() {
+    let (_dir, root) = installed_sensor_repo();
+    install_repo_build(&root);
+    let path = stale_path(&root);
+
+    // The outer cargo session's target directory: it exists and is where that
+    // session builds, so it has no `release/do-harness` of the fixture's.
+    let outer_target = root.join("outer-target");
+    std::fs::create_dir_all(&outer_target).unwrap();
+
+    let (code, stdout, stderr) = run(harness(&root)
+        .args(["verify", "--only", "dora", "--format", "json"])
+        .env("DO_HARNESS_BIN", "")
+        .env("PATH", &path)
+        .env("CARGO_TARGET_DIR", &outer_target));
+    assert_eq!(
+        code,
+        Some(0),
+        "an exported target dir must not fail the shim:\n{stderr}"
+    );
+    let report: Value = serde_json::from_str(&stdout)
+        .unwrap_or_else(|_| panic!("verify stdout is not JSON:\n{stdout}\n{stderr}"));
+    assert_eq!(
+        report["sensors"][0]["ok"],
+        serde_json::json!(true),
+        "the child must not inherit CARGO_TARGET_DIR: {report}"
+    );
+    assert_eq!(
+        report["sensors"][0]["findings"],
+        serde_json::json!(2),
+        "the repo build must be the one executed: {report}"
+    );
+    assert!(
+        !stderr.contains(STALE_MESSAGE),
         "the stale stand-in must never run:\n{stderr}"
     );
 }
