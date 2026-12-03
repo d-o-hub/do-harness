@@ -101,12 +101,15 @@ pub async fn run(
         // and restore byte for byte if anything fails afterwards.
         let parsed = crate::config::parse_at(root, &migrated).map_err(CliError::Usage)?;
         if parsed.schema_version != CONFIG_SCHEMA_VERSION {
-            let _ = std::fs::write(&path, &original);
-            return Err(CliError::Usage(anyhow::anyhow!(
-                "migration produced schema version {}, expected {}",
-                parsed.schema_version,
-                CONFIG_SCHEMA_VERSION
-            )));
+            return Err(crate::util::restore_after_failure(
+                &path,
+                original.as_bytes(),
+                CliError::Usage(anyhow::anyhow!(
+                    "migration produced schema version {}, expected {}",
+                    parsed.schema_version,
+                    CONFIG_SCHEMA_VERSION
+                )),
+            ));
         }
         std::fs::write(&path, &migrated).map_err(|error| {
             CliError::Usage(anyhow::anyhow!(

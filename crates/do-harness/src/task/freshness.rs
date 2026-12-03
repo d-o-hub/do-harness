@@ -9,21 +9,8 @@ pub(super) fn snapshot(
     sensors: &[String],
     complete: bool,
 ) -> do_harness_db::Result<(FreshTaskInputs, Vec<TaskGuardInput>)> {
-    let bytes = match std::fs::read(root.join("do-harness.toml")) {
-        Ok(bytes) => Some(bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return Err(DbError::Invariant("cannot read verification policy".into())),
-    };
-    let cfg = if let Some(bytes) = &bytes {
-        crate::config::parse_at(
-            root,
-            std::str::from_utf8(bytes)
-                .map_err(|_| DbError::Invariant("invalid verification policy encoding".into()))?,
-        )
-        .map_err(|_| DbError::Invariant("invalid verification policy".into()))?
-    } else {
-        crate::config::rust_default()
-    };
+    let (cfg, bytes) = crate::config::load_or_default(root)
+        .map_err(|error| DbError::Invariant(error.to_string()))?;
     let methods = crate::methods::load_methods_sync(root)
         .map_err(|_| DbError::Invariant("cannot establish current method policy".into()))?;
     if let Some(name) = &task.method {
