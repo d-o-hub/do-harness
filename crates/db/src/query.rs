@@ -6,13 +6,20 @@ use crate::error::Result;
 
 /// Counts rows in `table` where `column` equals `value`.
 ///
-/// The caller is responsible for validating `table` and `column` as SQL
-/// identifiers; `value` is always bound as a query parameter.
+/// `table` and `column` must be non-empty ASCII alphanumeric/`_` identifiers
+/// (they are interpolated into the SQL text); `value` is always bound as a
+/// query parameter.
 ///
 /// # Errors
 ///
-/// Returns an error when the query fails.
+/// Returns [`DbError::InvalidIdentifier`] for a malformed table or column
+/// name, or an error when the query fails.
 pub async fn count_where(conn: &Connection, table: &str, column: &str, value: &str) -> Result<i64> {
+    for ident in [table, column] {
+        if !is_plain_identifier(ident) {
+            return Err(DbError::InvalidIdentifier(ident.to_owned()));
+        }
+    }
     let sql = format!("SELECT COUNT(*) FROM \"{table}\" WHERE \"{column}\" = ?1");
     let mut rows = conn.query(&sql, params!(value)).await?;
     match rows.next().await? {

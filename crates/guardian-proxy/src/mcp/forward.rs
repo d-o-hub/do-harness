@@ -6,7 +6,7 @@ use rmcp::ErrorData as McpError;
 use rmcp::model::{ErrorCode, RequestId};
 use serde_json::{Value, json};
 
-use crate::server::MAX_UPSTREAM_BYTES;
+use crate::server::{CappedReadError, MAX_UPSTREAM_BYTES, read_capped};
 use crate::state::AppState;
 
 /// Forwards a single JSON-RPC request and returns its `result` value.
@@ -64,17 +64,19 @@ pub(super) async fn request(
             None,
         ));
     }
-    let bytes = response.bytes().await.map_err(|err| {
-        state.metrics.inc_upstream_failure();
-        McpError::internal_error(format!("upstream read failed: {err}"), None)
-    })?;
-    if bytes.len() > MAX_UPSTREAM_BYTES {
-        state.metrics.inc_upstream_failure();
-        return Err(McpError::internal_error(
-            "upstream response exceeds size limit",
-            None,
-        ));
-    }
+    let bytes = read_capped(response, MAX_UPSTREAM_BYTES)
+        .await
+        .map_err(|err| {
+            state.metrics.inc_upstream_failure();
+            match err {
+                CappedReadError::TooLarge => {
+                    McpError::internal_error("upstream response exceeds size limit", None)
+                }
+                CappedReadError::Transport(err) => {
+                    McpError::internal_error(format!("upstream read failed: {err}"), None)
+                }
+            }
+        })?;
 
     let envelope = if is_sse {
         parse_sse(&bytes)
