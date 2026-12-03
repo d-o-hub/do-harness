@@ -150,6 +150,9 @@ pub use server::{
 };
 
 #[cfg(test)]
+mod test_support;
+
+#[cfg(test)]
 mod tests {
     use super::{GovernanceMode, governance_mode};
 

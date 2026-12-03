@@ -251,17 +251,22 @@ pub fn validate_upstream(config: &ProxyConfig) -> Result<()> {
     Ok(())
 }
 
-/// Extracts the host from an http(s) URL without a URL-parsing dependency.
-fn upstream_host(upstream: &str) -> Option<&str> {
-    let rest = upstream
-        .strip_prefix("http://")
-        .or_else(|| upstream.strip_prefix("https://"))?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let host_port = authority.rsplit('@').next()?;
-    if let Some(rest) = host_port.strip_prefix('[') {
-        return rest.split(']').next();
+/// Extracts the host the HTTP client will actually dial.
+///
+/// Parsed with the same WHATWG parser `reqwest` uses, so separators the client
+/// honours (`\`, stripped tabs/newlines, percent-encoded hosts, userinfo) can
+/// never make the guard and the connection disagree about the host.
+fn upstream_host(upstream: &str) -> Option<String> {
+    let url = reqwest::Url::parse(upstream).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
     }
-    Some(host_port.split(':').next().unwrap_or(host_port))
+    let host = url.host_str()?;
+    Some(
+        host.trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_owned(),
+    )
 }
 
 /// Rewrites a host literal to the address that will actually be dialled so the
