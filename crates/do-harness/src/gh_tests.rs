@@ -1,12 +1,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[cfg(unix)]
 use std::process::Command;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 use super::run_bounded;
 
+#[cfg(unix)]
 const STALL_TIMEOUT: Duration = Duration::from_millis(200);
+#[cfg(unix)]
 const KILL_DEADLINE: Duration = Duration::from_secs(10);
+#[cfg(unix)]
 const BIG_OUTPUT_BYTES: usize = 1_000_000;
 
 #[cfg(unix)]

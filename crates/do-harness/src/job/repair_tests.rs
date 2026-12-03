@@ -50,7 +50,6 @@ fn shell_repair(script: &str) -> RepairSpec {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn failing_repair_is_reported_failed_not_applied() {
     let root = tempfile::tempdir().unwrap();
@@ -70,7 +69,6 @@ fn failing_repair_is_reported_failed_not_applied() {
     assert!(report.failed[0].contains("exited with code 3"));
 }
 
-#[cfg(unix)]
 #[test]
 fn successful_repair_is_reported_applied() {
     let root = tempfile::tempdir().unwrap();
@@ -89,7 +87,6 @@ fn successful_repair_is_reported_applied() {
     assert_eq!(report.failed, Vec::<String>::new());
 }
 
-#[cfg(unix)]
 #[test]
 fn repair_is_not_run_when_the_receipt_cannot_be_saved() {
     let root = tempfile::tempdir().unwrap();

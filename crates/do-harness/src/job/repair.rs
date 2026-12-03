@@ -103,6 +103,7 @@ fn key(repair: &RepairSpec) -> String {
     )
 }
 
-#[cfg(test)]
+// The tests drive repairs through `sh`, which Windows runners lack.
+#[cfg(all(test, unix))]
 #[path = "repair_tests.rs"]
 mod tests;
