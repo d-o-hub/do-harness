@@ -7,8 +7,8 @@ use std::borrow::Cow;
 use axum::Router;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
-    CustomResult, Implementation, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
-    ServerCapabilities, ServerConfig,
+    CustomResult, ErrorCode, Implementation, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
@@ -30,8 +30,9 @@ static SUPPORTED_VERSIONS: [ProtocolVersion; 1] = [ProtocolVersion::V_2026_07_28
 
 /// MCP server handler backed by the shared proxy state.
 ///
-/// `tools/list` and custom methods are forwarded to the upstream endpoint.
-/// `tools/call` is mediated: only an explicit `Allow` is forwarded, denials
+/// `tools/list` is forwarded to the upstream endpoint; any other custom
+/// method is denied and audited without contacting it. `tools/call` is
+/// mediated: only an explicit `Allow` is forwarded, denials
 /// and infrastructure errors fail closed.
 #[derive(Clone)]
 pub struct McpIngress {
@@ -170,13 +171,22 @@ impl ServerHandler for McpIngress {
     async fn on_custom_request(
         &self,
         request: CustomRequest,
-        context: RequestContext<RoleServer>,
+        _context: RequestContext<RoleServer>,
     ) -> Result<CustomResult, McpError> {
         self.ensure_ready()?;
-        let params = request.params.unwrap_or_else(|| json!({}));
-        let result =
-            forward::request(&self.state, &request.method, None, params, &context.id).await?;
-        Ok(CustomResult(result))
+        // Default-deny: no policy rule can describe what an unmediated method
+        // does, so it is audited and refused without contacting the upstream.
+        let reason = format!(
+            "MCP method `{}` is not mediated; denied by default",
+            request.method
+        );
+        let call = McpLikeToolCall::new(request.method, request.params);
+        let denied = ForwardDecision::Deny {
+            reason: reason.clone(),
+        };
+        self.state.metrics.inc_deny();
+        record_audit(&self.state, &call, &denied).await;
+        Err(McpError::new(ErrorCode::METHOD_NOT_FOUND, reason, None))
     }
 }
 
