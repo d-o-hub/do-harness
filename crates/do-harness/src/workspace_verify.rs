@@ -1,6 +1,6 @@
 //! Bounded verification across independently configured workspaces.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::{Context, anyhow};
 use serde_json::Value;
@@ -24,6 +24,8 @@ use crate::{
 };
 
 const REPORT_SCHEMA_VERSION: u32 = 1;
+/// Wall-clock budget for one workspace verifier child.
+const WORKSPACE_VERIFY_TIMEOUT: Duration = Duration::from_secs(600);
 
 #[derive(Debug)]
 struct Workspace {
@@ -242,7 +244,15 @@ async fn run_selected_workspaces(
             let _permit = permit;
             (
                 index,
-                run_workspace(&executable, root, &opts, run_unfiltered, limit_sensor_jobs).await,
+                run_workspace(
+                    &executable,
+                    root,
+                    &opts,
+                    run_unfiltered,
+                    limit_sensor_jobs,
+                    WORKSPACE_VERIFY_TIMEOUT,
+                )
+                .await,
             )
         });
     }
@@ -272,6 +282,7 @@ async fn run_workspace(
     opts: &VerifyOpts,
     run_unfiltered: bool,
     limit_sensor_jobs: bool,
+    timeout: Duration,
 ) -> WorkspaceResult {
     let mut command = Command::new(executable);
     command
@@ -282,9 +293,24 @@ async fn run_workspace(
         .arg("json")
         .kill_on_drop(true);
     append_verify_args(&mut command, opts, run_unfiltered, limit_sensor_jobs);
-    let output = match command.output().await {
-        Ok(output) => output,
-        Err(error) => {
+    // Dropping the timed-out future reaps the child via `kill_on_drop`.
+    let output = match tokio::time::timeout(timeout, command.output()).await {
+        Ok(Ok(output)) => output,
+        Err(_) => {
+            return WorkspaceResult {
+                root: root.to_string_lossy().into_owned(),
+                status: "unjudged",
+                ok: false,
+                exit_code: 2,
+                report: None,
+                stderr: format!("workspace verifier timed out after {}s", timeout.as_secs()),
+                reason: Some(format!(
+                    "workspace verifier timed out after {}s",
+                    timeout.as_secs()
+                )),
+            };
+        }
+        Ok(Err(error)) => {
             return WorkspaceResult {
                 root: root.to_string_lossy().into_owned(),
                 status: "unjudged",
@@ -414,3 +440,8 @@ fn append_verify_args(
         command.arg("--output").arg(output);
     }
 }
+
+// The timeout test stalls a shell-script verifier, which Windows runners lack.
+#[cfg(all(test, unix))]
+#[path = "workspace_verify_tests.rs"]
+mod tests;

@@ -314,6 +314,9 @@ mod validate;
 
 pub(crate) use validate::validate_contract_version;
 
+mod policy;
+pub(crate) use policy::load_or_default;
+
 /// Returns the built-in Rust configuration with the full sensor pack and the
 /// feedback/verification/main/release signal sets.
 pub fn rust_default() -> Config {

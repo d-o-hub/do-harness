@@ -404,7 +404,9 @@ async fn failed_snapshot_preserves_the_previous_backup() {
     let staging = path.with_extension("db.bak.tmp");
     std::fs::create_dir(&staging).unwrap();
 
-    let err = backup_state_file(&conn, &path).await.unwrap_err();
+    let err = backup::snapshot_via_staging(&conn, &backup, staging)
+        .await
+        .unwrap_err();
     assert!(
         matches!(err, DbError::Backup { .. } | DbError::Sql(_)),
         "unexpected error: {err}"

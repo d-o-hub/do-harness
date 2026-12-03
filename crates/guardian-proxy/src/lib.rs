@@ -145,6 +145,9 @@ pub use state::AppState;
 pub mod mcp;
 
 mod server;
+
+#[cfg(test)]
+mod test_support;
 pub use server::{
     create_router, create_router_degraded, create_router_with_audit, create_router_with_state,
 };

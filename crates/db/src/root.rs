@@ -83,6 +83,18 @@ fn sidecar_metadata(path: &Path) -> std::io::Result<std::fs::Metadata> {
     }
 }
 
+/// [`validate_state_paths`] on a blocking thread, for async callers: its
+/// sidecar retry sleeps and it issues synchronous filesystem calls.
+///
+/// # Errors
+/// Same as [`validate_state_paths`], plus a failure to join the blocking task.
+pub async fn validate_state_paths_blocking(root: &Path) -> Result<()> {
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || validate_state_paths(&root))
+        .await
+        .map_err(|err| DbError::Invariant(format!("state path validation task failed: {err}")))?
+}
+
 /// Check managed database/state paths before opening or writing any of them.
 /// This requires a stable worktree; it does not isolate hostile concurrent renames.
 ///
@@ -101,6 +113,7 @@ pub fn validate_state_paths(root: &Path) -> Result<()> {
         root.join(STATE_DIR).join("agent_state.db-shm"),
         root.join(STATE_DIR).join("agent_state.db.bak"),
         root.join(STATE_DIR).join("agent_state.db.bak.tmp"),
+        root.join(STATE_DIR).join("agent_state.db.lock"),
     ];
     for path in paths {
         match sidecar_metadata(&path) {
