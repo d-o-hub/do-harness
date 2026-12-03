@@ -100,8 +100,11 @@ pub async fn run(
         Err(error) => {
             // Restore the exact previous bytes: a failed proof must not leave a
             // configuration that no selection accepts.
-            let _ = std::fs::write(&path, &original);
-            Err(error)
+            Err(crate::util::restore_after_failure(
+                &path,
+                original.as_bytes(),
+                error,
+            ))
         }
     }
 }

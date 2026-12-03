@@ -232,20 +232,12 @@ async fn guard_rows(
     if matches!(task.status, TaskState::Done | TaskState::Failed) || task.method.is_none() {
         return (Vec::new(), None);
     }
-    let bytes = match std::fs::read(root.join("do-harness.toml")) {
-        Ok(bytes) => Some(bytes),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-        Err(_) => return (Vec::new(), Some("policy_unreadable")),
-    };
-    let cfg = match &bytes {
-        Some(bytes) => match std::str::from_utf8(bytes)
-            .ok()
-            .and_then(|text| crate::config::parse_at(root, text).ok())
-        {
-            Some(cfg) => cfg,
-            None => return (Vec::new(), Some("policy_unreadable")),
-        },
-        None => crate::config::rust_default(),
+    let (cfg, bytes) = match crate::config::load_or_default(root) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            eprintln!("warning: {error}");
+            return (Vec::new(), Some("policy_unreadable"));
+        }
     };
     let Ok(methods) = crate::methods::load_methods_sync(root) else {
         return (Vec::new(), Some("method_policy_unreadable"));
