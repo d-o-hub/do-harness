@@ -10,11 +10,46 @@
 //! isolation; this CLI records the declaration and never claims to verify it.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use anyhow::Result;
 
+use super::executor::{BoundedOutput, run_bounded};
 use crate::exit::UsageError;
+use crate::redaction::Redactor;
+use crate::shell;
+
+/// Wall-clock budget for one `git` invocation.
+const GIT_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Builds `git -C root` so every call shares one working-directory rule.
+fn git(root: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(root);
+    command
+}
+
+/// Runs `command` under `timeout`, failing on spawn error or timeout.
+fn run_git(mut command: Command, timeout: Duration) -> Result<BoundedOutput> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    shell::configure_process_group(&mut command);
+    let output = run_bounded(command, timeout, &Redactor::from_environment(&[]));
+    if let Some(error) = &output.spawn_error {
+        return Err(UsageError::msg(error.clone()).into());
+    }
+    if output.timed_out {
+        return Err(UsageError::msg(format!(
+            "git timed out after {}s",
+            timeout.as_secs()
+        ))
+        .into());
+    }
+    Ok(output)
+}
 
 /// Resolves `revision` to the commit the workspace must be created from.
 ///
@@ -24,20 +59,17 @@ use crate::exit::UsageError;
 /// does not resolve to a commit.
 pub fn resolve_revision(root: &Path, revision: &str) -> Result<String> {
     let expression = format!("{revision}^{{commit}}");
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["rev-parse", "--verify", "--quiet", &expression])
-        .output()
-        .map_err(|error| anyhow::Error::from(UsageError::wrap(error)))?;
-    if !output.status.success() {
+    let mut command = git(root);
+    command.args(["rev-parse", "--verify", "--quiet", &expression]);
+    let output = run_git(command, GIT_TIMEOUT)?;
+    if output.exit_code != Some(0) {
         return Err(UsageError::msg(format!(
             "revision '{revision}' does not resolve to a commit in {}",
             root.display()
         ))
         .into());
     }
-    let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let sha = output.stdout.trim().to_owned();
     if sha.is_empty() || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(UsageError::msg(format!(
             "revision '{revision}' resolved to an unexpected object id"
@@ -75,19 +107,17 @@ pub fn prepare(root: &Path, workspace: &Path, sha: &str) -> Result<()> {
             )))
         })?;
     }
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let mut command = git(root);
+    command
         .args(["worktree", "add", "--detach"])
         .arg(workspace)
-        .arg(sha)
-        .output()
-        .map_err(|error| anyhow::Error::from(UsageError::wrap(error)))?;
-    if !output.status.success() {
+        .arg(sha);
+    let output = run_git(command, GIT_TIMEOUT)?;
+    if output.exit_code != Some(0) {
         return Err(UsageError::msg(format!(
             "failed to create job workspace at {}: {}",
             workspace.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
+            output.stderr.trim()
         ))
         .into());
     }
@@ -104,17 +134,35 @@ pub fn remove(root: &Path, workspace: &Path) -> bool {
     if !workspace.exists() {
         return true;
     }
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let mut command = git(root);
+    command
         .args(["worktree", "remove", "--force"])
-        .arg(workspace)
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
-    let removed = status.is_ok_and(|status| status.success());
-    if removed {
-        let _ = std::fs::remove_dir_all(workspace);
+        .arg(workspace);
+    match run_git(command, GIT_TIMEOUT) {
+        Ok(output) if output.exit_code == Some(0) => {
+            if let Err(error) = std::fs::remove_dir_all(workspace) {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!(
+                        "warning: failed to remove job workspace {}: {error}",
+                        workspace.display()
+                    );
+                }
+            }
+        }
+        Ok(output) => eprintln!(
+            "warning: git worktree remove failed for {}: {}",
+            workspace.display(),
+            output.stderr.trim()
+        ),
+        Err(error) => eprintln!(
+            "warning: git worktree remove failed for {}: {error}",
+            workspace.display()
+        ),
     }
-    removed || !workspace.exists()
+    !workspace.exists()
 }
+
+// The timeout tests stall a child with `sleep`, which Windows runners lack.
+#[cfg(all(test, unix))]
+#[path = "workspace_tests.rs"]
+mod tests;

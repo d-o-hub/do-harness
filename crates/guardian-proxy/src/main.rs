@@ -153,8 +153,51 @@ async fn main() -> Result<()> {
     state.metrics_token.clone_from(&config.metrics_token);
     state.ingress_token.clone_from(&config.ingress_token);
     let router = guardian_proxy::create_router_with_state(state);
+    if exposed_without_token(&bind, config.ingress_token.as_deref()) {
+        eprintln!(
+            "guardian-proxy: WARNING: bind={bind} is not loopback and ingress_token is unset; \
+             any host that can reach it can submit tool calls"
+        );
+    }
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     println!("guardian-proxy: listening on {bind}");
     axum::serve(listener, router).await?;
     Ok(())
+}
+
+/// True when `bind` listens beyond loopback with no ingress token guarding it.
+fn exposed_without_token(bind: &str, ingress_token: Option<&str>) -> bool {
+    if ingress_token.is_some() {
+        return false;
+    }
+    if let Ok(addr) = bind.parse::<std::net::SocketAddr>() {
+        return !addr.ip().is_loopback();
+    }
+    let host = bind.rsplit_once(':').map_or(bind, |(host, _)| host);
+    !host.eq_ignore_ascii_case("localhost")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exposed_without_token;
+
+    #[test]
+    fn loopback_binds_need_no_token() {
+        for bind in ["127.0.0.1:8080", "[::1]:8080", "localhost:8080"] {
+            assert!(!exposed_without_token(bind, None), "{bind}");
+        }
+    }
+
+    #[test]
+    fn non_loopback_binds_warn_without_a_token() {
+        for bind in [
+            "0.0.0.0:8080",
+            "[::]:8080",
+            "192.168.1.5:8080",
+            "proxy.internal:8080",
+        ] {
+            assert!(exposed_without_token(bind, None), "{bind}");
+            assert!(!exposed_without_token(bind, Some("token")), "{bind}");
+        }
+    }
 }
