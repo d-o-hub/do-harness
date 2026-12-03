@@ -55,6 +55,7 @@ you. Rename any of them in a reviewed change that also updates the consumer.
 | `timeline-triage-study.md` | Verification-timeline triage study protocol (#648) |
 | `fresh-context-review-decision-protocol.md` | Frozen #499 protocol; thresholds still placeholders |
 | `fresh-context-review-experiment.md` | #499 experiment record, awaiting a held-out verdict |
+| `open-work.md` | The single queue: what is left across issues and plan residuals, its blocker, and the next action |
 
 ## Archive
 

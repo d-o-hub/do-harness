@@ -1,0 +1,40 @@
+# Open work: issues and plan residuals
+
+> **Status:** live — the single queue for "what is left, who can move it, and what proves it".
+> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-02.
+
+This file exists so the backlog is one list rather than a directory of epics plus a
+GitHub issue tracker. Each row names the evidence that it is still open and the
+smallest next action. A row whose next action needs a human is marked so: the
+harness can write code, but it cannot grant a registry publisher, approve a spend,
+or decide a design.
+
+## Queue
+
+| Item | What remains | Blocked by | Next action |
+| --- | --- | --- | --- |
+| #695 | `dora_sensor` fixture inherits `CARGO_TARGET_DIR`, so it fails for anyone following the documented worktree advice | nothing — code | agent branch `fix/695-dora-target-dir`; scrub the redirect, regression test both directions |
+| #684 | 39 shell-routed sensors; `docs sync` ported natively (branch `issue-684-docs-native`, AGENTS.md version bumped) | the port needs a push/PR/merge cycle | push and merge the `docs sync` slice, then port `docs links` (slugger parity risk) and `docs examples` |
+| #679 | native `release status`/`next` derivation; `prepare`/`eligible` after | nothing — code | agent branch `issue-679-release-derive`; parity table versus `scripts/release-manager.sh` is the acceptance proof |
+| #682 | `do-harness release scaffold` emitting a release workflow | #679 first; boundary decision in `distribution-epic.md` | after #679 lands, write the scaffold against the shipped gate |
+| #583 | both SDK packages are implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*`; `release-complete` stays red if a channel is enabled without its grant |
+| #575 | main ships the feature in a different shape than the branch; the cutover was deliberately deferred | **human**: design decision — adopt the branch's protocol-crate design or keep `config/plugins.rs` | decide, then either re-apply the richer design on main or close the branch as superseded |
+| #499 | protocol and machinery landed; thresholds are placeholders | **human**: held-out evaluation runs and a GO/NO_GO verdict | run the protocol, fill the four `null` thresholds, record the verdict |
+| #458 | adopter benchmark mechanics landed | **human**: spend authorization and a pinned model/adapter | authorize the run, then record provenance-labelled usage |
+| #648 | timeline exists; no timed observations | **human**: reviewers and sessions | run protocol v1 (12 cases, 6 reviewers) and record the decision |
+| `development-signals-epic.md` | `check-coverage.sh` has no `--ignore-filename-regex` and no minimum-test-count guard, so a coverage run can pass with zero executed tests | nothing — code | add both to the script, then wire a coverage sensor |
+| `libsql-distribution.md` | the 0.10.0 rebase decision is due | **human**: rebase or formally re-defer against the tracked upstream issues | decide and record |
+| `actions-lockfile-evaluation.md` | verdict is Defer, with four preconditions recorded | **human**: policy decision | leave deferred until a precondition changes |
+| `dependency-checkpoints.md` | next checkpoint 2027-02-15 | calendar | nothing until then; a *yank* is not covered by a dated checkpoint (see #696) |
+
+## Recently closed by this queue
+
+- #691 — release gate could not post a receipt. Two causes: a skipped `tag-candidate` disabled the publish chain (#690), and the release-notes step read an undeclared `RELEASE_TAG` (#694). v0.7.0's receipt now exists and `release next` derives `0.8.0`.
+- #692 — `plans/` index omitted eight live records and three status lines were stale (#693).
+- #696 — `pin-project-lite 0.2.17` was yanked, so `audit` failed every push (#697).
+
+## How to use this file
+
+1. Pick the highest row whose blocker is empty.
+2. Implement it in its own worktree; verification is the repository's sensors, not this table.
+3. When it merges, move the row to "Recently closed" with the PR number; when it gains a blocker, name the blocker exactly — "needs design", not "blocked".
