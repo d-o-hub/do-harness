@@ -21,6 +21,32 @@ use crate::{AuditLog, McpLikeToolCall, ProxyMediator, state::AppState};
 pub(crate) const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 /// Maximum buffered upstream response body: one mebibyte.
 pub(crate) const MAX_UPSTREAM_BYTES: usize = 1024 * 1024;
+
+/// Why an upstream body could not be read under the size cap.
+pub(crate) enum CappedReadError {
+    /// The body grew past the cap; reading stopped there.
+    TooLarge,
+    /// The transport failed mid-body.
+    Transport(reqwest::Error),
+}
+
+/// Reads `response` chunk by chunk, aborting as soon as the running total
+/// passes `max`, so a chunked body with no `Content-Length` never sits whole
+/// in memory.
+pub(crate) async fn read_capped(
+    mut response: reqwest::Response,
+    max: usize,
+) -> Result<Vec<u8>, CappedReadError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(CappedReadError::Transport)? {
+        if body.len().saturating_add(chunk.len()) > max {
+            return Err(CappedReadError::TooLarge);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// Response header advertising whether governance is enforced or stubbed.
 const GOVERNANCE_HEADER: &str = "x-do-harness-governance";
 /// Request header carrying the caller identity attribute used by policy
@@ -331,19 +357,19 @@ async fn forward_to_upstream(
         let body = serde_json::json!({"error": "upstream response exceeds size limit"});
         return (StatusCode::BAD_GATEWAY, Json(body)).into_response();
     }
-    let bytes = match upstream_resp.bytes().await {
+    let bytes = match read_capped(upstream_resp, MAX_UPSTREAM_BYTES).await {
         Ok(bytes) => bytes,
-        Err(e) => {
+        Err(CappedReadError::TooLarge) => {
+            state.metrics.inc_upstream_failure();
+            let body = serde_json::json!({"error": "upstream response exceeds size limit"});
+            return (StatusCode::BAD_GATEWAY, Json(body)).into_response();
+        }
+        Err(CappedReadError::Transport(e)) => {
             state.metrics.inc_upstream_failure();
             let body = serde_json::json!({"error": format!("upstream read failed: {e}")});
             return (StatusCode::BAD_GATEWAY, Json(body)).into_response();
         }
     };
-    if bytes.len() > MAX_UPSTREAM_BYTES {
-        state.metrics.inc_upstream_failure();
-        let body = serde_json::json!({"error": "upstream response exceeds size limit"});
-        return (StatusCode::BAD_GATEWAY, Json(body)).into_response();
-    }
     state.metrics.inc_upstream_ok();
 
     // Try to return JSON if upstream returned JSON, otherwise raw bytes.
@@ -352,7 +378,7 @@ async fn forward_to_upstream(
         *resp.status_mut() = status;
         resp
     } else {
-        let mut resp = Response::new(Body::from(bytes.to_vec()));
+        let mut resp = Response::new(Body::from(bytes));
         *resp.status_mut() = status;
         resp
     }
