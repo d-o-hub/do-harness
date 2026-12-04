@@ -617,7 +617,7 @@ def _unignored_metadata(paths: set[str], is_ignored) -> list[str]:
 
 def _git_ignores(relative: str, root: pathlib.Path = REPO_ROOT) -> bool:
     """Whether git's own rules ignore `relative` under `root`."""
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 B607 - fixed argv, `git` as the rest of the tooling resolves it
         ["git", "-C", str(root), "check-ignore", "--quiet", relative],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -627,7 +627,7 @@ def _git_ignores(relative: str, root: pathlib.Path = REPO_ROOT) -> bool:
 
 
 def _inside_work_tree(root: pathlib.Path = REPO_ROOT) -> bool:
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603 B607 - fixed argv, `git` as the rest of the tooling resolves it
         ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
         capture_output=True,
         text=True,
@@ -660,7 +660,7 @@ class PackagingMetadataIsBuildState(unittest.TestCase):
     def test_control_detects_unignored_packaging_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            subprocess.run(
+            subprocess.run(  # nosec B603 B607 - fixed argv, `git` as the rest of the tooling resolves it
                 ["git", "-C", tmp, "-c", "init.defaultBranch=main", "init", "--quiet"],
                 check=True,
                 capture_output=True,
