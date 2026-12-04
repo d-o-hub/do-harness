@@ -40,28 +40,38 @@ fn action_pins_sensor_fails_closed_without_the_yaml_parser() {
     let bin = temp.path().join("bin");
     std::fs::create_dir(&bin).expect("create private bin");
 
-    let run_scenario = |ci: bool, require_tools: bool| -> Output {
-        // The wrapper resolves its root with `dirname`, and the interpreter
-        // must be reachable as `python3` through the private `bin`.
-        std::fs::copy(system_utility("dirname"), bin.join("dirname")).unwrap();
-        // `-S` drops site-packages, which is exactly the state the CI install
-        // step prevents: the interpreter exists, the parser does not.
-        let shim = bin.join("python3");
-        std::fs::write(
-            &shim,
-            "#!/bin/sh\nexec \"$DO_HARNESS_TEST_PYTHON\" -S \"$@\"\n",
-        )
-        .expect("write python shim");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut permissions = std::fs::metadata(&shim)
-                .expect("shim metadata")
-                .permissions();
-            permissions.set_mode(TEST_EXECUTABLE_MODE);
-            std::fs::set_permissions(&shim, permissions).expect("chmod shim");
-        }
+    // The stub is linked, never copied, and written once rather than per
+    // scenario. Executing a just-copied binary races the kernel's release of
+    // that file's write-deny bit: the wrapper's `$(dirname "${BASH_SOURCE[0]}")`
+    // then prints nothing ("Text file busy"), which `check-action-pins.sh`
+    // reports as `cd: null directory` (CI runs 45484263625 and 46617845062,
+    // attempt 1, where the failing line was `bin/dirname: Text file busy`). A
+    // symlink opens no write descriptor to the target inode, so no sibling
+    // fork can inherit one and the window is removed rather than narrowed.
+    //
+    // The wrapper resolves its root with `dirname`, and the interpreter must
+    // be reachable as `python3` through the private `bin`.
+    std::os::unix::fs::symlink(system_utility("dirname"), bin.join("dirname"))
+        .expect("link dirname into the private bin");
+    // `-S` drops site-packages, which is exactly the state the CI install
+    // step prevents: the interpreter exists, the parser does not.
+    let shim = bin.join("python3");
+    std::fs::write(
+        &shim,
+        "#!/bin/sh\nexec \"$DO_HARNESS_TEST_PYTHON\" -S \"$@\"\n",
+    )
+    .expect("write python shim");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(&shim)
+            .expect("shim metadata")
+            .permissions();
+        permissions.set_mode(TEST_EXECUTABLE_MODE);
+        std::fs::set_permissions(&shim, permissions).expect("chmod shim");
+    }
 
+    let run_scenario = |ci: bool, require_tools: bool| -> Output {
         let mut cmd = Command::new("/bin/bash");
         cmd.arg(script("check-action-pins.sh"));
         sensor_env(&mut cmd, &bin, ci, require_tools);

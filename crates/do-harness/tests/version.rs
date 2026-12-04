@@ -1,13 +1,15 @@
 //! Integration tests for version command and flags.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::process::Command;
 
 use serde_json::Value;
 
 fn harness_bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    bin::harness()
 }
 
 fn run_cmd(cmd: &mut Command) -> (bool, String) {

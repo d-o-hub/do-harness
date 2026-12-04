@@ -1,10 +1,12 @@
 //! Integration tests for the Rust binary provenance sensor contract.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 use tempfile::{TempDir, tempdir};
 
 /// Stands in for a cargo-auditable binary: the probe reads the link-time
@@ -87,7 +89,7 @@ fi
 /// Runs the harness in the sandbox and returns the process output plus the
 /// recorded coverage record for the sensor.
 fn verify(sandbox: &Sandbox, strict: bool, envs: &[(&str, &str)]) -> (Output, serde_json::Value) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = bin::harness();
     cmd.arg("--root").arg(&sandbox.root).arg("verify");
     if strict {
         cmd.arg("--strict");

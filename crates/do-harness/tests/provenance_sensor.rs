@@ -1,9 +1,10 @@
 //! Integration tests for the generic artifact-provenance sensor contract.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
-use std::process::Command;
 use tempfile::tempdir;
 
 #[test]
@@ -37,7 +38,7 @@ argv = ["bash", "check-provenance.sh", "--artifact", "artifact.bin", "--mode", "
     fs::write(&config_path, config_content).unwrap();
 
     let bin_path = env!("CARGO_BIN_EXE_do-harness");
-    let output = Command::new(bin_path)
+    let output = bin::command(bin_path)
         .arg("--root")
         .arg(root)
         .arg("verify")
@@ -93,7 +94,7 @@ argv = ["bash", "check-provenance.sh", "--artifact", "artifact.bin", "--digest",
     fs::write(&config_path, config_content).unwrap();
 
     let bin_path = env!("CARGO_BIN_EXE_do-harness");
-    let output = Command::new(bin_path)
+    let output = bin::command(bin_path)
         .arg("--root")
         .arg(root)
         .arg("verify")
@@ -150,7 +151,7 @@ argv = ["bash", "check-provenance.sh", "--artifact", "missing.bin"]
     fs::write(&config_path, config_content).unwrap();
 
     let bin_path = env!("CARGO_BIN_EXE_do-harness");
-    let output = Command::new(bin_path)
+    let output = bin::command(bin_path)
         .arg("--root")
         .arg(root)
         .arg("verify")
@@ -210,7 +211,7 @@ argv = ["bash", "check-provenance.sh", "--artifact", "artifact.bin", "--mode", "
     fs::write(&config_path, config_content).unwrap();
 
     let bin_path = env!("CARGO_BIN_EXE_do-harness");
-    let output = Command::new(bin_path)
+    let output = bin::command(bin_path)
         .arg("--root")
         .arg(root)
         .arg("verify")
@@ -258,7 +259,7 @@ argv = ["sh", "-c", "echo 'COVERAGE: {not_valid_json}'; exit 1"]
     fs::write(&config_path, config_content).unwrap();
 
     let bin_path = env!("CARGO_BIN_EXE_do-harness");
-    let output = Command::new(bin_path)
+    let output = bin::command(bin_path)
         .arg("--root")
         .arg(root)
         .arg("verify")

@@ -2,7 +2,6 @@
 //! bounded to the verification set and excludes scheduled/release sensors (WF-07).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -18,7 +17,7 @@ fn workspace_root() -> PathBuf {
 }
 
 fn harness() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = support::bin::harness();
     support::isolate_command(&mut cmd);
     cmd
 }

@@ -19,10 +19,11 @@
 // so a stub script cannot intercept the audit there. The retry and cleanup
 // logic is platform-independent and stays covered on the unix runners.
 #![cfg(unix)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// More failures than any retry budget; must fit a shell integer comparison.
 const ALWAYS_FAILS: usize = 1_000_000;
@@ -103,9 +104,10 @@ fn run_sensor(script: &Path, fail_times: usize, lock_cargo_home: bool) -> Run {
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let output = Command::new("bash")
+    let output = bin::command("bash")
         .arg(script)
         .env("PATH", path)
+        .env("LLVM_PROFILE_FILE", bin::NULL_DEVICE)
         .env("DO_HARNESS_BIN", env!("CARGO_BIN_EXE_do-harness"))
         .env("CARGO_HOME", &cargo_home)
         .env("AUDIT_RETRY_DELAY_SECONDS", "0")
@@ -284,7 +286,7 @@ fn run_native_audit(root: &Path, cargo_home: &Path, bin: &Path) -> (bool, String
         bin.display(),
         std::env::var("PATH").unwrap_or_default()
     );
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = bin::harness()
         .arg("--root")
         .arg(root)
         .args(["helpers", "audit"])

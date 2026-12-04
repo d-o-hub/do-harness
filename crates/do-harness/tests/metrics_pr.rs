@@ -10,7 +10,6 @@
 // answer without a token. The command itself is platform-neutral — only these
 // fixtures are not, matching the other fake-binary suites.
 #![cfg(unix)]
-
 use std::path::Path;
 
 use serde_json::Value;
@@ -194,7 +193,7 @@ fn a_failing_gh_read_fails_the_run_instead_of_reporting_zero() {
 fn sensor_report_filters_are_rejected_next_to_the_pr_subcommand() {
     let (dir, bin) = fixture_root();
     let path = std::env::var("PATH").unwrap_or_default();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = support::bin::harness()
         .arg("--root")
         .arg(dir.path())
         .args([

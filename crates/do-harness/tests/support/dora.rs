@@ -20,7 +20,7 @@ pub const T0: i64 = 1_700_000_000;
 /// Spawn it through [`run`], which is what keeps the child from inheriting the
 /// outer cargo session.
 pub fn harness(root: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = super::bin::harness();
     cmd.arg("--root").arg(root);
     cmd
 }

@@ -3,6 +3,7 @@
 //! Each test binary compiles its own copy of this module, so helpers used by
 //! only some fixtures are legitimately dead in the others.
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
+pub mod bin;
 
 use std::path::Path;
 use std::process::Command;
@@ -97,7 +98,7 @@ pub fn isolate_command(command: &mut Command) -> &mut Command {
 /// `cargo llvm-cov` only), and one that inherits the outer git view can act on
 /// the wrong repository.
 pub fn harness(root: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut command = bin::harness();
     isolate_command(&mut command);
     command.arg("--root").arg(root);
     // Fixtures must never file real issues against the tool's own tracker.

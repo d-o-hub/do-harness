@@ -15,7 +15,7 @@ use super::git_command;
 
 /// Builds a `do-harness --root <root>` command using the real binary.
 pub fn harness(root: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = super::bin::harness();
     cmd.arg("--root").arg(root);
     cmd.env_remove("DO_HARNESS_HOOK");
     cmd

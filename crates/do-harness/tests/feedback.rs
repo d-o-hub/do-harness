@@ -4,6 +4,8 @@
 // The fake `gh` is a bash script, so these fixtures are Unix-only by
 // construction (the Windows runner spawns `gh` directly and cannot exec a shebang).
 #![cfg(unix)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use serde_json::Value;
 use std::fs;

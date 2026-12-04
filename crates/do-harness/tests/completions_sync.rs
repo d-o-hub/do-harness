@@ -6,10 +6,11 @@
 //! here is cheap because the binary is already built for the test run.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// `(shell, committed artifact)` pairs, one per generated file.
 const SHELLS: [(&str, &str); 5] = [
@@ -24,7 +25,7 @@ const SHELLS: [(&str, &str); 5] = [
 fn committed_completions_match_the_cli() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     for (shell, relative) in SHELLS {
-        let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        let output = bin::harness()
             .args(["completions", shell])
             .output()
             .unwrap();
