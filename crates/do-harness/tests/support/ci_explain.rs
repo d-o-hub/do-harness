@@ -12,7 +12,7 @@ use std::process::Command;
 use serde_json::Value;
 
 pub fn harness(root: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = super::bin::harness();
     cmd.arg("--root").arg(root);
     cmd
 }

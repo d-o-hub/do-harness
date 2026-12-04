@@ -1,11 +1,11 @@
 //! Integration tests for the `do-harness compliance` command.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use std::process::Command;
+#[path = "support/bin.rs"]
+mod bin;
 
 #[test]
 fn compliance_command_text() {
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = bin::harness()
         .arg("compliance")
         .output()
         .expect("failed to execute do-harness compliance");
@@ -25,7 +25,7 @@ fn compliance_command_text() {
 
 #[test]
 fn compliance_command_json() {
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = bin::harness()
         .args(["compliance", "--format", "json"])
         .output()
         .expect("failed to execute do-harness compliance --format json");

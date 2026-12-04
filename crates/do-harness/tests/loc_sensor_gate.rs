@@ -21,10 +21,11 @@
 // A test asserts; a panic is the failure signal, and a fixture that cannot be
 // created has no meaningful alternative result.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -59,7 +60,7 @@ impl Fixture {
     }
 
     fn run(&self, strict: bool) -> std::process::Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+        let mut command = bin::harness();
         command.arg("--root").arg(&self.root).arg("loc");
         if strict {
             command.arg("--strict");

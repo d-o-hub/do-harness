@@ -6,9 +6,7 @@
 //! signature can carry the child's output or the raw fixture.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::Value;
 
@@ -57,7 +55,7 @@ timeout = 45
     )
     .expect("write the policy");
 
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = support::bin::harness();
     support::isolate_command(&mut cmd);
     cmd.arg("--root").arg(root);
     cmd.arg("verify");

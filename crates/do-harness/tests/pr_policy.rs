@@ -1,14 +1,11 @@
 //! Integration tests for `do-harness doctor pr-policy`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::unreadable_literal)]
-
 #[cfg(unix)]
 use serde_json::{Value, json};
 #[cfg(unix)]
 use std::path::Path;
 #[cfg(unix)]
-use std::process::Command;
-
 #[cfg(unix)]
 mod support;
 #[cfg(unix)]
@@ -159,7 +156,7 @@ fn standard_matching_branch_rules() -> Value {
 #[cfg(unix)]
 fn run_doctor_pr_policy(root: &Path, bin: &Path) -> (Option<i32>, String, String) {
     let path = std::env::var("PATH").unwrap_or_default();
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = support::bin::harness()
         .arg("--root")
         .arg(root)
         .arg("doctor")

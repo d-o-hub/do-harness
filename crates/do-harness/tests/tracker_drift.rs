@@ -5,7 +5,6 @@
 //! declines to green when the tracker cannot be read.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -41,7 +40,7 @@ fn fixture() -> (TempDir, PathBuf, PathBuf) {
         std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = support::bin::harness()
         .current_dir(&root)
         .args(["init", "--language", "generic"])
         .output()

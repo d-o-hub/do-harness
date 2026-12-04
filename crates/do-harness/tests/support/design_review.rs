@@ -2,8 +2,9 @@
 //! imported by `design_review.rs` and `design_review_outcomes.rs` via
 //! `#[path]` so every assertion runs against the real CLI binary.
 
+#[path = "bin.rs"]
+mod bin;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -25,7 +26,7 @@ pub fn binary() -> &'static str {
 /// Runs the CLI in the repository root: (exit code, stdout, stderr).
 pub fn run_cli<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> (Option<i32>, String, String) {
     let args: Vec<String> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
-    let output = Command::new(binary())
+    let output = bin::command(binary())
         .args(&args)
         .current_dir(repo_root())
         .output()

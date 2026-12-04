@@ -5,9 +5,10 @@
 //! them to distinguish Cargo external-subcommand dispatch from cargo run.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
-use std::process::Command;
 
 #[test]
 fn sensor_does_not_inherit_launcher_crate_identity() {
@@ -45,7 +46,7 @@ fi
     )
     .unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = bin::harness()
         .arg("--root")
         .arg(root)
         .args(["verify", "--only", "env-probe"])
@@ -111,7 +112,7 @@ environment-allowlist = ["PATH", "DO_HARNESS_TEST_PORT"]
     for (config, expected) in [(configured, "3000"), (inherited_only, "3100")] {
         fs::write(root.join("do-harness.toml"), config).unwrap();
         let _ = fs::remove_file(root.join("port.txt"));
-        let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        let output = bin::harness()
             .arg("--root")
             .arg(root)
             .args(["verify", "--only", "port-probe"])

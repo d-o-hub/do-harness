@@ -17,6 +17,8 @@
 //! the decomposition threshold.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 #[cfg(unix)]
 use std::path::{Path, PathBuf};

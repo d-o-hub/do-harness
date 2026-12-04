@@ -2,7 +2,6 @@
 //! evidence v3/v4 backward compatibility, config backward compatibility, and fail-closed checks.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,7 +13,7 @@ mod support;
 /// The real binary, with hook-inherited state removed so a fixture never
 /// targets the caller's repository or cargo session.
 fn harness_bin() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut command = support::bin::harness();
     support::isolate_command(&mut command);
     command
 }

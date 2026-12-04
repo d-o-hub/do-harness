@@ -6,15 +6,17 @@
 //! own skill tree.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use serde_json::Value;
 
 /// Runs `do-harness --root <root> skills suggest ...`.
 fn suggest(root: &Path, args: &[&str]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = bin::harness();
     cmd.arg("--root").arg(root).arg("skills").arg("suggest");
     for arg in args {
         cmd.arg(arg);

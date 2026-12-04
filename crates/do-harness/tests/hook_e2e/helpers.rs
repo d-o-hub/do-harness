@@ -6,7 +6,7 @@ use std::process::{Command, Output};
 use crate::support::git_command;
 
 pub(super) fn harness() -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = crate::support::bin::harness();
     crate::support::isolate_command(&mut cmd);
     cmd
 }

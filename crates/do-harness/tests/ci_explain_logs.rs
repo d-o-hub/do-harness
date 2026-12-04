@@ -6,10 +6,7 @@
 //! 3. The raw job-log endpoint backs up `gh run view` when it returns nothing.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 #[cfg(unix)]
-use std::process::Command;
-
 mod support;
 
 #[cfg(unix)]
@@ -89,7 +86,7 @@ fn plain_git_repository_without_harness_init_is_supported() {
     std::fs::write(root.join("jobs.json"), r#"{"jobs": []}"#).unwrap();
 
     let path = std::env::var("PATH").unwrap_or_default();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut command = support::bin::harness();
     command
         .current_dir(root)
         .args(["ci-explain", "88", "--format", "json"])
