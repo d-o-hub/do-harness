@@ -1950,6 +1950,8 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (cleanup)
 _arguments "${_arguments_options[@]}" : \
+'*--scan-root=[Extra directory to scan for orphaned checkouts (repeatable)]:PATH:_files -/' \
+'--rescue=[Directory that receives each removed checkout'\''s rescue pack]:PATH:_files -/' \
 '--base=[Comparison ref for the landed-work evidence (default \`origin/main\`)]:REF:_default' \
 '--keep=[Retain the N most recently used eligible build trees]:N:_default' \
 '*--worktree=[Restrict to this worktree (repeatable); default\: every linked worktree]:PATH:_files -/' \
@@ -1960,7 +1962,8 @@ json\:"Machine-readable JSON output"))' \
 '--config=[Explicit path to do-harness.toml]:FILE:_files' \
 '--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
 '--worktrees[Reclaim provably-landed worktree checkouts instead of build output (dry run by default; \`--apply\` acts only on landed-work evidence)]' \
-'--apply[Act on the reported worktree verdicts (checkout reclamation only)]' \
+'--orphans[Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; \`--apply\` acts)]' \
+'--apply[Act on the reported verdicts (checkout reclamation only)]' \
 '--unmerged-checkouts[Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)]' \
 '--include-shared[Permit a build tree outside the worktree it belongs to]' \
 '--optimistic[Clean even when the merge proof is unavailable (documented risk)]' \

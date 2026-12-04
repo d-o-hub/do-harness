@@ -13,11 +13,16 @@
 //! Only a candidate that passes both is reclaimed, and the reclamation is
 //! `cargo clean --target-dir` followed by `git worktree remove` — Cargo's own
 //! API for its own directory, and git's own API for its own registry.
+//!
+//! Two sibling passes reuse the same discipline for the checkouts themselves:
+//! `--worktrees` (registered, provably landed) and [`orphans`] (checkouts of
+//! this repository that the registry no longer lists).
 
 mod args;
 pub use args::dispatch;
 mod discover;
 mod guard;
+pub mod orphans;
 mod proof;
 mod report;
 #[cfg(test)]

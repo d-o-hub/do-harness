@@ -4863,6 +4863,54 @@
           "index": null
         },
         {
+          "id": "orphans",
+          "kind": "option",
+          "short": null,
+          "long": "orphans",
+          "value_names": [
+            "ORPHANS"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts)",
+          "index": null
+        },
+        {
+          "id": "scan_root",
+          "kind": "option",
+          "short": null,
+          "long": "scan-root",
+          "value_names": [
+            "PATH"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Extra directory to scan for orphaned checkouts (repeatable)",
+          "index": null
+        },
+        {
+          "id": "rescue",
+          "kind": "option",
+          "short": null,
+          "long": "rescue",
+          "value_names": [
+            "PATH"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Directory that receives each removed checkout's rescue pack",
+          "index": null
+        },
+        {
           "id": "apply",
           "kind": "option",
           "short": null,
@@ -4875,7 +4923,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Act on the reported worktree verdicts (checkout reclamation only)",
+          "help": "Act on the reported verdicts (checkout reclamation only)",
           "index": null
         },
         {

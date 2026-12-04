@@ -1081,12 +1081,26 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__cleanup)
-            opts="-q -h -V --worktrees --apply --unmerged-checkouts --base --keep --worktree --target-dir --include-shared --optimistic --format --root --config --quiet --output --dry-run --help --version"
+            opts="-q -h -V --worktrees --orphans --scan-root --rescue --apply --unmerged-checkouts --base --keep --worktree --target-dir --include-shared --optimistic --format --root --config --quiet --output --dry-run --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
+                --scan-root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --rescue)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
                 --base)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0

@@ -1644,7 +1644,10 @@ retained in full locally (it is small) but CI only uploads the current
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--worktrees` | no | — | — | Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence) |
-| `--apply` | no | — | — | Act on the reported worktree verdicts (checkout reclamation only) |
+| `--orphans` | no | — | — | Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts) |
+| `--scan-root <PATH>` (repeatable) | no | — | — | Extra directory to scan for orphaned checkouts (repeatable) |
+| `--rescue <PATH>` | no | — | — | Directory that receives each removed checkout's rescue pack |
+| `--apply` | no | — | — | Act on the reported verdicts (checkout reclamation only) |
 | `--unmerged-checkouts` | no | — | — | Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only) |
 | `--base <REF>` | no | — | — | Comparison ref for the landed-work evidence (default `origin/main`) |
 | `--keep <N>` | no | — | — | Retain the N most recently used eligible build trees |

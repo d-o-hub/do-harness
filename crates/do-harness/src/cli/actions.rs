@@ -15,12 +15,27 @@ pub struct CleanupArgs {
     /// (dry run by default; `--apply` acts only on landed-work evidence).
     #[arg(long)]
     pub worktrees: bool,
-    /// Act on the reported worktree verdicts (checkout reclamation only).
-    #[arg(long, requires = "worktrees")]
+    /// Reclaim checkout directories of this repository that the worktree
+    /// registry no longer lists (dry run by default; `--apply` acts).
+    #[arg(long)]
+    pub orphans: bool,
+    /// Extra directory to scan for orphaned checkouts (repeatable).
+    #[arg(
+        long = "scan-root",
+        value_name = "PATH",
+        value_hint = ValueHint::DirPath,
+        action = clap::ArgAction::Append
+    )]
+    pub scan_root: Vec<PathBuf>,
+    /// Directory that receives each removed checkout's rescue pack.
+    #[arg(long, value_name = "PATH", value_hint = ValueHint::DirPath)]
+    pub rescue: Option<PathBuf>,
+    /// Act on the reported verdicts (checkout reclamation only).
+    #[arg(long)]
     pub apply: bool,
     /// Also drop the checkouts of clean, local-only branches, keeping every
     /// branch ref (checkout reclamation only).
-    #[arg(long, requires = "worktrees")]
+    #[arg(long)]
     pub unmerged_checkouts: bool,
     /// Comparison ref for the landed-work evidence (default `origin/main`).
     #[arg(long, value_name = "REF", requires = "worktrees")]
