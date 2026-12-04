@@ -268,6 +268,28 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check yamllint -r scripts/requirements-docs.txt -r .agents/skills/skill-creator/scripts/requirements.txt -e 'integrations/sdk-python[test]'
           npm install -g markdownlint-cli2 pnpm@10
+      - name: Assert the install steps left the checkout clean
+        # The artifact below must describe exactly the committed tree, and
+        # `cargo build` samples `git status --porcelain` to stamp it. pip builds
+        # a local project *in place* — editable and non-editable alike since pip
+        # 21.3 — so setuptools writes `.egg-info/` beside `pyproject.toml`
+        # (https://pip.pypa.io/en/stable/topics/local-project-installs/,
+        # https://setuptools.pypa.io/en/latest/deprecated/commands.html). That
+        # is build state and `.gitignore` classifies it. This gate exists for
+        # the *next* in-tree writer: without it, an unclassified path is
+        # discovered only after the build, as a `-dirty` payload, with no step
+        # named — the v0.8.0 preflight failed that way on
+        # `?? integrations/sdk-python/do_harness_sdk.egg-info/`. Naming the
+        # producer here is the repair: fix the writer or classify the path,
+        # never the `dirty` marker.
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain)"
+          test -z "$dirty" || {
+            echo "FAIL: the steps above the build dirtied the checkout; classify these paths as build state in .gitignore or write outside the tree:" >&2
+            printf '%s\n' "$dirty" >&2
+            exit 1
+          }
       - name: Check Rust public API compatibility
         run: bash scripts/check-rust-api-compatibility.sh
       - name: Upload API compatibility report on failure

@@ -177,6 +177,23 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check yamllint -r .agents/skills/skill-creator/scripts/requirements.txt -r scripts/requirements-docs.txt -e 'integrations/sdk-python[test]'
           npm install -g markdownlint-cli2
+      - name: Assert the install steps left the checkout clean
+        # pip builds a local project in place, so the SDK install writes
+        # `.egg-info/` beside `pyproject.toml`
+        # (https://pip.pypa.io/en/stable/topics/local-project-installs/); that
+        # is build state and `.gitignore` classifies it. This gate runs the same
+        # assertion the release preflight runs, so a *new* unclassified in-tree
+        # writer fails a pull request here instead of failing the tag
+        # preflight's `-dirty` payload check, where no step is named (v0.8.0
+        # failed there on `?? integrations/sdk-python/do_harness_sdk.egg-info/`).
+        run: |
+          set -euo pipefail
+          dirty="$(git status --porcelain)"
+          test -z "$dirty" || {
+            echo "FAIL: the install steps dirtied the checkout; classify these paths as build state in .gitignore or write outside the tree:" >&2
+            printf '%s\n' "$dirty" >&2
+            exit 1
+          }
       # Pin maintenance note: agent-governance is pinned to =3.2.2 in workspace dependencies
       # until GA. Upstream renamed this crate to `agentmesh`; the pin stays on the
       # retired 3.2.x line because the live 4.x line is a breaking API change

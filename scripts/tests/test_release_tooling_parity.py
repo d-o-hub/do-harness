@@ -579,5 +579,104 @@ class ReleaseIdentity(unittest.TestCase):
             self.assertEqual(ri.validate_existing_release(api, "v1.2.3"), "absent")
 
 
+# --- in-tree packaging metadata must stay build state -------------------------
+#
+# pip builds a local project *in place* — editable and non-editable alike since
+# pip 21.3 — so installing the SDK writes `.egg-info/` beside `pyproject.toml`
+# (https://pip.pypa.io/en/stable/topics/local-project-installs/). The release
+# preflight stamps the artifact with `git status --porcelain`, which reports an
+# unclassified path as an uncommitted change and refuses the candidate: v0.8.0
+# failed exactly that way on
+# `?? integrations/sdk-python/do_harness_sdk.egg-info/`. The classification is
+# `.gitignore`'s job, and this test proves every project either workflow
+# installs from the tree generates metadata git ignores — derived from the
+# workflows themselves, so changing an install target keeps the proof honest.
+
+
+def _editable_paths(blocks: list[str]) -> set[str]:
+    """Project paths a workflow installs from the tree in editable mode."""
+    paths: set[str] = set()
+    for requirement in _pip_requirements(blocks):
+        if not requirement.startswith("editable:"):
+            continue
+        spec = requirement[len("editable:") :]
+        paths.add(spec.split("[", 1)[0].rstrip("/"))
+    return paths
+
+
+def _unignored_metadata(paths: set[str], is_ignored) -> list[str]:
+    """Projects whose in-tree packaging metadata git does not ignore.
+
+    `is_ignored(relative_path)` answers "would git ignore this path?". The probe
+    names a metadata entry inside the project directory, which is the shape
+    setuptools' in-place `egg_info` writes.
+    """
+    probe = "_metadata_probe_.egg-info/PKG-INFO"
+    return sorted(path for path in paths if not is_ignored(f"{path}/{probe}"))
+
+
+def _git_ignores(relative: str, root: pathlib.Path = REPO_ROOT) -> bool:
+    """Whether git's own rules ignore `relative` under `root`."""
+    result = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "--quiet", relative],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def _inside_work_tree(root: pathlib.Path = REPO_ROOT) -> bool:
+    result = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0 and result.stdout.strip() == "true"
+
+
+class PackagingMetadataIsBuildState(unittest.TestCase):
+    def test_every_editable_install_generates_ignored_metadata(self):
+        verify = yaml.safe_load(VERIFY.read_text(encoding="utf-8"))
+        release = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))
+        paths = _editable_paths(_run_blocks(verify)) | _editable_paths(_run_blocks(release))
+        self.assertTrue(
+            paths,
+            "no editable install found in verify.yml/release.yml; the gate would pass vacuously",
+        )
+        if not _inside_work_tree():
+            self.skipTest("not a git work tree; the ignore probe needs one")
+        unignored = _unignored_metadata(paths, _git_ignores)
+        self.assertEqual(
+            unignored,
+            [],
+            "an editable install writes `.egg-info/` into the checkout and .gitignore "
+            "does not classify it as build state, so the release payload assertion "
+            "will read it as an uncommitted change: "
+            + ", ".join(unignored),
+        )
+
+    def test_control_detects_unignored_packaging_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            subprocess.run(
+                ["git", "-C", tmp, "-c", "init.defaultBranch=main", "init", "--quiet"],
+                check=True,
+                capture_output=True,
+            )
+            (root / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+            paths = {"integrations/sdk-python"}
+            self.assertEqual(
+                _unignored_metadata(paths, lambda rel: _git_ignores(rel, root)),
+                ["integrations/sdk-python"],
+            )
+            (root / ".gitignore").write_text("*.egg-info/\n", encoding="utf-8")
+            self.assertEqual(
+                _unignored_metadata(paths, lambda rel: _git_ignores(rel, root)),
+                [],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
