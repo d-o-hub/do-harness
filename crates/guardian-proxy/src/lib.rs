@@ -123,6 +123,8 @@ pub const fn governance_mode() -> GovernanceMode {
 mod proxy;
 pub use proxy::{McpLikeToolCall, ProxyMediator, validate_upstream};
 
+mod resolver;
+
 mod policy;
 pub use policy::{
     Fixture, FixtureSummary, LoadedPolicy, NO_RULE_MATCH_REASON, POLICY_FILE_VERSION, Policy,
