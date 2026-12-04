@@ -103,9 +103,6 @@ pub enum DbError {
     /// record that legitimately does not exist.
     #[error("database invariant violated: {0}")]
     Invariant(String),
-    /// A table or column name was not a plain SQL identifier.
-    #[error("invalid SQL identifier '{0}': expected non-empty ASCII letters, digits or '_'")]
-    InvalidIdentifier(String),
     /// A stored skill-eval mode was not one of the persisted wire names.
     #[error("invalid stored eval mode '{0}': expected deterministic|agent")]
     InvalidEvalMode(String),
