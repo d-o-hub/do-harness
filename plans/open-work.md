@@ -24,6 +24,7 @@ or decide a design.
 | `development-signals-epic.md` | `check-coverage.sh` has no `--ignore-filename-regex` and no minimum-test-count guard, so a coverage run can pass with zero executed tests | nothing — code | add both to the script, then wire a coverage sensor |
 | `libsql-distribution.md` | the 0.10.0 rebase decision is due | **human**: rebase or formally re-defer against the tracked upstream issues | decide and record |
 | `actions-lockfile-evaluation.md` | verdict is Defer, with four preconditions recorded | **human**: policy decision | leave deferred until a precondition changes |
+| guardian-proxy residuals | a failed audit write still lets an allowed call through; caller identity comes from a client-supplied header; client errors echo upstream detail; the audit log has no rotation and records parameters unredacted | **human**: each changes the documented fail-open/audit contract, so it needs a design decision | decide per item, then implement against `.agents/skills/fail-closed-proxy/SKILL.md` |
 | `dependency-checkpoints.md` | next checkpoint 2027-02-15 | calendar | nothing until then; a *yank* is not covered by a dated checkpoint (see #696) |
 
 ## Recently closed by this queue
@@ -32,6 +33,7 @@ or decide a design.
 - #692 — `plans/` index omitted eight live records and three status lines were stale (#693).
 - #696 — `pin-project-lite 0.2.17` was yanked, so `audit` failed every push (#697).
 - #695 — the `dora_sensor` fixture no longer inherits `CARGO_TARGET_DIR` (#701).
+- #702, #703, #704 — guardian-proxy and persistence hardening from a workspace review: unmediated MCP methods are denied by default, audit records bind `seq` and `created_at`, upstream bodies are capped while streaming, the upstream host is parsed with the client's own URL parser, hostnames are vetted at connect time, and concurrent first-run migrations keep the pre-migration backup. Docs-only pull requests now skip the MSRV, Windows and macOS jobs.
 
 ## How to use this file
 
