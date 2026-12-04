@@ -3,10 +3,16 @@ name: contributor-reputation
 # Note: The Python runtime required by AGT contributor-check composite action
 # executes inside GitHub's runner VM. No Python code enters this repository.
 
+# Trigger choice: `pull_request`, not `pull_request_target`. The target trigger
+# stopped creating runs on this repository on 2026-12-03 (every run since is a
+# `startup_failure` with zero jobs, so the screen never ran), while `issues` and
+# plain `pull_request` runs start normally. `pull_request` from a fork gets a
+# read-only token and no secrets, which is exactly what this screen needs: it
+# reads contributor metadata and fails closed.
 on:
   issues:
     types: [opened]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
 
 permissions:
@@ -50,7 +56,9 @@ jobs:
           exit 1
 
       - name: Post approval path on blocked PRs
-        if: failure() && github.event_name == 'pull_request_target'
+        # Same-repo only: a fork's token is read-only under `pull_request`, and
+        # the approval path is already printed by the step above.
+        if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
