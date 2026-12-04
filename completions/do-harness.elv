@@ -1472,6 +1472,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
         }
         &'do-harness;cleanup'= {
+            cand --scan-root 'Extra directory to scan for orphaned checkouts (repeatable)'
+            cand --rescue 'Directory that receives each removed checkout''s rescue pack'
             cand --base 'Comparison ref for the landed-work evidence (default `origin/main`)'
             cand --keep 'Retain the N most recently used eligible build trees'
             cand --worktree 'Restrict to this worktree (repeatable); default: every linked worktree'
@@ -1481,7 +1483,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
             cand --worktrees 'Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)'
-            cand --apply 'Act on the reported worktree verdicts (checkout reclamation only)'
+            cand --orphans 'Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts)'
+            cand --apply 'Act on the reported verdicts (checkout reclamation only)'
             cand --unmerged-checkouts 'Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)'
             cand --include-shared 'Permit a build tree outside the worktree it belongs to'
             cand --optimistic 'Clean even when the merge proof is unavailable (documented risk)'
