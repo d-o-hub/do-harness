@@ -9,6 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/bin.rs"]
+mod bin;
+
 use std::path::{Path, PathBuf};
 
 /// Build output, local harness state, and dependency caches. The instrumentation
@@ -50,6 +53,30 @@ fn litter(dir: &Path, found: &mut Vec<PathBuf>) {
             found.push(path);
         }
     }
+}
+
+#[test]
+fn the_spawn_helper_keeps_child_profiles_inside_the_session_directory() {
+    let session = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/llvm-cov-target");
+    let patterned = session.join("session-%p-%m.profraw");
+    assert_eq!(
+        bin::child_profile_in(patterned.as_os_str(), None),
+        patterned.to_string_lossy(),
+        "a session path with a placeholder is handed to the child unchanged"
+    );
+
+    let plain = session.join("session.profraw");
+    let redirected = bin::child_profile_in(plain.as_os_str(), None);
+    assert_eq!(
+        Path::new(&redirected).parent(),
+        Some(session.as_path()),
+        "a placeholder-free session path keeps the child in the profile directory"
+    );
+    assert_ne!(
+        redirected,
+        bin::NULL_DEVICE,
+        "redirecting an instrumented child must not discard its profile"
+    );
 }
 
 #[test]

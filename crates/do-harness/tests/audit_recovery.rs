@@ -107,7 +107,6 @@ fn run_sensor(script: &Path, fail_times: usize, lock_cargo_home: bool) -> Run {
     let output = bin::command("bash")
         .arg(script)
         .env("PATH", path)
-        .env("LLVM_PROFILE_FILE", bin::NULL_DEVICE)
         .env("DO_HARNESS_BIN", env!("CARGO_BIN_EXE_do-harness"))
         .env("CARGO_HOME", &cargo_home)
         .env("AUDIT_RETRY_DELAY_SECONDS", "0")

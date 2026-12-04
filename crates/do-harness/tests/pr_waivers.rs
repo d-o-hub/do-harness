@@ -24,7 +24,6 @@ fn run(case: &str, extra: &[&str]) -> (Option<i32>, String, String) {
     let root = fixture(case);
     let mut command = bin::harness();
     command
-        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(&root)
         .args(["pr", "waivers", "--patch"])

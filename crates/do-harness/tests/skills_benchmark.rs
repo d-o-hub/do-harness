@@ -26,7 +26,6 @@ fn skills_suggest_benchmark_evaluates_both_arms_and_preserves_decisions() {
 
     let output = bin::command("bash")
         .arg(&script)
-        .env("LLVM_PROFILE_FILE", bin::NULL_DEVICE)
         .env("DO_HARNESS_BIN", bin)
         .output()
         .expect("spawn skills-suggest-benchmark.sh");

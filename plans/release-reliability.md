@@ -399,6 +399,48 @@ Diagnostic to run before treating "blocked with all checks green" as a policy
 mystery: compare `code-scanning/analyses?ref=refs/pull/<n>/head` timestamps
 against `code-scanning/default-setup.updated_at`.
 
+## 13. Coverage accounting: the redirect discarded child execution
+
+The fix in §1 pointed every scrubbed instrumented child at the null device. It
+removed the litter, and it also removed the child's profile: the `coverage`
+sensor then measured only what the test processes executed in-process, while the
+harness's CLI surface is exercised through spawned children. Line coverage slid
+onto the 70% floor and then through it.
+
+| Run | Commit | Sensor verdict |
+| --- | --- | --- |
+| [47273622527](https://github.com/d-o-hub/do-harness/actions/runs/47273622527) (scheduled) | `eb18e00` | `69.59%` against the 70% target |
+| [47376217582](https://github.com/d-o-hub/do-harness/actions/runs/47376217582) (release) | `3db9730` | coverage green, run failed later in the build matrix |
+| [47390290935](https://github.com/d-o-hub/do-harness/actions/runs/47390290935) (release) | `8047171` | `56.79%`, `FINDINGS: 14`, `verify --strict` failed the preflight |
+
+`8047171` added 22 more null-device redirects (the fixture spawn sites that had
+still inherited the session's profile path), which is the step that moved the
+number from the floor to 56.79%. The pre-redirect baseline for the same suite is
+recorded in `plans/archive/analysis-followups.md` (T2): `84.76%` of lines.
+
+Fix: the redirect keeps the child inside the session's profile directory. The
+child receives the parent's `LLVM_PROFILE_FILE` unchanged when it carries `%p`
+/`%m` (LLVM expands the placeholders per process and module), and otherwise a
+`%p-%m.profraw` sibling in the same directory; the null device survives only as
+the fallback for a path that names no directory. `crate::spawn_env` and
+`tests/support/bin.rs` implement the same rule, and the 22 explicit null-device
+overrides are gone.
+
+Evidence:
+
+- `sensor_env` run as an instrumented binary with the session path set writes 4
+  profiles with this change and 1 without it (the test process alone), so the
+  spawned harness's execution is what was being discarded; no `*.profraw`
+  appears beside the sources either way.
+- `profraw_litter::the_spawn_helper_keeps_child_profiles_inside_the_session_directory`
+  fails if the redirect points at the null device; the existing
+  `no_profraw_litter_beside_sources` guard keeps the litter half.
+- The `nested-build-isolation` skill, its walkthrough/eval, and
+  `docs/sensor-execution.md` taught the null-device rule and are updated with it.
+
+The release gate itself (70% line coverage, `--strict`) is unchanged: it was
+gating a number that no longer described the tree.
+
 ## Verified lessons (preventing check, then proof)
 
 Every row names the check that would catch the regression. "Observed" means this
@@ -418,3 +460,4 @@ run here.
 | Never retry a deterministic preflight red; a workflow-only failure is a dispatch, a payload failure is a forward fix | `release_identity` candidate refusal + `ship` printing recovery instead of dispatching | observed |
 | Distinguish the selected workflow definition from the resolved immutable payload | preflight's `HEAD == release_sha` assertion plus the evidence `git_sha` equality | observed (hermetic); live proof in §6 |
 | All checks green is not all merge requirements: a reconfigured CodeQL default setup invalidates earlier analyses and blocks the merge | compare `code-scanning/analyses?ref=refs/pull/<n>/head` with `code-scanning/default-setup.updated_at`, then push one empty synchronize commit | observed on #686 (§12) |
+| Quieting a litter guard by discarding an instrumented child's profile removes its coverage | `profraw_litter::the_spawn_helper_keeps_child_profiles_inside_the_session_directory` plus the instrumented `sensor_env` profile count | observed (§13) |
