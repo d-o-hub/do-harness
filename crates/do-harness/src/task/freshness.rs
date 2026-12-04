@@ -9,7 +9,7 @@ pub(super) fn snapshot(
     sensors: &[String],
     complete: bool,
 ) -> do_harness_db::Result<(FreshTaskInputs, Vec<TaskGuardInput>)> {
-    let (cfg, bytes) = crate::config::load_or_default(root)
+    let (cfg, bytes) = crate::task::policy_load::load_or_default(root)
         .map_err(|error| DbError::Invariant(error.to_string()))?;
     let methods = crate::methods::load_methods_sync(root)
         .map_err(|_| DbError::Invariant("cannot establish current method policy".into()))?;
