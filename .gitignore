@@ -4,6 +4,25 @@
 **/*.rs.bk
 __pycache__/
 
+# Python packaging metadata. pip builds a local project *in place* — editable
+# and non-editable alike since pip 21.3 — so setuptools' `egg_info` writes
+# `.egg-info/` beside `pyproject.toml` (egg_base defaults to the project root).
+# The CI install of the SDK therefore litters the checkout, and the release
+# payload assertion reads that litter as an uncommitted change unless the
+# metadata is classified as build state (it is: never committed).
+# https://pip.pypa.io/en/stable/topics/local-project-installs/
+*.egg-info/
+*.pyc
+.pytest_cache/
+.eggs/
+# npm/yarn install trees (the SDK's TypeScript tests only run with no deps, but
+# a local `npm install` must not dirty the payload either).
+node_modules/
+
+# Release-workflow output directories (distribution payloads, never committed)
+/dist/
+/sdk-dist/
+
 # Local harness state (libSQL database, per-workspace telemetry)
 .do-harness/
 .agents/events/
