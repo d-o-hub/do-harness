@@ -26,6 +26,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Classifies the change so docs-only pull requests skip the MSRV, Windows and
+  # macOS builds; the Linux `verify` job still runs the docs sensors and the
+  # whole suite. Fail-closed: any other path, an empty diff, a git error or a
+  # non-PR event counts as a full run.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      heavy: ${{ steps.classify.outputs.heavy }}
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          heavy=true
+          if [ "$EVENT_NAME" = "pull_request" ] \
+            && files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")" \
+            && [ -n "$files" ]; then
+            # Markdown under docs/ or plans/, or a root-level file such as
+            # README.md or LICENSE. Templates and data files are not docs.
+            if ! printf '%s\n' "$files" \
+              | grep -Evq '^((docs|plans)/.*\.md|[A-Za-z0-9_.-]+\.md|LICENSE)$'; then
+              heavy=false
+            fi
+          fi
+          echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
+
   source-distribution:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -334,6 +370,8 @@ jobs:
           if-no-files-found: error
 
   msrv:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -420,6 +458,8 @@ jobs:
   # partitions. Compilation is a separate step from test execution, which makes
   # the two phases independently timed in the job log.
   windows-tests:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -483,6 +523,8 @@ jobs:
         run: cargo nextest run --workspace --release --exclude do-harness-db --partition slice:${{ matrix.shard }}/3 --final-status-level slow --no-fail-fast
 
   windows:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -707,6 +749,8 @@ jobs:
           kill "$server_pid" 2>/dev/null || true
 
   selection-portability:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
     # Pin a GitHub-hosted Intel macOS runner: macos-latest maps to arm64, and
     # GitHub repeatedly failed to allocate that runner for this required job.
     # The acceptance suite needs macOS semantics, not ARM64 specifically.
@@ -749,6 +793,7 @@ jobs:
     if: always()
     timeout-minutes: 5
     needs:
+      - changes
       - source-distribution
       - verify
       - msrv
@@ -759,6 +804,8 @@ jobs:
       - name: Verify all required dependencies succeeded
         shell: bash
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          HEAVY: ${{ needs.changes.outputs.heavy }}
           SOURCE_DISTRIBUTION_RESULT: ${{ needs.source-distribution.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
           MSRV_RESULT: ${{ needs.msrv.result }}
@@ -766,13 +813,15 @@ jobs:
           WINDOWS_RESULT: ${{ needs.windows.result }}
           SELECTION_PORTABILITY_RESULT: ${{ needs.selection-portability.result }}
         run: |
+          # The classifier must have run: a failed or skipped `changes` job can
+          # never turn the gated jobs below into an acceptable skip.
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "Required job 'changes' did not succeed: $CHANGES_RESULT" >&2
+            exit 1
+          fi
           for name in \
             "source-distribution:$SOURCE_DISTRIBUTION_RESULT" \
-            "verify:$VERIFY_RESULT" \
-            "msrv:$MSRV_RESULT" \
-            "windows-tests:$WINDOWS_TESTS_RESULT" \
-            "windows:$WINDOWS_RESULT" \
-            "selection-portability:$SELECTION_PORTABILITY_RESULT"
+            "verify:$VERIFY_RESULT"
           do
             job="${name%%:*}"
             res="${name#*:}"
@@ -781,4 +830,22 @@ jobs:
               exit 1
             fi
             echo "Required job '$job' succeeded"
+          done
+          # These jobs are skipped only for a docs-only change.
+          for name in \
+            "msrv:$MSRV_RESULT" \
+            "windows-tests:$WINDOWS_TESTS_RESULT" \
+            "windows:$WINDOWS_RESULT" \
+            "selection-portability:$SELECTION_PORTABILITY_RESULT"
+          do
+            job="${name%%:*}"
+            res="${name#*:}"
+            if [ "$res" = "success" ]; then
+              echo "Required job '$job' succeeded"
+            elif [ "$res" = "skipped" ] && [ "$HEAVY" = "false" ]; then
+              echo "Job '$job' skipped for a docs-only change"
+            else
+              echo "Required job '$job' did not succeed: $res (heavy=$HEAVY)" >&2
+              exit 1
+            fi
           done
