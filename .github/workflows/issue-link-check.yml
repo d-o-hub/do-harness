@@ -5,8 +5,17 @@ name: issue-link-check
 # rather than part of the heavy `verify` pipeline: it reads PR metadata only,
 # needs no checkout, and answers in seconds. It uses no external actions, so
 # there are no action pins to keep immutable.
+#
+# Trigger choice: `pull_request`, not `pull_request_target`. The target trigger
+# stopped creating runs on this repository on 2026-12-03 (every run since is a
+# `startup_failure` with zero jobs — no logs, no retry, and therefore no gate),
+# while a `pull_request` workflow requesting the same write scopes starts
+# normally. The workflow needs nothing from the target trigger: it never checks
+# out the head, and for a fork `pull_request` withholds the write token, so the
+# comment step below is same-repo only and a fork PR still gets the failing
+# verdict.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited]
 
 permissions:
@@ -29,6 +38,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          # A fork's token is read-only under `pull_request`, so the explanatory
+          # comment is same-repo only; the verdict below applies to every PR.
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           set -euo pipefail
 
@@ -52,7 +64,7 @@ jobs:
 
           if [ "$issue_ref_found" -ne 1 ]; then
             marker="### Issue link required"
-            if ! gh pr view "$PR_NUMBER" --repo "$REPO" --json comments \
+            if [ "$SAME_REPO" = "true" ] && ! gh pr view "$PR_NUMBER" --repo "$REPO" --json comments \
                 | jq -e --arg m "$marker" \
                   '[.comments[] | select(.body | contains($m))] | length > 0' \
                 >/dev/null; then
