@@ -130,6 +130,12 @@ impl ProxyMediator {
         &self.config.upstream
     }
 
+    /// Whether loopback/private upstream addresses are permitted.
+    #[must_use]
+    pub fn allow_private_upstreams(&self) -> bool {
+        self.config.allow_private_upstreams
+    }
+
     /// Returns the browser origins allowed on the MCP endpoint.
     #[must_use]
     pub fn allowed_origins(&self) -> &[String] {
@@ -277,7 +283,7 @@ fn upstream_host(upstream: &str) -> Option<String> {
 /// literal (`0x7f000001`, `2130706433`, `017700000001`, each with or without one
 /// trailing dot) becomes a dotted quad. Non-literals pass through unchanged, so
 /// hostnames keep the textual checks.
-fn normalize_host_literal(host: &str) -> String {
+pub(crate) fn normalize_host_literal(host: &str) -> String {
     if let Ok(v6) = host.parse::<std::net::Ipv6Addr>() {
         if let Some(v4) = v6.to_ipv4_mapped() {
             return v4.to_string();
@@ -352,7 +358,7 @@ fn parse_ipv4_literal(host: &str) -> Option<[u8; 4]> {
 /// Ranges that are never valid upstreams, whatever the private opt-in says:
 /// IPv4/IPv6 link-local, the cloud metadata aliases, and IPv4 shared-address
 /// space.
-fn is_always_denied(host: &str) -> bool {
+pub(crate) fn is_always_denied(host: &str) -> bool {
     // IPv4 link-local (169.254.0.0/16), the cloud metadata aliases, and the
     // IPv4 shared-address space (100.64.0.0/10, RFC 6598). The shared range is
     // not publicly routable and Alibaba Cloud serves instance metadata at
@@ -397,7 +403,7 @@ fn is_ipv4_shared_address(host: &str) -> bool {
 }
 
 /// Loopback, private, and unique-local ranges; allowed only with an opt-in.
-fn is_private_or_loopback(host: &str) -> bool {
+pub(crate) fn is_private_or_loopback(host: &str) -> bool {
     if host == "localhost" || host == "::1" || host == "0.0.0.0" {
         return true;
     }
