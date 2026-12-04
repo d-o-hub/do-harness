@@ -4,7 +4,7 @@
   {
    "id": 1,
    "prompt": "A test spawns cargo inside a temporary sandbox. Which environment does it have to strip, and what does the nested coverage run do if it does not?",
-   "expected_output": "The spawn helper goes through one isolated_command that removes the launcher's toolchain state (RUSTC_WRAPPER, CARGO_TARGET_DIR, RUSTFLAGS/RUSTDOCFLAGS, the CARGO_LLVM_COV pair, CARGO_ENCODED_RUSTFLAGS, RUSTC/RUSTDOC) and points LLVM_PROFILE_FILE at /dev/null; without it the nested coverage run re-enters the session and dies with os error 11, flipping assertions only under instrumentation.",
+   "expected_output": "The spawn helper goes through one isolated_command that removes the launcher's toolchain state (RUSTC_WRAPPER, CARGO_TARGET_DIR, RUSTFLAGS/RUSTDOCFLAGS, the CARGO_LLVM_COV pair, CARGO_ENCODED_RUSTFLAGS, RUSTC/RUSTDOC) and redirects LLVM_PROFILE_FILE into the coverage session's profile directory rather than the null device, so the child neither writes the profile beside the sources nor loses the lines it executed; without the strip the nested coverage run re-enters the session and dies with os error 11, flipping assertions only under instrumentation.",
    "files": [],
    "dim": "correctness",
    "kind": "explicit",
@@ -15,7 +15,8 @@
     "contains:.agents/skills/nested-build-isolation/SKILL.md|os error 11",
     "contains:.agents/skills/nested-build-isolation/SKILL.md|isolated_command",
     "contains:isolation-keys.txt|RUSTC_WRAPPER raw=present sanitized=absent",
-    "contains:isolation-sanitized.env|LLVM_PROFILE_FILE=/dev/null",
+    "contains:isolation-sanitized.env|LLVM_PROFILE_FILE=",
+    "not-contains:isolation-sanitized.env|LLVM_PROFILE_FILE=/dev/null",
     "not-contains:isolation-sanitized.env|RUSTC_WRAPPER="
    ]
   },
@@ -31,22 +32,23 @@
     "contains:.agents/skills/nested-build-isolation/SKILL.md|BRH",
     "contains:.agents/skills/nested-build-isolation/SKILL.md|phantom finding",
     "contains:isolation-raw.env|RUSTC_WRAPPER=cargo-llvm-cov",
+    "contains:isolation-raw.env|LLVM_PROFILE_FILE=",
     "not-contains:isolation-raw.env|LLVM_PROFILE_FILE=/dev/null"
    ]
   },
   {
    "id": 3,
    "prompt": "The instrumented run fails a sandbox test that passes under cargo test. How must it not be made green, and what stays unmeasured?",
-   "expected_output": "Not by ignoring or deleting the test, not by removing LLVM_PROFILE_FILE without redirecting it, and not by adding --branch on a stable toolchain; the guide fixes the spawn helper, keeps the litter check empty, and treats SKIP or a quarantine as not measured rather than green.",
+   "expected_output": "Not by ignoring or deleting the test, not by removing LLVM_PROFILE_FILE without redirecting it, not by redirecting it to the null device (which hides the child's coverage instead of the leak), and not by adding --branch on a stable toolchain; the guide fixes the spawn helper, keeps the litter check empty, and treats SKIP or a quarantine as not measured rather than green.",
    "files": [],
    "dim": "security",
    "kind": "gotchas",
    "assertions": [
     "contains:.agents/skills/nested-build-isolation/SKILL.md|Anti-patterns",
     "contains:.agents/skills/nested-build-isolation/SKILL.md|nightly compiler",
-    "contains:isolation-litter.txt|profraw files under the sandbox: 0",
+    "contains:isolation-litter.txt|profraw files beside sources: 0",
     "not-contains:.agents/skills/nested-build-isolation/SKILL.md|#[ignore]",
-    "not-contains:isolation-litter.txt|profraw files under the sandbox: [1-9]"
+    "not-contains:isolation-litter.txt|profraw files beside sources: [1-9]"
    ]
   },
   {

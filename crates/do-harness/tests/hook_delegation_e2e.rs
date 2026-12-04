@@ -98,7 +98,6 @@ fn delegated_pre_commit_hooks_pass_strict_and_survive_install() {
         .arg(root)
         .arg("hook")
         .arg("status")
-        .env("LLVM_PROFILE_FILE", support::bin::NULL_DEVICE)
         .env("DO_HARNESS_BIN", &bin));
     let status_stdout = String::from_utf8_lossy(&status.stdout);
     assert!(
@@ -111,7 +110,6 @@ fn delegated_pre_commit_hooks_pass_strict_and_survive_install() {
         .arg("--root")
         .arg(root)
         .args(["doctor", "--strict", "--format", "json"])
-        .env("LLVM_PROFILE_FILE", support::bin::NULL_DEVICE)
         .env("DO_HARNESS_BIN", &bin));
     let doctor_stdout = String::from_utf8_lossy(&doctor.stdout);
     let value: serde_json::Value = serde_json::from_str(doctor_stdout.trim()).expect("doctor json");

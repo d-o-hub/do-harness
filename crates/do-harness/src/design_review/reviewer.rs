@@ -237,7 +237,7 @@ pub fn run_reviewer(
     let started = Instant::now();
     let mut env = clean_env();
     if let Some((key, value)) = crate::spawn_env::coverage_profile_redirect() {
-        env.insert(key.to_owned(), value.to_owned());
+        env.insert(key.to_owned(), value);
     }
     let env_keys: Vec<String> = env.keys().cloned().collect();
 

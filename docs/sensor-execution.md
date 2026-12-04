@@ -67,12 +67,20 @@ such as PATH and, on Windows, SystemRoot where needed. Stdin is closed;
 sensors are noninteractive. No environment dump is recorded.
 
 Under a coverage session (`cargo llvm-cov`), a cleared environment also
-receives a redirected `LLVM_PROFILE_FILE` (the null device): the allowlisted
-child still reads no session state, and an instrumented child cannot write the
-default `default_*.profraw` beside the sources. Scrubbed spawn sites outside
-the sensor path (design-review reviewers, job executors) redirect the same way;
-the `nested-build-isolation` skill documents the rule and the
-`no_profraw_litter_beside_sources` guard enforces it in the `coverage` sensor.
+receives a redirected `LLVM_PROFILE_FILE` inside the session's profile
+directory: the allowlisted child still reads no session state, an instrumented
+child cannot write the default `default_*.profraw` beside the sources, and the
+lines it executes still reach the report. The redirect copies the parent's path
+when it carries a `%p`/`%m` placeholder (LLVM expands it per process and module)
+and otherwise points at a `%p-%m.profraw` sibling in the same directory; the
+null device is the fallback only for a path that names no directory. Scrubbed
+spawn sites outside the sensor path (design-review reviewers, job executors)
+redirect the same way. Pointing these children at the null device keeps the tree
+clean but discards their execution, which is most of the harness's CLI
+coverage: measured 2026-12-04, the `coverage` sensor reported 84.76% with the
+profiles collected and 56.79% with them discarded. The `nested-build-isolation`
+skill documents the rule and the `no_profraw_litter_beside_sources` guard
+enforces the litter half in the `coverage` sensor.
 
 The top-level `[env]` table in `do-harness.toml` sets variables applied to
 every sensor process; values override inherited variables of the same name, and

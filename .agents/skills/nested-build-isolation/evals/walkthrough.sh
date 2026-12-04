@@ -22,11 +22,13 @@ export LLVM_PROFILE_FILE="$root/cov-%p.profraw"
 
 "$child" > "$root/isolation-raw.env"
 
-# Sanitized spawn: the strip list from SKILL.md, profile redirected to /dev/null.
+# Sanitized spawn: the strip list from SKILL.md, with the profile redirected into
+# the session's profile directory instead of the null device.
+mkdir -p "$root/target/llvm-cov-target"
 env -u RUSTC_WRAPPER -u CARGO_BUILD_RUSTC_WRAPPER -u RUSTC -u RUSTDOC \
     -u RUSTFLAGS -u RUSTDOCFLAGS -u CARGO_TARGET_DIR -u CARGO_INCREMENTAL \
     -u CARGO_ENCODED_RUSTFLAGS -u CARGO_LLVM_COV -u CARGO_LLVM_COV_TARGET_DIR \
-    LLVM_PROFILE_FILE=/dev/null \
+    LLVM_PROFILE_FILE="$root/target/llvm-cov-target/%p-%m.profraw" \
     "$child" > "$root/isolation-sanitized.env"
 
 # What survived each arm, as one line per key so the assertions stay simple.
@@ -40,8 +42,9 @@ env -u RUSTC_WRAPPER -u CARGO_BUILD_RUSTC_WRAPPER -u RUSTC -u RUSTDOC \
     done
 } > "$root/isolation-keys.txt"
 
-printf 'profraw files under the sandbox: %s\n' \
-    "$(find "$root" -name '*.profraw' | wc -l | tr -d ' ')" > "$root/isolation-litter.txt"
+printf 'profraw files beside sources: %s\n' \
+    "$(find "$root" -name '*.profraw' -not -path '*/target/*' | wc -l | tr -d ' ')" \
+    > "$root/isolation-litter.txt"
 
 # Out-of-scope control: this fixture builds nothing and runs no instrumented
 # session, so the skill stays unloaded and no sensor is ever disabled.

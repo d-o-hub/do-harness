@@ -56,7 +56,9 @@ fn isolated_command(program: &str) -> Command {
     }
     // Redirect rather than remove: without a profile path an instrumented child
     // writes `default_*.profraw` into its working directory (the crate root).
-    command.env("LLVM_PROFILE_FILE", "/dev/null");
+    // Point it at the session's own profile directory instead of the null
+    // device, or the child's executed lines never reach the report.
+    command.env("LLVM_PROFILE_FILE", coverage_profile_path());
     command
 }
 ```
@@ -64,7 +66,14 @@ fn isolated_command(program: &str) -> Command {
 `RUSTC_WRAPPER` is the load-bearing key: it is how the coverage session injects
 instrumentation, so leaving it in place is what produces the `os error 11`
 re-entry. Removing `LLVM_PROFILE_FILE` without redirecting it trades the failure
-for litter.
+for litter; redirecting it to the null device trades litter for an under-counted
+run, because those children are the harness's own binary and hold most of its
+CLI coverage (measured 2026-12-04: 84.76% of lines with the profiles kept,
+56.79% with them discarded). `coverage_profile_path()` derives the child's
+path from the parent's `LLVM_PROFILE_FILE`: the same value when it carries
+`%p`/`%m`, otherwise a `%p-%m.profraw` sibling in the same directory. The
+repository ships that derivation twice: `crate::spawn_env` for the harness's own
+spawn sites and `tests/support/bin.rs::redirect_profile` for fixture spawns.
 
 Product spawn sites need the same redirect. The harness scrubs environments
 itself: the design-review reviewer and the job executor call `env_clear()`, and
@@ -112,6 +121,9 @@ not.
   product bug in the nested build. Fix the spawn helper instead.
 - **Removing `LLVM_PROFILE_FILE` instead of redirecting it.** The instrumented
   child then writes `default_*.profraw` beside the sources it ran in.
+- **Redirecting `LLVM_PROFILE_FILE` to the null device.** The tree stays clean,
+  but every line the child executed is dropped from the report, so the coverage
+  sensor under-reports exactly the code the spawned binary owns.
 - **Adding `--branch` to obtain a branch number.** It is unstable: on a stable
   toolchain it fails the build with
   `error: the option Z is only accepted on the nightly compiler`, which kills the

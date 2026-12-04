@@ -65,8 +65,9 @@ pub fn clear_git_view(command: &mut Command) -> &mut Command {
 /// target dir; left in place, a fixture's own `cargo llvm-cov nextest`
 /// re-enters the outer session and dies with "Resource temporarily unavailable
 /// (os error 11)", so `verify --strict` fails its coverage sensor under
-/// `cargo llvm-cov` only. The profile path goes to the null device so
-/// instrumented children cannot write `default_*.profraw` into the tree.
+/// `cargo llvm-cov` only. The profile path is redirected into the session's
+/// profile directory so instrumented children neither write
+/// `default_*.profraw` into the tree nor lose the lines they executed.
 pub fn isolate_command(command: &mut Command) -> &mut Command {
     clear_git_view(command);
     for key in [
@@ -84,7 +85,7 @@ pub fn isolate_command(command: &mut Command) -> &mut Command {
     ] {
         command.env_remove(key);
     }
-    command.env("LLVM_PROFILE_FILE", "/dev/null");
+    bin::redirect_profile(command);
     command.env("GIT_CONFIG_GLOBAL", "/dev/null");
     command
 }
