@@ -20,6 +20,7 @@ fn test_mediator_with_upstream(upstream: &str) -> Arc<ProxyMediator> {
         ingress_token: None,
         policy_file: None,
         allowed_origins: vec![],
+        audit_required: false,
     };
     Arc::new(ProxyMediator::new(cfg).expect("mediator"))
 }
@@ -259,6 +260,8 @@ async fn test_metrics_counts_allow_deny_and_upstream_failure() {
         metrics_token: None,
         ingress_token: None,
         allowed_origins: vec![],
+        audit_required: false,
+        audit_last_ok: Arc::new(std::sync::atomic::AtomicBool::new(true)),
     };
     let router2 = create_router_with_state(state2);
     let allow_body = serde_json::to_string(&json!({"tool":"data.read","params":{"path":"/tmp/x"}}))
@@ -447,3 +450,5 @@ mod auth;
 mod transport;
 
 mod upstream_cap;
+
+mod audit_required;
