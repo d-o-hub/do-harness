@@ -1,0 +1,106 @@
+{
+  "schema_version": 6,
+  "input_manifest": {
+    "algorithm": "sha256-canonical-inputs-v2",
+    "git_revision": "58cd18f6f48e899fdfdf0552e3f4cbaf3d52bed4",
+    "branch": "hoplite/aspendos-b2afe88f--worth-doing",
+    "sensors": {
+      "artifact-versions": null,
+      "contract-first": null
+    },
+    "declarations": {
+      "artifact-versions": [
+        "input:git-index-and-nonignored-untracked",
+        "policy:do-harness.toml",
+        "policy:plans/invariants.json",
+        "policy:plans/methods.json",
+        "policy:Cargo.lock",
+        "policy:rust-toolchain",
+        "policy:rust-toolchain.toml",
+        "policy:package-lock.json",
+        "policy:pnpm-lock.yaml",
+        "policy:yarn.lock",
+        "policy:uv.lock",
+        "policy:poetry.lock",
+        "policy:go.sum",
+        "tool:resolved-executable-sha256"
+      ],
+      "contract-first": [
+        "input:git-index-and-nonignored-untracked",
+        "policy:do-harness.toml",
+        "policy:plans/invariants.json",
+        "policy:plans/methods.json",
+        "policy:Cargo.lock",
+        "policy:rust-toolchain",
+        "policy:rust-toolchain.toml",
+        "policy:package-lock.json",
+        "policy:pnpm-lock.yaml",
+        "policy:yarn.lock",
+        "policy:uv.lock",
+        "policy:poetry.lock",
+        "policy:go.sum",
+        "tool:resolved-executable-sha256"
+      ]
+    },
+    "tool_identities": {
+      "bash": "sha256:bc5945feb8bd26203ebfafea5ce1878bb2e32cb8fb50ab7ae395cfb1e1aaaef1"
+    }
+  },
+  "tool": "do-harness",
+  "harness_version": "0.7.0",
+  "git_sha": "58cd18f6f48e899fdfdf0552e3f4cbaf3d52bed4",
+  "started_at": 1796343738,
+  "finished_at": 1796343740,
+  "root": "/tmp/hoplite/workspace",
+  "task_id": null,
+  "sensor_pack": "rust",
+  "signal_set": "verification",
+  "workspace_fingerprint": "sha256:a8d0f6881210808e298d0ca8f3bfd5f8535029771319ccd8efe65449933cc46b",
+  "policy_fingerprint": "sha256:b19b22818913a488134942cc27e63ecbd8c6a03b29d95aa64bf0fd826ee2fb19",
+  "config_fingerprint": "sha256:f9699c3a7d9eb53d2d1dcd20b5051ee827cd1256f879428d1c88d0c11aee9fa7",
+  "changed": false,
+  "sensors": [
+    {
+      "details": {
+        "reason": null,
+        "output_bytes": 574,
+        "output_truncated": false
+      },
+      "name": "artifact-versions",
+      "argv": [
+        "bash",
+        "scripts/check-artifact-versions.sh"
+      ],
+      "verdict": "pass",
+      "exit_code": 0,
+      "duration_ms": 287,
+      "output_sha256": "11bc5a73dc4fa552db26a3f21f2651ac8e7d98d4b9c04d45aded6c732ee2d3b0",
+      "recorded": false
+    },
+    {
+      "details": {
+        "reason": null,
+        "output_bytes": 55,
+        "output_truncated": false
+      },
+      "name": "contract-first",
+      "argv": [
+        "bash",
+        "scripts/check-contract-first.sh"
+      ],
+      "verdict": "pass",
+      "exit_code": 0,
+      "duration_ms": 511,
+      "output_sha256": "ddfcec54cdc483eaa94876bb6d68cb7c72ec808072a600f3f2aa3b1392a89047",
+      "recorded": false
+    }
+  ],
+  "skipped": [],
+  "summary": {
+    "pass": 2,
+    "fail": 0,
+    "skip": 0,
+    "verdict": "pass"
+  },
+  "chain_hash": "3b283efc595e99b1f282014ec40626b1d4a4ac7c1357f2c63bf0ad3ddc27640a"
+}
