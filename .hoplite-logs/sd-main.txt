@@ -1,0 +1,2 @@
+WARN  skills-docs
+All sensors passed.
