@@ -334,8 +334,12 @@ fn the_main_worktree_is_protected() {
 fn spawn_with_retry(sleeper: &Path, worktree: &Path) -> std::process::Child {
     for _ in 0..100 {
         match Command::new(sleeper)
-            .args(["-c", "while :; do sleep 0.5; done"])
+            // `read` blocks on the piped stdin with no child process: a shell
+            // loop would spawn `sleep` grandchildren that outlive `kill` and
+            // make nextest report the test as leaky.
+            .args(["-c", "read _"])
             .current_dir(worktree)
+            .stdin(std::process::Stdio::piped())
             .spawn()
         {
             Ok(child) => return child,
@@ -369,3 +373,58 @@ fn wait_for_process_name(pid: u32, name: &str) {
 /// Non-Linux hosts have no `/proc`; the caller gates on `target_os`.
 #[cfg(not(target_os = "linux"))]
 fn wait_for_process_name(_pid: u32, _name: &str) {}
+
+#[test]
+fn an_orphaned_clone_is_reported_then_reclaimed() {
+    let fixture = Fixture::new();
+    git(
+        &fixture.root,
+        &["remote", "add", "origin", fixture.root.to_str().unwrap()],
+    );
+    let orphan = fixture.dir.path().join("orphan-clone");
+    git(
+        fixture.dir.path(),
+        &[
+            "clone",
+            "--quiet",
+            fixture.root.to_str().unwrap(),
+            orphan.to_str().unwrap(),
+        ],
+    );
+
+    let (code, document, stderr) = fixture.json(&["cleanup", "--orphans", "--format", "json"]);
+    assert_eq!(code, Some(0), "{stderr}\n{document}");
+    let entry = document
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| {
+            entry["path"]
+                .as_str()
+                .is_some_and(|path| path.ends_with("orphan-clone"))
+        })
+        .unwrap_or_else(|| panic!("the orphan must be reported: {document}"));
+    assert_eq!(entry["action"], "remove", "{document}");
+    assert_eq!(entry["unpushed"], Value::Null, "{document}");
+    assert!(orphan.is_dir(), "a dry run reclaims nothing");
+
+    let (code, document, stderr) =
+        fixture.json(&["cleanup", "--orphans", "--apply", "--format", "json"]);
+    assert_eq!(code, Some(0), "{stderr}\n{document}");
+    assert!(!orphan.exists(), "the reported clone must be reclaimed");
+}
+
+#[test]
+fn a_destructive_flag_without_a_checkout_pass_is_a_usage_error() {
+    let fixture = Fixture::new();
+    let cases: [&[&str]; 4] = [
+        &["cleanup", "--worktrees", "--orphans"],
+        &["cleanup", "--apply"],
+        &["cleanup", "--unmerged-checkouts"],
+        &["cleanup", "--worktrees", "--rescue", "/tmp/nowhere"],
+    ];
+    for args in cases {
+        let (code, _stdout, stderr) = fixture.run(args);
+        assert_eq!(code, Some(2), "{}: {stderr}", args.join(" "));
+    }
+}

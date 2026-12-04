@@ -1025,6 +1025,8 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand maintenance" -s q 
 complete -c do-harness -n "__fish_do_harness_using_subcommand maintenance" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand maintenance" -s h -l help -d 'Print help'
 complete -c do-harness -n "__fish_do_harness_using_subcommand maintenance" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l scan-root -d 'Extra directory to scan for orphaned checkouts (repeatable)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l rescue -d 'Directory that receives each removed checkout\'s rescue pack' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l base -d 'Comparison ref for the landed-work evidence (default `origin/main`)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l keep -d 'Retain the N most recently used eligible build trees' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l worktree -d 'Restrict to this worktree (repeatable); default: every linked worktree' -r -f -a "(__fish_complete_directories)"
@@ -1035,7 +1037,8 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l root -
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l worktrees -d 'Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)'
-complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l apply -d 'Act on the reported worktree verdicts (checkout reclamation only)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l orphans -d 'Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l apply -d 'Act on the reported verdicts (checkout reclamation only)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l unmerged-checkouts -d 'Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l include-shared -d 'Permit a build tree outside the worktree it belongs to'
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l optimistic -d 'Clean even when the merge proof is unavailable (documented risk)'

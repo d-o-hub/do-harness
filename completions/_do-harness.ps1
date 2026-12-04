@@ -1616,6 +1616,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;cleanup' {
+            [CompletionResult]::new('--scan-root', '--scan-root', [CompletionResultType]::ParameterName, 'Extra directory to scan for orphaned checkouts (repeatable)')
+            [CompletionResult]::new('--rescue', '--rescue', [CompletionResultType]::ParameterName, 'Directory that receives each removed checkout''s rescue pack')
             [CompletionResult]::new('--base', '--base', [CompletionResultType]::ParameterName, 'Comparison ref for the landed-work evidence (default `origin/main`)')
             [CompletionResult]::new('--keep', '--keep', [CompletionResultType]::ParameterName, 'Retain the N most recently used eligible build trees')
             [CompletionResult]::new('--worktree', '--worktree', [CompletionResultType]::ParameterName, 'Restrict to this worktree (repeatable); default: every linked worktree')
@@ -1625,7 +1627,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
             [CompletionResult]::new('--worktrees', '--worktrees', [CompletionResultType]::ParameterName, 'Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)')
-            [CompletionResult]::new('--apply', '--apply', [CompletionResultType]::ParameterName, 'Act on the reported worktree verdicts (checkout reclamation only)')
+            [CompletionResult]::new('--orphans', '--orphans', [CompletionResultType]::ParameterName, 'Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts)')
+            [CompletionResult]::new('--apply', '--apply', [CompletionResultType]::ParameterName, 'Act on the reported verdicts (checkout reclamation only)')
             [CompletionResult]::new('--unmerged-checkouts', '--unmerged-checkouts', [CompletionResultType]::ParameterName, 'Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)')
             [CompletionResult]::new('--include-shared', '--include-shared', [CompletionResultType]::ParameterName, 'Permit a build tree outside the worktree it belongs to')
             [CompletionResult]::new('--optimistic', '--optimistic', [CompletionResultType]::ParameterName, 'Clean even when the merge proof is unavailable (documented risk)')
