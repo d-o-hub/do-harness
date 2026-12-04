@@ -71,6 +71,7 @@ fn corrupted_pr_review_cache_evicts_cleanly_and_recomputes() {
     std::fs::write(cache_dir.join("corrupt.json"), "{ invalid JSON content }}}").unwrap();
 
     let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(root)
         .args([
@@ -91,6 +92,7 @@ fn corrupted_pr_review_cache_evicts_cleanly_and_recomputes() {
 
     // Warm run should now find the newly written valid cache
     let out2 = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(root)
         .args([
@@ -109,6 +111,7 @@ fn invalid_argument_values_fail_with_usage_code_2() {
     policy(dir.path(), "print('ok')", "");
 
     let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(dir.path())
         .args([
@@ -152,6 +155,7 @@ async fn feedback_suppression_boundary_excludes_transient_and_passing_events() {
     .unwrap();
 
     let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(root)
         .args([
@@ -184,6 +188,7 @@ async fn feedback_suppression_boundary_excludes_transient_and_passing_events() {
     .unwrap();
 
     let out2 = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(root)
         .args([

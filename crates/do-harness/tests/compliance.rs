@@ -6,6 +6,7 @@ use std::process::Command;
 #[test]
 fn compliance_command_text() {
     let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("compliance")
         .output()
         .expect("failed to execute do-harness compliance");
@@ -26,6 +27,7 @@ fn compliance_command_text() {
 #[test]
 fn compliance_command_json() {
     let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .args(["compliance", "--format", "json"])
         .output()
         .expect("failed to execute do-harness compliance --format json");

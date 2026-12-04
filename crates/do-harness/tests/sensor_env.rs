@@ -46,6 +46,7 @@ fi
     .unwrap();
 
     let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(root)
         .args(["verify", "--only", "env-probe"])
@@ -112,6 +113,7 @@ environment-allowlist = ["PATH", "DO_HARNESS_TEST_PORT"]
         fs::write(root.join("do-harness.toml"), config).unwrap();
         let _ = fs::remove_file(root.join("port.txt"));
         let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+            .env("LLVM_PROFILE_FILE", "/dev/null")
             .arg("--root")
             .arg(root)
             .args(["verify", "--only", "port-probe"])

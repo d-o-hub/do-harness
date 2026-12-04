@@ -23,6 +23,7 @@ fn run(case: &str, extra: &[&str]) -> (Option<i32>, String, String) {
     let root = fixture(case);
     let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
     command
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(&root)
         .args(["pr", "waivers", "--patch"])
@@ -171,6 +172,7 @@ fn the_previous_report_reports_lines_covered_since() {
 fn an_unreadable_report_is_a_usage_error() {
     let root = fixture("case-a");
     let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(&root)
         .args(["pr", "waivers", "--patch"])
@@ -187,6 +189,7 @@ fn an_unreadable_report_is_a_usage_error() {
 fn a_patch_file_is_exclusive_with_a_revision_range() {
     let root = fixture("case-a");
     let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+        .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
         .arg(&root)
         .args(["pr", "waivers", "--patch"])

@@ -42,6 +42,7 @@ impl Sandbox {
     /// Runs `skills drift --format json`.
     fn drift(&self) -> Output {
         Command::new(env!("CARGO_BIN_EXE_do-harness"))
+            .env("LLVM_PROFILE_FILE", "/dev/null")
             .arg("--root")
             .arg(&self.root)
             .args(["skills", "drift", "--format", "json"])
@@ -52,6 +53,7 @@ impl Sandbox {
     /// Runs `skills drift --manifest <path> --format json`.
     fn drift_with_manifest(&self, manifest: &std::path::Path) -> Output {
         Command::new(env!("CARGO_BIN_EXE_do-harness"))
+            .env("LLVM_PROFILE_FILE", "/dev/null")
             .arg("--root")
             .arg(&self.root)
             .args(["skills", "drift", "--manifest"])
@@ -64,6 +66,7 @@ impl Sandbox {
     /// Runs `skills drift` in its default text format.
     fn drift_text(&self) -> Output {
         Command::new(env!("CARGO_BIN_EXE_do-harness"))
+            .env("LLVM_PROFILE_FILE", "/dev/null")
             .arg("--root")
             .arg(&self.root)
             .args(["skills", "drift"])
