@@ -293,6 +293,7 @@ pub mod context;
 mod freshness;
 mod guards;
 mod mutations;
+pub(crate) mod policy_load;
 
 // The lifecycle commands live in `mutations`; re-exported so `do-harness task`
 // call sites and the test modules keep addressing them as `task::<name>`. The
