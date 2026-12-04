@@ -17,6 +17,7 @@ fn test_config() -> ProxyConfig {
         ingress_token: None,
         policy_file: None,
         allowed_origins: vec![],
+        audit_required: false,
     }
 }
 

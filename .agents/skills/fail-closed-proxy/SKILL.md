@@ -25,8 +25,12 @@ plus audit and metrics evidence. Decisions never depend on observability.
    `Deny { reason: "mediator error: ..." }`. Never allow on error.
 2. **Count** the decision (`allow`/`deny`, plus `mediator_errors` on `Err`)
    before any I/O.
-3. **Audit** best-effort: append `Allow`/`Deny` to the hash-chained JSONL log;
+3. **Audit**: append `Allow`/`Deny` to the hash-chained JSONL log. By default this is best-effort:
    on append failure increment `audit_write_failures` and keep the decision.
+   With opt-in `audit_required` (needs `audit_log`), a failed append on an
+   `Allow` instead refuses the call with `503` (`/mcp`: internal error), skips
+   the upstream, increments `audit_refused`, and returns a generic message; a
+   `Deny` is unchanged.
 4. **Forward** only on `Allow` via `POST` to upstream; map outcomes to status:
    `Deny` -> `403`, upstream send/read failure -> `502` +
    `upstream_failures`, body read -> `upstream_ok`.
@@ -62,6 +66,6 @@ off). Expose via `GET /metrics`; counters never change routing.
 - Audit chain: allow then deny appends verify via `AuditLog::verify`.
 
 ## Gotchas
-- Audit failure must not flip the decision — count it, return the original.
+- By default an audit failure must not flip the decision — count it, return the original. The only exception is opt-in `audit_required`, and only for an `Allow`: it turns a failed write into a refusal, never into an allow, so it can only make the proxy stricter.
 - Validate `params`: non-object JSON is `Deny`, not a forwarded call.
 - `deny_unknown_fields` on config and call types for forward compatibility.
