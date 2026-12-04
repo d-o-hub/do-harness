@@ -17,6 +17,10 @@ use axum::{
 use serde_json::Value;
 
 use crate::audit_gate::{AUDIT_REFUSED_MESSAGE, record_audit, refuse_unaudited};
+use crate::client_error::{
+    GOVERNANCE_UNAVAILABLE, MEDIATOR_ERROR, UPSTREAM_READ_FAILED, UPSTREAM_UNREACHABLE, log_detail,
+    transport_detail,
+};
 use crate::{AuditLog, McpLikeToolCall, ProxyMediator, state::AppState};
 
 /// Maximum accepted request body (JSON tool call): one mebibyte.
@@ -174,13 +178,15 @@ async fn health_handler(State(state): State<AppState>) -> Response {
     // The compiled governance mode is reported on both paths: a stub build
     // permits well-formed calls, so a probe must be able to see that.
     let governance = crate::governance_mode().as_str();
-    if let Some(error) = &state.init_error {
+    if state.init_error.is_some() {
+        // The cause was logged once at startup; /health is unauthenticated, so
+        // it reports the state without the text.
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({
                 "status": "degraded",
                 "governance": governance,
-                "error": error,
+                "error": GOVERNANCE_UNAVAILABLE,
             })),
         )
             .into_response();
@@ -219,8 +225,8 @@ async fn tool_call_handler(
     headers: HeaderMap,
     Json(call): Json<McpLikeToolCall>,
 ) -> Response {
-    if let Some(error) = &state.init_error {
-        let body = serde_json::json!({"error": format!("governance unavailable: {error}")});
+    if state.init_error.is_some() {
+        let body = serde_json::json!({"error": GOVERNANCE_UNAVAILABLE});
         return tag_response((StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response());
     }
     let Some(mediator) = &state.mediator else {
@@ -240,7 +246,8 @@ async fn tool_call_handler(
             state.metrics.inc_mediator_error();
             state.metrics.inc_deny();
             record_audit(&state, &call, &denied).await;
-            let body = serde_json::json!({"error": format!("mediator error: {e}")});
+            log_detail(MEDIATOR_ERROR, &e);
+            let body = serde_json::json!({"error": MEDIATOR_ERROR});
             return tag_response((StatusCode::FORBIDDEN, Json(body)).into_response());
         }
     };
@@ -327,7 +334,8 @@ async fn forward_to_upstream(
         Ok(r) => r,
         Err(e) => {
             state.metrics.inc_upstream_failure();
-            let body = serde_json::json!({"error": format!("upstream unreachable: {e}")});
+            log_detail(UPSTREAM_UNREACHABLE, transport_detail(e));
+            let body = serde_json::json!({"error": UPSTREAM_UNREACHABLE});
             return (StatusCode::BAD_GATEWAY, Json(body)).into_response();
         }
     };
@@ -352,7 +360,8 @@ async fn forward_to_upstream(
         }
         Err(CappedReadError::Transport(e)) => {
             state.metrics.inc_upstream_failure();
-            let body = serde_json::json!({"error": format!("upstream read failed: {e}")});
+            log_detail(UPSTREAM_READ_FAILED, transport_detail(e));
+            let body = serde_json::json!({"error": UPSTREAM_READ_FAILED});
             return (StatusCode::BAD_GATEWAY, Json(body)).into_response();
         }
     };
