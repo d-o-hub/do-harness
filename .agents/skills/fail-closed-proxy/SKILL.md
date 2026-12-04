@@ -25,14 +25,18 @@ plus audit and metrics evidence. Decisions never depend on observability.
    `Deny { reason: "mediator error: ..." }`. Never allow on error.
 2. **Count** the decision (`allow`/`deny`, plus `mediator_errors` on `Err`)
    before any I/O.
-3. **Audit** best-effort: append `Allow`/`Deny` to the hash-chained JSONL log;
+3. **Audit**: append `Allow`/`Deny` to the hash-chained JSONL log. By default this is best-effort:
    on append failure increment `audit_write_failures` and keep the decision.
+   With opt-in `audit_required` (needs `audit_log`), a failed append on an
+   `Allow` instead refuses the call with `503` (`/mcp`: internal error), skips
+   the upstream, increments `audit_refused`, and returns a generic message; a
+   `Deny` is unchanged.
 4. **Forward** only on `Allow` via `POST` to upstream; map outcomes to status:
    `Deny` -> `403`, upstream send/read failure -> `502` +
    `upstream_failures`, body read -> `upstream_ok`.
 
 ## Routes
-- `GET /health` — liveness probe (200 only while the mediator is initialized; 503 degraded).
+- `GET /health` — liveness probe (200 only while the mediator is initialized; 503 degraded). Also reports `audit` (`ok`/`failing`/`disabled`, the last write); with `audit_required` a failing last write returns 503 (`audit_failing`) and clears on the next successful write.
 - `GET /metrics` — JSON snapshot of `ProxyMetrics` (bearer token when `metrics_token` is set).
 - `POST /mcp/tools/call` — the deprecated flat mediation route; every response carries
   `Deprecation: true` and, with `mcp-surface`, `Link: </mcp>; rel="successor-version"`.
@@ -46,7 +50,8 @@ intentionally no `POST /` alias.
 
 ## Counters (`ProxyMetrics`)
 `allow`, `deny`, `mediator_errors`, `upstream_ok`, `upstream_failures`,
-`audit_write_failures`, `stub_decisions` (decisions taken with `agt-governance`
+`audit_write_failures`, `audit_refused` (allowed calls refused under `audit_required`,
+already counted in `allow`), `stub_decisions` (decisions taken with `agt-governance`
 off). Expose via `GET /metrics`; counters never change routing.
 
 ## State Sharing
@@ -60,8 +65,9 @@ off). Expose via `GET /metrics`; counters never change routing.
 - `502` on unreachable upstream with `upstream_failures == 1`.
 - Allow/deny counting plus `/metrics` snapshot keys.
 - Audit chain: allow then deny appends verify via `AuditLog::verify`.
+- `audit_required`: occupy the log path with a directory so appends really fail; assert `503`, no upstream hit, `audit_refused == 1`, a still-`403` deny, the default still forwarding, and `/health` recovering after the directory is removed.
 
 ## Gotchas
-- Audit failure must not flip the decision — count it, return the original.
+- By default an audit failure must not flip the decision — count it, return the original. The only exception is opt-in `audit_required`, and only for an `Allow`: it turns a failed write into a refusal, never into an allow, so it can only make the proxy stricter.
 - Validate `params`: non-object JSON is `Deny`, not a forwarded call.
 - `deny_unknown_fields` on config and call types for forward compatibility.

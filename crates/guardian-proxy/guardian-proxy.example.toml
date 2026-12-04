@@ -5,6 +5,9 @@ upstream = "http://127.0.0.1:9000"
 agent_id = "dev-agent"
 # Optional hash-chained JSONL decision log (created if missing).
 audit_log = "guardian-audit.jsonl"
+# Refuse an allowed call when its audit write fails (default false: best-effort).
+# Requires audit_log.
+# audit_required = true
 # SSRF policy: link-local/metadata upstreams are always rejected; loopback and
 # private upstreams require this opt-in (development sidecars).
 allow_private_upstreams = true
