@@ -12,12 +12,14 @@ use crate::error::{DbError, Result};
 ///
 /// # Errors
 ///
-/// Returns [`DbError::InvalidIdentifier`] for a malformed table or column
+/// Returns [`DbError::Invariant`] for a malformed table or column
 /// name, or an error when the query fails.
 pub async fn count_where(conn: &Connection, table: &str, column: &str, value: &str) -> Result<i64> {
     for ident in [table, column] {
         if !is_plain_identifier(ident) {
-            return Err(DbError::InvalidIdentifier(ident.to_owned()));
+            return Err(DbError::Invariant(format!(
+                "invalid SQL identifier {ident:?}: expected non-empty ASCII letters, digits or _"
+            )));
         }
     }
     let sql = format!("SELECT COUNT(*) FROM \"{table}\" WHERE \"{column}\" = ?1");
@@ -55,7 +57,10 @@ mod tests {
             ("invariants", ""),
         ] {
             let err = count_where(&conn, table, column, "x").await.unwrap_err();
-            assert!(matches!(err, DbError::InvalidIdentifier(_)), "{err}");
+            assert!(
+                matches!(&err, DbError::Invariant(m) if m.contains("invalid SQL identifier")),
+                "{err}"
+            );
         }
     }
 
