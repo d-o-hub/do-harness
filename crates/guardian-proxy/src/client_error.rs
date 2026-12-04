@@ -77,12 +77,13 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn transport_detail_drops_the_url_and_keeps_the_cause() {
-        // Port 1 on loopback refuses the connection.
-        let error = reqwest::Client::new()
-            .get("http://user:s3cret@127.0.0.1:1/private/path")
-            .send()
-            .await
-            .unwrap_err();
+        // A port that was just released on loopback refuses the connection.
+        let addr = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let url = format!("http://user:s3cret@{addr}/private/path");
+        let error = reqwest::Client::new().get(url).send().await.unwrap_err();
         let text = transport_detail(error);
         assert!(!text.contains("s3cret"), "{text}");
         assert!(!text.contains("/private/path"), "{text}");
