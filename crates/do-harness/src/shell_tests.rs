@@ -203,6 +203,10 @@ fn deleted_executable_marker_strips_to_the_replaced_path() {
 /// every platform hits.
 #[test]
 fn a_live_executable_resolves_to_itself() {
+    // Reading the test binary's own path is the point of this assertion and
+    // not a security boundary: nothing is executed from it, and the process
+    // is already running from that path.
+    // nosemgrep: rust.lang.security.current-exe.current-exe
     let running = std::env::current_exe().expect("test binary path");
     assert_eq!(self_executable(), Some(running));
 }
