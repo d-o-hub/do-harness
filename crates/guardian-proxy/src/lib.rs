@@ -153,6 +153,7 @@ pub use state::AppState;
 pub mod mcp;
 
 mod audit_gate;
+mod client_error;
 mod server;
 pub use server::{
     create_router, create_router_degraded, create_router_with_audit, create_router_with_state,
