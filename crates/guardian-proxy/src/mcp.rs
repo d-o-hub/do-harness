@@ -17,11 +17,18 @@ use rmcp::{ErrorData as McpError, RoleServer, ServerHandler};
 use serde_json::{Value, json};
 
 use crate::audit_gate::{AUDIT_REFUSED_MESSAGE, record_audit, refuse_unaudited};
+use crate::client_error::{GOVERNANCE_UNAVAILABLE, INTERNAL_ERROR, MEDIATOR_ERROR, log_detail};
 use crate::server::MAX_REQUEST_BYTES;
 use crate::state::AppState;
 use crate::{ForwardDecision, McpLikeToolCall};
 
 mod forward;
+
+/// Generic internal error for the client; the cause goes to the server log.
+fn internal(what: &str, detail: &dyn std::fmt::Display) -> McpError {
+    log_detail(what, detail);
+    McpError::internal_error(INTERNAL_ERROR, None)
+}
 
 /// Protocol revision served on the MCP endpoint.
 pub(crate) const MCP_PROTOCOL_VERSION: &str = "2026-07-28";
@@ -55,11 +62,8 @@ impl McpIngress {
 
     /// Fails closed while governance is unavailable.
     fn ensure_ready(&self) -> Result<(), McpError> {
-        if let Some(error) = &self.state.init_error {
-            return Err(McpError::internal_error(
-                format!("governance unavailable: {error}"),
-                None,
-            ));
+        if self.state.init_error.is_some() {
+            return Err(McpError::internal_error(GOVERNANCE_UNAVAILABLE, None));
         }
         if self.state.mediator.is_none() {
             return Err(McpError::internal_error("mediator unavailable", None));
@@ -85,10 +89,8 @@ impl McpIngress {
                 self.state.metrics.inc_mediator_error();
                 self.state.metrics.inc_deny();
                 record_audit(&self.state, call, &denied).await;
-                return Err(McpError::internal_error(
-                    format!("mediator error: {err}"),
-                    None,
-                ));
+                log_detail(MEDIATOR_ERROR, &err);
+                return Err(McpError::internal_error(MEDIATOR_ERROR, None));
             }
         };
         if !cfg!(feature = "agt-governance") {
@@ -131,15 +133,12 @@ impl ServerHandler for McpIngress {
     ) -> Result<ListToolsResult, McpError> {
         self.ensure_ready()?;
         let params = match request {
-            Some(request) => serde_json::to_value(&request).map_err(|err| {
-                McpError::internal_error(format!("serialize tools/list: {err}"), None)
-            })?,
+            Some(request) => serde_json::to_value(&request)
+                .map_err(|err| internal("serialize tools/list", &err))?,
             None => json!({}),
         };
         let result = forward::request(&self.state, "tools/list", None, params, &context.id).await?;
-        serde_json::from_value(result).map_err(|err| {
-            McpError::internal_error(format!("invalid tools/list result: {err}"), None)
-        })
+        serde_json::from_value(result).map_err(|err| internal("invalid tools/list result", &err))
     }
 
     async fn call_tool(
@@ -155,9 +154,8 @@ impl ServerHandler for McpIngress {
         if let Some(denial) = self.mediate(&call).await? {
             return Ok(denial);
         }
-        let params = serde_json::to_value(&request).map_err(|err| {
-            McpError::internal_error(format!("serialize tools/call: {err}"), None)
-        })?;
+        let params =
+            serde_json::to_value(&request).map_err(|err| internal("serialize tools/call", &err))?;
         let result = forward::request(
             &self.state,
             "tools/call",
@@ -166,9 +164,8 @@ impl ServerHandler for McpIngress {
             &context.id,
         )
         .await?;
-        let result: CallToolResult = serde_json::from_value(result).map_err(|err| {
-            McpError::internal_error(format!("invalid tools/call result: {err}"), None)
-        })?;
+        let result: CallToolResult = serde_json::from_value(result)
+            .map_err(|err| internal("invalid tools/call result", &err))?;
         Ok(result.into())
     }
 

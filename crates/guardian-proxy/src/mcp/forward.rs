@@ -6,6 +6,9 @@ use rmcp::ErrorData as McpError;
 use rmcp::model::{ErrorCode, RequestId};
 use serde_json::{Value, json};
 
+use crate::client_error::{
+    UPSTREAM_ERROR, UPSTREAM_READ_FAILED, UPSTREAM_UNREACHABLE, log_detail, transport_detail,
+};
 use crate::server::{CappedReadError, MAX_UPSTREAM_BYTES, read_capped};
 use crate::state::AppState;
 
@@ -46,7 +49,8 @@ pub(super) async fn request(
 
     let response = req.json(&body).send().await.map_err(|err| {
         state.metrics.inc_upstream_failure();
-        McpError::internal_error(format!("upstream unreachable: {err}"), None)
+        log_detail(UPSTREAM_UNREACHABLE, transport_detail(err));
+        McpError::internal_error(UPSTREAM_UNREACHABLE, None)
     })?;
 
     let is_sse = response
@@ -73,7 +77,8 @@ pub(super) async fn request(
                     McpError::internal_error("upstream response exceeds size limit", None)
                 }
                 CappedReadError::Transport(err) => {
-                    McpError::internal_error(format!("upstream read failed: {err}"), None)
+                    log_detail(UPSTREAM_READ_FAILED, transport_detail(err));
+                    McpError::internal_error(UPSTREAM_READ_FAILED, None)
                 }
             }
         })?;
@@ -102,11 +107,10 @@ pub(super) async fn request(
             .get("message")
             .and_then(Value::as_str)
             .unwrap_or("upstream error");
-        return Err(McpError::new(
-            ErrorCode(code),
-            format!("upstream error {code}: {message}"),
-            error.get("data").cloned(),
-        ));
+        // The upstream's own message and data may expose its internals, so only
+        // the code (which keeps the protocol meaning) reaches the client.
+        log_detail(UPSTREAM_ERROR, format!("code {code}: {message}"));
+        return Err(McpError::new(ErrorCode(code), UPSTREAM_ERROR, None));
     }
 
     let Some(result) = envelope.get("result") else {
