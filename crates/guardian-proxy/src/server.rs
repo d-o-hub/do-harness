@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use axum::{
     Json, Router,
@@ -15,6 +16,7 @@ use axum::{
 };
 use serde_json::Value;
 
+use crate::audit_gate::{AUDIT_REFUSED_MESSAGE, record_audit, refuse_unaudited};
 use crate::{AuditLog, McpLikeToolCall, ProxyMediator, state::AppState};
 
 /// Maximum accepted request body (JSON tool call): one mebibyte.
@@ -172,8 +174,8 @@ async fn health_handler(State(state): State<AppState>) -> Response {
     // The compiled governance mode is reported on both paths: a stub build
     // permits well-formed calls, so a probe must be able to see that.
     let governance = crate::governance_mode().as_str();
-    match &state.init_error {
-        Some(error) => (
+    if let Some(error) = &state.init_error {
+        return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({
                 "status": "degraded",
@@ -181,13 +183,28 @@ async fn health_handler(State(state): State<AppState>) -> Response {
                 "error": error,
             })),
         )
-            .into_response(),
-        None => Json(serde_json::json!({
-            "status": "ok",
-            "governance": governance,
-        }))
-        .into_response(),
+            .into_response();
     }
+    // Last write wins, not a latch: the next successful append clears it.
+    // Every allowed call still attempts a write, so traffic is the probe that
+    // lets a recovered disk turn this green again.
+    let audit = match (&state.audit, state.audit_last_ok.load(Ordering::Relaxed)) {
+        (None, _) => "disabled",
+        (Some(_), true) => "ok",
+        (Some(_), false) => "failing",
+    };
+    let refusing = state.audit_required && audit == "failing";
+    let (code, status) = if refusing {
+        (StatusCode::SERVICE_UNAVAILABLE, "audit_failing")
+    } else {
+        (StatusCode::OK, "ok")
+    };
+    let body = serde_json::json!({
+        "status": status,
+        "governance": governance,
+        "audit": audit,
+    });
+    (code, Json(body)).into_response()
 }
 
 async fn metrics_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -195,41 +212,6 @@ async fn metrics_handler(State(state): State<AppState>, headers: HeaderMap) -> R
         return unauthorized_response("missing or invalid metrics token");
     }
     Json(state.metrics.snapshot()).into_response()
-}
-
-pub(crate) async fn record_audit(
-    state: &AppState,
-    call: &McpLikeToolCall,
-    decision: &crate::ForwardDecision,
-) {
-    let Some(audit) = state.audit.clone() else {
-        return;
-    };
-    // The audit log uses synchronous std::fs; append it on a blocking thread
-    // so the current-thread executor is never stalled by disk I/O.
-    let call = call.clone();
-    let decision = decision.clone();
-    let policy_sha256 = state
-        .mediator
-        .as_ref()
-        .and_then(|mediator| mediator.policy_sha256())
-        .map(str::to_owned);
-    let written = tokio::task::spawn_blocking(move || {
-        let mut guard = audit.blocking_lock();
-        guard.append(&call, &decision, policy_sha256.as_deref())
-    })
-    .await;
-    match written {
-        Ok(Ok(_record)) => {}
-        Ok(Err(err)) => {
-            state.metrics.inc_audit_write_failure();
-            eprintln!("guardian-proxy: ALERT: audit append failed: {err}");
-        }
-        Err(join_err) => {
-            state.metrics.inc_audit_write_failure();
-            eprintln!("guardian-proxy: ALERT: audit task failed: {join_err}");
-        }
-    }
 }
 
 async fn tool_call_handler(
@@ -270,12 +252,16 @@ async fn tool_call_handler(
         crate::ForwardDecision::Allow => state.metrics.inc_allow(),
         crate::ForwardDecision::Deny { .. } => state.metrics.inc_deny(),
     }
-    record_audit(&state, &call, &decision).await;
+    let outcome = record_audit(&state, &call, &decision).await;
 
     let response = match decision {
         crate::ForwardDecision::Deny { reason } => {
             let body = serde_json::json!({"error": reason});
             (StatusCode::FORBIDDEN, Json(body)).into_response()
+        }
+        crate::ForwardDecision::Allow if refuse_unaudited(&state, outcome) => {
+            let body = serde_json::json!({"error": AUDIT_REFUSED_MESSAGE});
+            (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response()
         }
         crate::ForwardDecision::Allow => forward_to_upstream(&state, &call, &headers).await,
     };
