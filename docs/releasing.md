@@ -378,6 +378,56 @@ this run as its target. `receipt` reads that status; without it, `auto-release`
 keeps the next derivation held and `plans/release-reliability.md` records the
 missing step.
 
+### Preflight hermeticity: the payload is a commit, not a workspace
+
+The preflight asserts the payload is clean twice, and both gates are needed:
+
+1. **Before anything runs** (`Assert the payload is clean`) — the checkout is
+   the committed tree.
+2. **After the installs and before `cargo build`** (`Assert the install steps
+   left the checkout clean`) — the build stamps the artifact with
+   `git status --porcelain` (`crates/do-harness/build.rs`), so any path a
+   prerequisite step creates is read as uncommitted intent and the candidate is
+   refused as `-dirty`.
+
+The first gate cannot see the second's failure, and the reason is the ignore
+file rather than the writer: `git status --porcelain` does not list ignored
+paths ("Ignored files are not listed unless `--ignored` is used", git-status(1)),
+so the question is not *did a step write?* but *was what it wrote classified as
+build state?*.
+
+That is how v0.8.0 failed, with the SDK install as the producer:
+
+- pip builds a local project **in place** — editable *and* non-editable alike
+  since pip 21.3 — and "certain build backends (eg: `setuptools`) will litter
+  the project directory with secondary build artifacts (eg: `.egg-info`
+  directories)" (pip, [*Local project installs*](https://pip.pypa.io/en/stable/topics/local-project-installs/)).
+  The `--use-deprecated=out-of-tree-build` fallback that would have restored
+  the temporary copy was removed in pip 22.1, so there is no install flag to
+  turn to.
+- setuptools runs `egg_info` for every build and develop path, and `--egg-base`
+  "defaults to the current directory" when no `package_dir` is set, so the
+  metadata lands beside `pyproject.toml` (setuptools,
+  [*egg_info*](https://setuptools.pypa.io/en/latest/deprecated/commands.html)).
+- a job's steps "are executed on the same runner" and "you can share data from
+  one step to another" ([GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions)),
+  so the install and the build cannot be isolated from each other inside one
+  job.
+
+The repair is the classification, never the marker: `*.egg-info/`. with
+`__pycache__/`, `node_modules/`, `.pytest_cache/`, `dist/` and `sdk-dist/`, is
+build state and `.gitignore` says so. Two gates keep it that way — the install
+gate above runs in `verify.yml` on the pull request as well as in the preflight,
+and `scripts/tests/test_release_tooling_parity.py` derives every in-tree install
+target from both workflows and proves git ignores the metadata each generates
+(`git check-ignore`), with a control that fails when the pattern is removed. A
+new in-tree writer therefore goes red on the PR that introduces it, naming the
+paths, instead of going red on a tag with no step named.
+
+A recovery dispatch for a tag whose release run failed before publication reuses
+this same path: fix the producer on `main`, then dispatch
+`gh workflow run release.yml --ref main -f tag=<tag>`.
+
 ### Releasing by hand
 
 For the normal manual override, dispatch `auto-release.yml` on `main` with
