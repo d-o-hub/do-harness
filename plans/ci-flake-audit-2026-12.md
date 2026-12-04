@@ -193,11 +193,14 @@ on Windows, the signature covered by the audit-recovery section.
 - `cargo fmt --check` — clean.
 - `cargo test -p do-harness --test ci_parity action_pins` — 3/3 pass with the
   symlinked stub.
-- `cargo test -p do-harness --tests` — the integration targets pass. The
-  `--bin do-harness` unit target reports 27 `eval::*` failures in this sandbox
-  both before and after the change; they need a coding-agent model and local
-  tooling (the earlier note in this report records the same environment gap),
-  and this change touches no production code.
+- `cargo test -p do-harness --tests --no-fail-fast` — every failing target was
+  a missing Python module in this sandbox, not a source failure:
+  `ModuleNotFoundError: No module named 'yaml'` in the `eval::*` unit tests and
+  `'markdown_it'` in `ci_parity::docs_sync_fails_closed_without_cargo`. After
+  `pip install pyyaml markdown-it-py`, `--test ci_parity` is 12/12 and
+  `--test action_pins` is 63/63, with no source change.
+- The same targets under `RUSTFLAGS=-Cinstrument-coverage` with a profile path
+  in `/tmp` leave no `*.profraw` beside sources, and the guard passes.
 - Focused instrumented runs of the fixtures that spawn the binary leave no
   `.profraw` beside sources; the `coverage` sensor itself only runs in the
   scheduled and release gates.
