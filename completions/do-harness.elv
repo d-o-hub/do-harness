@@ -65,6 +65,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
             cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
+            cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -1622,6 +1623,42 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;release;help;help'= {
         }
+        &'do-harness;docs'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;docs;sync'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --check 'Compare and report; the default, and the sensor''s mode'
+            cand --write 'Rewrite the out-of-date blocks in place, then re-verify. Refused while `CI` is set; never inserts or deletes a marker pair'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;docs;help'= {
+            cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;docs;help;sync'= {
+        }
+        &'do-harness;docs;help;help'= {
+        }
         &'do-harness;compliance'= {
             cand --framework 'Filter framework (owasp, nist, eu, soc; hyphenated ids accepted)'
             cand --format 'Output format'
@@ -1997,6 +2034,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
             cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
+            cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -2210,6 +2248,11 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;notes;seed'= {
         }
         &'do-harness;help;release;notes;self-test'= {
+        }
+        &'do-harness;help;docs'= {
+            cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+        }
+        &'do-harness;help;docs;sync'= {
         }
         &'do-harness;help;compliance'= {
         }

@@ -216,12 +216,18 @@ when-changed = [".github/workflows/**", "scripts/check-workflow-shell.py"]
 # whole `tests/fixtures/cli-contract.json` are rendered from the Clap
 # definitions (`crates/do-harness/src/docs_generation`), so renaming a
 # command, moving a flag, or editing help text leaves the committed blocks
-# stale. `--check` compares every region byte-for-byte (newline-normalized) and
-# fails naming the file and region; the repair is `--write`, which is refused
-# while `CI` is set and never inserts or deletes a marker pair by itself.
+# stale. `do-harness docs sync --check` is the native gate (#684: no Python, no
+# POSIX shell, one process). A `["do-harness", ...]` argv resolves to the
+# running binary (`shell::resolve_program`), so the gate measures that binary's
+# own Clap definitions — the same contract `cargo test` checks. It compares
+# every region byte-for-byte (newline-normalized) and fails naming the file and
+# region. The repair is
+# `--write`, which is refused while `CI` is set and never inserts or deletes a
+# marker pair by itself; `python3 scripts/docs.py sync` stays as the thin
+# delegating wrapper that launches the same function through `cargo test`.
 name = "docs-sync"
-argv = ["python3", "scripts/docs.py", "sync", "--check"]
-fix = "python3 scripts/docs.py sync --write"
+argv = ["do-harness", "docs", "sync", "--check"]
+fix = "do-harness docs sync --write"
 when-changed = ["README.md", "docs/cli.md", "tests/fixtures/cli-contract.json", "**/*.rs", "Cargo.toml", "Cargo.lock", "scripts/docs.py", "scripts/doc_tools/**", "scripts/requirements-docs.txt", "scripts/test_doc_tools.py", "scripts/tests/**", "tests/fixtures/doc_tools/**", "do-harness.toml", ".github/workflows/verify.yml", ".github/workflows/release.yml"]
 
 [[sensors]]

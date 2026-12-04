@@ -2186,6 +2186,72 @@ esac
     ;;
 esac
 ;;
+(docs)
+_arguments "${_arguments_options[@]}" : \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+":: :_do-harness__subcmd__docs_commands" \
+"*::: :->docs" \
+&& ret=0
+
+    case $state in
+    (docs)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:do-harness-docs-command-$line[1]:"
+        case $line[1] in
+            (sync)
+_arguments "${_arguments_options[@]}" : \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'(--write)--check[Compare and report; the default, and the sensor'\''s mode]' \
+'--write[Rewrite the out-of-date blocks in place, then re-verify. Refused while \`CI\` is set; never inserts or deletes a marker pair]' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_do-harness__subcmd__docs__subcmd__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:do-harness-docs-help-command-$line[1]:"
+        case $line[1] in
+            (sync)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
 (compliance)
 _arguments "${_arguments_options[@]}" : \
 '--framework=[Filter framework (owasp, nist, eu, soc; hyphenated ids accepted)]:FRAMEWORK:_default' \
@@ -3143,6 +3209,26 @@ esac
     ;;
 esac
 ;;
+(docs)
+_arguments "${_arguments_options[@]}" : \
+":: :_do-harness__subcmd__help__subcmd__docs_commands" \
+"*::: :->docs" \
+&& ret=0
+
+    case $state in
+    (docs)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:do-harness-help-docs-command-$line[1]:"
+        case $line[1] in
+            (sync)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (compliance)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -3304,6 +3390,7 @@ _do-harness_commands() {
 'maintenance:Prune old beats and compact the state database' \
 'cleanup:Reclaim the build output of provably merged, idle worktrees' \
 'release:Release tooling\: compose, validate, and seed the \`GitHub\` Release body' \
+'docs:Verify the CLI-generated documentation blocks; \`--write\` rewrites them' \
 'compliance:Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act' \
 'audit-chain:Recompute workflow event hash chain and report first divergence' \
 'dora:Derive DORA deployment metrics from git history (deterministic, read-only)' \
@@ -3402,6 +3489,37 @@ _do-harness__subcmd__design-review__subcmd__run_commands() {
 _do-harness__subcmd__distill_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness distill commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs_commands] )) ||
+_do-harness__subcmd__docs_commands() {
+    local commands; commands=(
+'sync:Compare the generated documentation blocks with the CLI definitions; \`--write\` rewrites the fixable ones in place' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'do-harness docs commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs__subcmd__help_commands] )) ||
+_do-harness__subcmd__docs__subcmd__help_commands() {
+    local commands; commands=(
+'sync:Compare the generated documentation blocks with the CLI definitions; \`--write\` rewrites the fixable ones in place' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'do-harness docs help commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs__subcmd__help__subcmd__help_commands] )) ||
+_do-harness__subcmd__docs__subcmd__help__subcmd__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness docs help help commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs__subcmd__help__subcmd__sync_commands] )) ||
+_do-harness__subcmd__docs__subcmd__help__subcmd__sync_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness docs help sync commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs__subcmd__sync_commands] )) ||
+_do-harness__subcmd__docs__subcmd__sync_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness docs sync commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__doctor_commands] )) ||
 _do-harness__subcmd__doctor_commands() {
@@ -3596,6 +3714,7 @@ _do-harness__subcmd__help_commands() {
 'maintenance:Prune old beats and compact the state database' \
 'cleanup:Reclaim the build output of provably merged, idle worktrees' \
 'release:Release tooling\: compose, validate, and seed the \`GitHub\` Release body' \
+'docs:Verify the CLI-generated documentation blocks; \`--write\` rewrites them' \
 'compliance:Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act' \
 'audit-chain:Recompute workflow event hash chain and report first divergence' \
 'dora:Derive DORA deployment metrics from git history (deterministic, read-only)' \
@@ -3662,6 +3781,18 @@ _do-harness__subcmd__help__subcmd__design-review__subcmd__run_commands() {
 _do-harness__subcmd__help__subcmd__distill_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness help distill commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__docs_commands] )) ||
+_do-harness__subcmd__help__subcmd__docs_commands() {
+    local commands; commands=(
+'sync:Compare the generated documentation blocks with the CLI definitions; \`--write\` rewrites the fixable ones in place' \
+    )
+    _describe -t commands 'do-harness help docs commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__docs__subcmd__sync_commands] )) ||
+_do-harness__subcmd__help__subcmd__docs__subcmd__sync_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help docs sync commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__doctor_commands] )) ||
 _do-harness__subcmd__help__subcmd__doctor_commands() {
