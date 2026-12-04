@@ -40,6 +40,7 @@ fn mediator(upstream: &str) -> Arc<ProxyMediator> {
         ingress_token: None,
         policy_file: None,
         allowed_origins: vec![],
+        audit_required: false,
     };
     Arc::new(ProxyMediator::new(config).expect("mediator"))
 }
@@ -150,6 +151,7 @@ async fn ingress_token_gates_the_mcp_endpoint() {
         ingress_token: Some("s3cret".to_string()),
         policy_file: None,
         allowed_origins: vec![],
+        audit_required: false,
     };
     let mediator = Arc::new(ProxyMediator::new(config).expect("mediator"));
     let mut state = guardian_proxy::AppState::new(mediator);

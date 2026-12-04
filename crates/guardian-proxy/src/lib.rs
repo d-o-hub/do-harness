@@ -57,6 +57,12 @@ pub struct ProxyConfig {
     /// pass; an empty list disables Origin validation.
     #[serde(default = "default_allowed_origins")]
     pub allowed_origins: Vec<String>,
+    /// Refuse an allowed call when its decision cannot be written to the audit
+    /// log. Off by default, which keeps the best-effort contract: a failed
+    /// append alerts and counts but never changes the decision. Requires
+    /// `audit_log`; a denied call is unaffected because it is already refused.
+    #[serde(default)]
+    pub audit_required: bool,
 }
 
 /// Loopback browser origins accepted on the MCP endpoint by default.
@@ -146,6 +152,7 @@ pub use state::AppState;
 #[cfg(feature = "mcp-surface")]
 pub mod mcp;
 
+mod audit_gate;
 mod server;
 pub use server::{
     create_router, create_router_degraded, create_router_with_audit, create_router_with_state,

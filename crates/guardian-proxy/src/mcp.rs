@@ -16,7 +16,8 @@ use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, Stream
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler};
 use serde_json::{Value, json};
 
-use crate::server::{MAX_REQUEST_BYTES, record_audit};
+use crate::audit_gate::{AUDIT_REFUSED_MESSAGE, record_audit, refuse_unaudited};
+use crate::server::MAX_REQUEST_BYTES;
 use crate::state::AppState;
 use crate::{ForwardDecision, McpLikeToolCall};
 
@@ -97,11 +98,14 @@ impl McpIngress {
             ForwardDecision::Allow => self.state.metrics.inc_allow(),
             ForwardDecision::Deny { .. } => self.state.metrics.inc_deny(),
         }
-        record_audit(&self.state, call, &decision).await;
+        let outcome = record_audit(&self.state, call, &decision).await;
         match decision {
             ForwardDecision::Deny { reason } => {
                 let text = ContentBlock::text(format!("denied by governance: {reason}"));
                 Ok(Some(CallToolResult::error(vec![text]).into()))
+            }
+            ForwardDecision::Allow if refuse_unaudited(&self.state, outcome) => {
+                Err(McpError::internal_error(AUDIT_REFUSED_MESSAGE, None))
             }
             ForwardDecision::Allow => Ok(None),
         }
