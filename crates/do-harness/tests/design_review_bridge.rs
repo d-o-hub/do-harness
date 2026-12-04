@@ -3,10 +3,12 @@
 //! host-side reviewers are wired through.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -42,7 +44,7 @@ fn handoff_str(handoff: &Path) -> String {
 
 /// Spawns the bridge with a packet on stdin and returns (code, stdout, stderr).
 fn run_bridge(handoff: &Path, max_wait_s: &str, packet: &str) -> (Option<i32>, String, String) {
-    let mut child = Command::new(binary())
+    let mut child = bin::command(binary())
         .args([
             "design-review",
             "bridge",

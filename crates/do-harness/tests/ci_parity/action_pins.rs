@@ -40,21 +40,19 @@ fn action_pins_sensor_fails_closed_without_the_yaml_parser() {
     let bin = temp.path().join("bin");
     std::fs::create_dir(&bin).expect("create private bin");
 
-    // Written once, not per scenario: the stub and shim are byte-identical
-    // across all three `run_scenario` calls below (only the environment
-    // varies), so re-copying them per call bought nothing and cost a fresh
-    // ETXTBSY race each time. Executing `dirname` immediately after
-    // `std::fs::copy` finishes writing it races the kernel's release of the
-    // file's write-deny bit: the wrapper's `$(dirname "${BASH_SOURCE[0]}")`
-    // can observe "Text file busy" and print nothing, which `check-action-pins.sh`
-    // then reports as "cd: null directory" (seen on CI runs 45484263625 and
-    // 46617845062, attempt 1, both passing on attempt 2 at the same commit).
-    // `ci_parity.rs::assert_missing_tool_policy` already writes its stubs once
-    // before its own `run_scenario` for the same reason.
+    // The stub is linked, never copied, and written once rather than per
+    // scenario. Executing a just-copied binary races the kernel's release of
+    // that file's write-deny bit: the wrapper's `$(dirname "${BASH_SOURCE[0]}")`
+    // then prints nothing ("Text file busy"), which `check-action-pins.sh`
+    // reports as `cd: null directory` (CI runs 45484263625 and 46617845062,
+    // attempt 1, where the failing line was `bin/dirname: Text file busy`). A
+    // symlink opens no write descriptor to the target inode, so no sibling
+    // fork can inherit one and the window is removed rather than narrowed.
     //
     // The wrapper resolves its root with `dirname`, and the interpreter must
     // be reachable as `python3` through the private `bin`.
-    std::fs::copy(system_utility("dirname"), bin.join("dirname")).unwrap();
+    std::os::unix::fs::symlink(system_utility("dirname"), bin.join("dirname"))
+        .expect("link dirname into the private bin");
     // `-S` drops site-packages, which is exactly the state the CI install
     // step prevents: the interpreter exists, the parser does not.
     let shim = bin.join("python3");

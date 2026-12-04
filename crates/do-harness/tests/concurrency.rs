@@ -3,14 +3,13 @@
 //! hash chain.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::path::Path;
 use std::process::{Child, Command, Output};
 
 mod support;
 
 fn harness() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut command = support::bin::harness();
     // The spawned harness runs `init`, whose baseline verify builds the
     // scaffold. Under `cargo llvm-cov` an inherited `RUSTC_WRAPPER` and
     // `CARGO_TARGET_DIR` turn that nested build into a second instrumented

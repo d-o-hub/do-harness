@@ -78,7 +78,7 @@ exit 1
 }
 
 pub(super) fn harness(fx: &Fixture) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = crate::bin::harness();
     cmd.arg("--root").arg(&fx.root);
     let old_path = std::env::var("PATH").unwrap_or_default();
     cmd.env("PATH", format!("{}:{}", fx.bin_dir.display(), old_path));

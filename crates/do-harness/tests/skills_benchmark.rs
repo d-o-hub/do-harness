@@ -4,8 +4,10 @@
 // The benchmark script is a bash script using jq and POSIX paths, so these
 // fixtures are Unix-only by construction (scripts/check-shell.sh lints it everywhere).
 #![cfg(unix)]
+#[path = "support/bin.rs"]
+mod bin;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -22,8 +24,9 @@ fn skills_suggest_benchmark_evaluates_both_arms_and_preserves_decisions() {
     let script = root.join("scripts/skills-suggest-benchmark.sh");
     let bin = env!("CARGO_BIN_EXE_do-harness");
 
-    let output = Command::new("bash")
+    let output = bin::command("bash")
         .arg(&script)
+        .env("LLVM_PROFILE_FILE", bin::NULL_DEVICE)
         .env("DO_HARNESS_BIN", bin)
         .output()
         .expect("spawn skills-suggest-benchmark.sh");

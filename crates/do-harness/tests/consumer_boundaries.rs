@@ -1,6 +1,8 @@
 //! Consumer-visible boundary, error-code, cache, and suppression tests (WF-10).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::path::Path;
 use std::process::Command;
@@ -70,8 +72,7 @@ fn corrupted_pr_review_cache_evicts_cleanly_and_recomputes() {
     std::fs::create_dir_all(&cache_dir).unwrap();
     std::fs::write(cache_dir.join("corrupt.json"), "{ invalid JSON content }}}").unwrap();
 
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(root)
         .args([
@@ -91,8 +92,7 @@ fn corrupted_pr_review_cache_evicts_cleanly_and_recomputes() {
     assert_eq!(parsed["residual"].as_array().unwrap().len(), 1);
 
     // Warm run should now find the newly written valid cache
-    let out2 = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out2 = bin::harness()
         .arg("--root")
         .arg(root)
         .args([
@@ -110,8 +110,7 @@ fn invalid_argument_values_fail_with_usage_code_2() {
     let dir = tempfile::tempdir().unwrap();
     policy(dir.path(), "print('ok')", "");
 
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(dir.path())
         .args([
@@ -154,8 +153,7 @@ async fn feedback_suppression_boundary_excludes_transient_and_passing_events() {
     .await
     .unwrap();
 
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(root)
         .args([
@@ -187,8 +185,7 @@ async fn feedback_suppression_boundary_excludes_transient_and_passing_events() {
     .await
     .unwrap();
 
-    let out2 = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out2 = bin::harness()
         .arg("--root")
         .arg(root)
         .args([

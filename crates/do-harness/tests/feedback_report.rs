@@ -4,6 +4,8 @@
 // The fake `gh` is a bash script, so these fixtures are Unix-only by
 // construction (the Windows runner spawns `gh` directly and cannot exec a shebang).
 #![cfg(unix)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -74,7 +76,7 @@ exit 1
 }
 
 fn harness(fx: &Fixture) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = bin::harness();
     cmd.arg("--root").arg(&fx.root);
     let old_path = std::env::var("PATH").unwrap_or_default();
     cmd.env("PATH", format!("{}:{}", fx.bin_dir.display(), old_path));
@@ -270,7 +272,7 @@ fn automatic_reporting_failure_preserves_the_exit_code() {
         .output()
         .expect("baseline run");
 
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = bin::harness();
     cmd.arg("--root").arg(&fx.root);
     cmd.env("PATH", "/nonexistent");
     cmd.env("DO_HARNESS_REPO", FIXTURE_REPO);

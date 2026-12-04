@@ -1,14 +1,11 @@
 //! Findings fixtures for workflow-level infrastructure notices (#466).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::unreadable_literal)]
-
 #[cfg(unix)]
 use serde_json::{Value, json};
 #[cfg(unix)]
 use std::path::Path;
 #[cfg(unix)]
-use std::process::Command;
-
 #[cfg(unix)]
 mod support;
 #[cfg(unix)]
@@ -35,7 +32,7 @@ fn write_view(root: &Path, pr: u64, head: &str, base: &str) {
 #[cfg(unix)]
 fn run_findings(root: &Path, bin: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     let path = std::env::var("PATH").unwrap_or_default();
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = support::bin::harness()
         .arg("--root")
         .arg(root)
         .arg("pr")

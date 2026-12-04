@@ -21,8 +21,10 @@
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Command that emits a lot of stdout and needs no repository, network, or
 /// database: `completions` renders a full shell script from the Clap
@@ -43,7 +45,7 @@ const SIGPIPE_SIGNAL: i32 = 13;
 /// Run the binary with its stdout connected to a pipe whose read end is closed
 /// before the first write completes, and return the exit status.
 fn run_with_closed_stdout() -> std::process::ExitStatus {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let mut child = bin::harness()
         .args(LARGE_OUTPUT_ARGS)
         // Keep the run hermetic: no inherited repository, and no chance the
         // failure path reaches the network to file a report.

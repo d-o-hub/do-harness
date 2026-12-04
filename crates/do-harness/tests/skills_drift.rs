@@ -5,10 +5,12 @@
 //! clean, `1` drifted or missing, `2` unusable manifest.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 use tempfile::{TempDir, tempdir};
 
 /// Only the manifest's own pin decides what is managed; this tree is unmanaged
@@ -41,8 +43,7 @@ impl Sandbox {
 
     /// Runs `skills drift --format json`.
     fn drift(&self) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_do-harness"))
-            .env("LLVM_PROFILE_FILE", "/dev/null")
+        bin::harness()
             .arg("--root")
             .arg(&self.root)
             .args(["skills", "drift", "--format", "json"])
@@ -52,8 +53,7 @@ impl Sandbox {
 
     /// Runs `skills drift --manifest <path> --format json`.
     fn drift_with_manifest(&self, manifest: &std::path::Path) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_do-harness"))
-            .env("LLVM_PROFILE_FILE", "/dev/null")
+        bin::harness()
             .arg("--root")
             .arg(&self.root)
             .args(["skills", "drift", "--manifest"])
@@ -65,8 +65,7 @@ impl Sandbox {
 
     /// Runs `skills drift` in its default text format.
     fn drift_text(&self) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_do-harness"))
-            .env("LLVM_PROFILE_FILE", "/dev/null")
+        bin::harness()
             .arg("--root")
             .arg(&self.root)
             .args(["skills", "drift"])

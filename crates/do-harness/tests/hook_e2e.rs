@@ -2,7 +2,6 @@
 //! subject through a real `git commit` and lets a good one through.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 mod support;
 
 #[path = "hook_e2e/helpers.rs"]

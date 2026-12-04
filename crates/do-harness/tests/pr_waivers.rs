@@ -5,9 +5,10 @@
 //! reproduce the waived classes on them without a human reading the report.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::Value;
 
@@ -21,7 +22,7 @@ fn fixture(case: &str) -> PathBuf {
 /// Runs `pr waivers` against a fixture, returning (exit code, stdout, stderr).
 fn run(case: &str, extra: &[&str]) -> (Option<i32>, String, String) {
     let root = fixture(case);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut command = bin::harness();
     command
         .env("LLVM_PROFILE_FILE", "/dev/null")
         .arg("--root")
@@ -171,8 +172,7 @@ fn the_previous_report_reports_lines_covered_since() {
 #[test]
 fn an_unreadable_report_is_a_usage_error() {
     let root = fixture("case-a");
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let output = bin::harness()
         .arg("--root")
         .arg(&root)
         .args(["pr", "waivers", "--patch"])
@@ -188,8 +188,7 @@ fn an_unreadable_report_is_a_usage_error() {
 #[test]
 fn a_patch_file_is_exclusive_with_a_revision_range() {
     let root = fixture("case-a");
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let output = bin::harness()
         .arg("--root")
         .arg(&root)
         .args(["pr", "waivers", "--patch"])

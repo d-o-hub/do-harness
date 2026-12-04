@@ -1,7 +1,7 @@
 //! Canonical invalidation and task completion use the same provenance.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 mod support;
 
@@ -21,7 +21,7 @@ fn git(root: &Path, args: &[&str]) {
 }
 
 fn harness(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    support::bin::harness()
         .arg("--root")
         .arg(root)
         .args(args)
@@ -186,7 +186,7 @@ fn declared_environment_changes_invalidate_without_recording_the_value() {
         + "environment-inputs=['CANONICAL_PRIVATE']\n";
     std::fs::write(dir.path().join("do-harness.toml"), config).unwrap();
     let secret = "synthetic-private-value";
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let out = support::bin::harness()
         .arg("--root")
         .arg(dir.path())
         .args(["verify", "--set", "verification"])
@@ -227,7 +227,7 @@ fn concurrent_evidence_writers_publish_whole_chained_documents() {
     let mut children = Vec::new();
     for _ in 0..WRITERS {
         children.push(
-            Command::new(env!("CARGO_BIN_EXE_do-harness"))
+            support::bin::harness()
                 .arg("--root")
                 .arg(dir.path())
                 .args(["verify", "--set", "verification"])

@@ -7,12 +7,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// Runs the real binary against `root` with the fake `gh` first on `PATH`.
 pub fn run_metrics(root: &Path, bin: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     let path = std::env::var("PATH").unwrap_or_default();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut command = super::bin::harness();
     command
         .arg("--root")
         .arg(root)

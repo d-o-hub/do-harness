@@ -6,12 +6,14 @@
 //! "print the install command and fail closed" path.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn harness(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    bin::harness()
         .args(args)
         .output()
         .expect("spawn do-harness binary")

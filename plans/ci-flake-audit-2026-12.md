@@ -32,99 +32,71 @@ failures are deterministic or infrastructure rather than flaky.
 - **File:** `crates/do-harness/tests/ci_parity/action_pins.rs`
 - **Observed on:** run
   [45484263625](https://github.com/d-o-hub/do-harness/actions/runs/45484263625)
-  (`msrv` job, Nov 24, attempt 1 fails / attempt 2 passes, same commit) and
-  independently on run
+  (`msrv`, Nov 24: attempt 1 failed on this test; attempt 2 was green but the
+  run itself stayed red on `verify`, so the failure clears only at job level),
+  run
   [46617845062](https://github.com/d-o-hub/do-harness/actions/runs/46617845062)
-  (`msrv` job, Dec 2, attempt 1 fails / attempt 2 passes, same commit
-  `d3f01084`); also
+  (`msrv`, Dec 2, commit `d3f01084`: attempt 1 failed, attempt 2 green), and
+  run
   [46173498442](https://github.com/d-o-hub/do-harness/actions/runs/46173498442)
   (Nov 28).
-- **Symptom:** `check-action-pins.sh` reports `cd: null directory` and
-  `/lib.sh: No such file or directory`; the root cause line in the subprocess
-  stderr is `.../bin/dirname: Text file busy`.
-- **Repro:** `cargo test --test ci_parity -p do-harness -- action_pins`
-  passed reliably in this sandbox (5/5 runs, before and after the fix); the
-  underlying kernel race was independently confirmed by compiling a trivial
-  program instrumented for coverage (`rustc -Cinstrument-coverage`) and, in a
-  separate experiment, forcing concurrent `cp`-over-a-running-executable
-  contention, both of which reproduce `ETXTBSY`-class busy errors in this
-  sandbox. Forcing the exact single-process race locally (2 vCPUs) was not
-  achieved; the two independent CI occurrences (three weeks apart, different
-  commits, both passing on an immediate rerun at the same commit) are the
-  primary reproduction evidence.
-- **Root cause:** `run_scenario` re-wrote the identical `dirname` stub and
-  `python3` shim into the same private `bin/` on every one of its three
-  sequential invocations, even though their content never varies across
-  scenarios — only the `CI`/`DO_HARNESS_REQUIRE_TOOLS` environment differs.
-  Each redundant `std::fs::copy` + immediate `bash`-exec of `dirname` opened a
-  fresh window for the kernel's known, already-documented deferred release of
-  a just-written executable's write-deny bit (the same bug class already
-  fixed in this file's sibling helper, `ci_parity.rs::assert_missing_tool_policy`,
-  and in the harness's own `shell::retry_executable_busy` /
-  `eval_walk.rs`), multiplying an already-rare race by 3x per test run for no
-  behavioral reason.
-- **Fix:** write the stub and shim once, before the three scenario calls,
-  instead of once per call. This removes the redundant copy-then-exec
-  entirely rather than retrying around it — there is no retry in the fix.
-- **Regression evidence:** `cargo test --test ci_parity -p do-harness`,
-  `cargo clippy --workspace --all-targets -- -D warnings`, and
-  `cargo fmt --check` all pass on the changed file; 5 consecutive runs of the
-  targeted test group are green.
+- **Symptom:** the child's stderr is `.../bin/dirname: Text file busy`,
+  followed by `cd: null directory` and `/lib.sh: No such file or directory`;
+  the assertion reports `DO_HARNESS_REQUIRE_TOOLS=1 run must explain the
+  missing parser`.
+- **Root cause:** the test copied `dirname` into a private `bin/` and ran it
+  immediately, then did so again for each of its three scenarios. Executing a
+  just-written executable races the kernel's release of that file's write-deny
+  bit, and a fork in another test thread can hold the copy's write descriptor,
+  so `execve` returns `ETXTBSY`. The same class is documented in the sibling
+  helper `ci_parity.rs::assert_missing_tool_policy`.
+- **Fix:** link the stub with `std::os::unix::fs::symlink` instead of copying
+  it, once before the scenarios. A symlink opens no write descriptor to the
+  target inode, so no sibling fork can inherit one: the window is removed, not
+  narrowed, and the fix contains no retry. The `python3` shim is still written
+  once at setup and no CI failure names it.
+- **Not claimed:** the race itself was not forced locally on this 2-vCPU
+  sandbox. The evidence is the CI logs above plus the mechanism.
+- **Regression evidence:** `cargo test -p do-harness --test ci_parity
+  action_pins` passes 3/3; `clippy -D warnings` and `fmt --check` are clean.
 
 ### 2. `no_profraw_litter_beside_sources`
 
-- **File:** `crates/do-harness/tests/profraw_litter.rs` (the failing
-  assertion); root cause in six other test files.
+- **File:** `crates/do-harness/tests/profraw_litter.rs` (the guard); the cause
+  is in the fixtures that spawn the built binary.
 - **Observed on:** runs
   [46149184486](https://github.com/d-o-hub/do-harness/actions/runs/46149184486)
-  (`scheduled`, Nov 28),
-  [46268453894](https://github.com/d-o-hub/do-harness/actions/runs/46268453894),
-  [46271849158](https://github.com/d-o-hub/do-harness/actions/runs/46271849158),
-  [46298656265](https://github.com/d-o-hub/do-harness/actions/runs/46298656265),
-  [46307511635](https://github.com/d-o-hub/do-harness/actions/runs/46307511635)
-  (Nov 29, `scheduled`/`release`), and
+  (scheduled, Nov 28),
+  [46268453894](https://github.com/d-o-hub/do-harness/actions/runs/46268453894)
+  (Nov 29) and
   [46379007922](https://github.com/d-o-hub/do-harness/actions/runs/46379007922)
-  (Nov 30 `release`) — the last of these ran on commit `606df20`, the exact
-  commit that shipped the prior coverage-profile fix (PR #676), proving that
-  fix was incomplete.
-- **Symptom:** the sensor finds `default_<hash>_<n>_<pid>.profraw` files
-  beside the repository sources after an instrumented (`cargo llvm-cov`)
-  suite run, e.g. run 46379007922 reported 11 files sharing one hash
-  signature at the repository root.
-- **Repro:** compiled `rustc -Cinstrument-coverage -o hello hello.rs` and ran
-  it with `LLVM_PROFILE_FILE` unset: it wrote
-  `default_<hash>_0_<pid>.profraw` into its CWD, matching the leaked-file
-  naming exactly. Run again with `LLVM_PROFILE_FILE=/dev/null` (the fix):
-  zero litter.
-- **Root cause:** `crates/do-harness/src/spawn_env.rs` (landed by PR #674 /
-  `52bdabd`, hardened by PR #676 / `606df20`) redirects
-  `LLVM_PROFILE_FILE` to the null device at the *production* spawn sites that
-  scrub a child's environment (`sensors/exec.rs`, `job/executor.rs`,
-  `design_review/reviewer.rs`). It was never applied to **test-only** direct
-  spawns of the compiled `do-harness` binary. Six test files construct
-  `Command::new(env!("CARGO_BIN_EXE_do-harness"))` directly (22 call sites)
-  instead of routing through the already-established
-  `tests/support::harness()` / `isolate_command()` helper that every other
-  CLI-driving test uses, so under an instrumented suite run each of those
-  child processes falls back to LLVM's default profile name in its inherited
-  CWD (the repository root), producing the litter — on every instrumented
-  (`coverage`/`scheduled`/`release`) run that happens to exercise one of
-  these tests, independent of the two earlier "fixes".
-- **Files fixed:** `sensor_boundaries.rs` (7 sites), `consumer_boundaries.rs`
-  (5), `skills_drift.rs` (3), `pr_waivers.rs` (3), `sensor_env.rs` (2),
-  `compliance.rs` (2).
-- **Fix:** add `.env("LLVM_PROFILE_FILE", "/dev/null")` to every
-  unprotected `Command::new(env!("CARGO_BIN_EXE_do-harness"))` call, matching
-  the redirect every other spawn site in the suite already applies. No skip,
-  no retry — the test's own assertion is unchanged.
-- **Regression evidence:** `cargo test --test <file> -p do-harness` is green
-  for all six files plus `profraw_litter` and `ci_parity`;
-  `cargo check --workspace`, `cargo clippy --workspace --all-targets -- -D
-  warnings`, and `cargo fmt --check` are clean; the `rustc
-  -Cinstrument-coverage` experiment above directly demonstrates the fix
-  prevents the exact litter signature seen in CI (`cargo-llvm-cov` itself is
-  not installable in this sandbox within budget, so the full instrumented
-  workspace suite was not re-run end-to-end).
+  (release preflight, Nov 30, commit `606df20`, which lists 11
+  `default_4422640835342509158_*` files at the repository root). Each failed
+  the `coverage` sensor because this guard fired.
+- **Reproduction (independent):** on the pre-fix tree, an instrumented binary
+  (`RUSTFLAGS=-Cinstrument-coverage`) running the `compliance` fixture exits 0
+  but leaves `default_11089589771721676267_0_36956.profraw` and a sibling at
+  the repository root, and the guard exits 101. At the fixed head the same run
+  leaves nothing and the guard exits 0.
+- **Root cause:** fixtures spawn the built binary directly. An instrumented
+  child that starts without `LLVM_PROFILE_FILE` writes
+  `default_<signature>_<pid>.profraw` into its working directory, which for
+  these fixtures is the repository root. The first attempt at this fix covered
+  six files and was incomplete: at that head `version.rs`,
+  `loc_sensor_gate.rs` and `provenance_sensor.rs` still left 12 files behind.
+- **Fix:** a new `crates/do-harness/tests/support/bin.rs` applies the redirect
+  unconditionally (`NUL` on Windows, `/dev/null` elsewhere) and every direct
+  spawn, plus the shell and `git` handoffs that run the binary, goes through
+  it — 41 files touched.
+- **Why unconditional:** a redirect gated on the variable already being present
+  cannot help a child whose parent scrubbed it, which is why a plain
+  `cargo llvm-cov nextest` run inherits the path and does not litter while the
+  CI coverage sensor does. LLVM ignores the variable in a non-instrumented
+  binary, so the plain suite is unaffected.
+- **Remaining limit:** the end-to-end proof is the `coverage` sensor, which
+  runs in the `scheduled` and `release` gates but not on a pull request. The
+  guard and focused instrumented runs pass locally; the scheduled gate is the
+  final confirmation.
 
 ## Already fixed upstream (no action needed)
 
@@ -135,7 +107,7 @@ failures are deterministic or infrastructure rather than flaky.
   (`crates/do-harness/tests/audit_recovery.rs`) failed on the `windows-tests`
   shard across runs 45463456769, 45599975829, 45611091143, 45618603826,
   45626797358, 45634502022 (Nov 24–25).
-- All of these runs predate commit `ba9380f` (merged **2026-11-25T19:27:08Z**,
+- All of these runs predate commit `ba9380f` (merged **2026-11-25T18:27:10Z**,
   PR #623), which added `#![cfg(unix)]` to the whole file. The module's own
   doc comment already attributes the failure to the Windows runner sharing
   one `CARGO_HOME` advisory database across concurrent dogfood sandboxes.
@@ -145,14 +117,36 @@ failures are deterministic or infrastructure rather than flaky.
 ### 4. `status_is_deterministic`
 
 - `crates/do-harness/tests/status.rs:410` failed 7 times across Nov 26–28
-  (runs including 45789218085, 46073796931, 46145480353, 46146009562,
+  (runs including 46073796931, 46145480353, 46146009562,
   46147466272, 46147473512, 46147571164, 46147621142), always the same
   assertion.
-- All predate commit `516ecc7` (merged **2026-11-30T21:48:14Z**, PR #685),
+- All predate commit `516ecc7` (merged **2026-11-30T20:48:16Z**, PR #685),
   which rewrote `status.rs` / `evidence/mod.rs` / `status/scenarios.rs` /
   `verify/evidence_write.rs` for deterministic evidence references. Run
   locally 8 consecutive times on current `main` (`6c3e576`): 8/8 green. No
   occurrence after Nov 28 in the dataset. No fix needed.
+
+## Coverage gate deficit on `main` (not a test flake)
+
+- Run
+  [47273622527](https://github.com/d-o-hub/do-harness/actions/runs/47273622527)
+  (scheduled, Dec 4, commit `eb18e004`) failed with no failing test:
+  `2138 tests run: 2138 passed (1 leaky), 3 skipped` and
+  `Line coverage is 69.59% (target 70%, deficit 1%)`. The Nov 28–29 scheduled
+  failures were the profraw guard above, a different cause.
+- Recorded as its own finding; this PR does not change the gate, its threshold,
+  or what it counts.
+
+## Checked and not confirmed
+
+An earlier review suggested runs 45789218085 and 45463456769 hid
+`loc_sensor_gate` and `commitlint` test failures. Reading both logs, they do
+not: in 45789218085 every `loc_sensor_gate` case and
+`hook_script::tests::commitlint_message_mode_accepts_single_word_subject`
+passed, and the run failed on `pr-triage` skill evals (11 of 143 cases missing
+their expected output) plus runner install steps. In 45463456769 the failing
+test was `audit_recovery::a_failing_audit_is_retried_and_then_reported_clean`
+on Windows, the signature covered by the audit-recovery section.
 
 ## Could not reproduce / not flaky (deterministic or infrastructure)
 
@@ -194,16 +188,16 @@ failures are deterministic or infrastructure rather than flaky.
 
 ## Verification run on this PR's changes
 
-- `cargo check --workspace` — clean.
-- `cargo clippy --workspace --all-targets -- -D warnings` — clean.
+- `cargo check -p do-harness --tests` — clean.
+- `cargo clippy -p do-harness --tests -- -D warnings` — clean.
 - `cargo fmt --check` — clean.
-- `cargo test --test ci_parity -p do-harness` — 12/12 pass (5 repeated runs
-  for the action-pins fix).
-- `cargo test --test sensor_boundaries --test consumer_boundaries --test
-  skills_drift --test pr_waivers --test sensor_env --test compliance --test
-  profraw_litter -p do-harness` — all green.
-- `cargo test --workspace --lib --bins --tests` — green except for tests that
-  need local tools this sandbox lacked (`PyYAML`, `cargo-llvm-cov`); those
-  gaps are environment-only and unrelated to this change (confirmed by
-  installing `PyYAML` locally and re-running, which turned those failures
-  green without touching any source file).
+- `cargo test -p do-harness --test ci_parity action_pins` — 3/3 pass with the
+  symlinked stub.
+- `cargo test -p do-harness --tests` — the integration targets pass. The
+  `--bin do-harness` unit target reports 27 `eval::*` failures in this sandbox
+  both before and after the change; they need a coding-agent model and local
+  tooling (the earlier note in this report records the same environment gap),
+  and this change touches no production code.
+- Focused instrumented runs of the fixtures that spawn the binary leave no
+  `.profraw` beside sources; the `coverage` sensor itself only runs in the
+  scheduled and release gates.

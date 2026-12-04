@@ -10,9 +10,10 @@
 //! already built for the test run.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::path::PathBuf;
-use std::process::Command;
 
 /// `YYYY-MM-DD`: the shape of the date token inside a build fingerprint.
 const DATE_LEN: usize = 10;
@@ -58,11 +59,7 @@ fn normalize(text: &str) -> String {
 fn committed_man_page_matches_the_cli() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let out = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .arg("man")
-        .arg(out.path())
-        .output()
-        .unwrap();
+    let output = bin::harness().arg("man").arg(out.path()).output().unwrap();
     assert!(
         output.status.success(),
         "`do-harness man <dir>` must succeed: {}",

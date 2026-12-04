@@ -3,6 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 // The fake `gh` is a bash script, so these fixtures are Unix-only by construction.
 #![cfg(unix)]
+#[path = "support/bin.rs"]
+mod bin;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -55,7 +57,7 @@ exit 0
 }
 
 fn harness(fx: &Fixture) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = bin::harness();
     cmd.arg("--root").arg(&fx.root);
     let old_path = std::env::var("PATH").unwrap_or_default();
     cmd.env("PATH", format!("{}:{}", fx.bin_dir.display(), old_path));

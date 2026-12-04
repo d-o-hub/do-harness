@@ -6,14 +6,14 @@
 //! JSON number equal to the SDK's `SCHEMA_VERSION` (1).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use std::process::Command;
+#[path = "support/bin.rs"]
+mod bin;
 
 use serde_json::Value;
 
 #[test]
 fn version_json_declares_schema_version() {
-    let output = Command::new(env!("CARGO_BIN_EXE_do-harness"))
+    let output = bin::harness()
         .args(["version", "--format", "json"])
         .output()
         .expect("spawn do-harness version --format json");

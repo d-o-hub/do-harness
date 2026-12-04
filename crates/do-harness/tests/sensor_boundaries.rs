@@ -1,5 +1,8 @@
 //! Adversarial execution and managed-path acceptance cases.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#[path = "support/bin.rs"]
+mod bin;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -7,8 +10,7 @@ const MAX_DIAGNOSTIC: usize = 8192;
 const STABILITY_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
 fn verify(root: &Path) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    bin::harness()
         .arg("--root")
         .arg(root)
         .args(["verify", "--format", "json", "--strict"])
@@ -52,8 +54,7 @@ fn secret_values_never_enter_failure_tails_or_evidence() {
     )
     .unwrap();
     let secret = "synthetic-secret-never-store";
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(dir.path())
         .args(["verify", "--strict", "--record"])
@@ -153,8 +154,7 @@ fn environment_policy_is_explicit_and_backward_compatible() {
                 ""
             },
         );
-        let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-            .env("LLVM_PROFILE_FILE", "/dev/null")
+        let out = bin::harness()
             .arg("--root")
             .arg(dir.path())
             .arg("verify")
@@ -196,8 +196,7 @@ fn init_refuses_a_symlinked_script_directory_before_writing_outside_root() {
     let root = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink(outside.path(), root.path().join("scripts")).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(root.path())
         .args(["init", "--language", "generic", "--force"])
@@ -226,8 +225,7 @@ fn fail_fast_cancels_the_whole_descendant_tree() {
     std::fs::write(root.path().join("do-harness.toml"),
         "language='generic'\njobs=2\n[[sensors]]\nname='bad'\nargv=['python3','bad.py']\ntimeout=10\n\
          [[sensors]]\nname='long'\nargv=['python3','long.py']\ntimeout=10\n").unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(root.path())
         .args(["verify", "--fail-fast", "--format", "json"])
@@ -270,8 +268,7 @@ fn known_secrets_in_argv_are_redacted_from_persisted_metadata() {
         format!("language='generic'\n[[sensors]]\nname='probe'\nargv={argv}\n"),
     )
     .unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let out = bin::harness()
         .arg("--root")
         .arg(root.path())
         .args(["verify", "--strict"])
@@ -314,8 +311,7 @@ fn status_rejects_a_fifo_instead_of_blocking_on_evidence() {
             .unwrap()
             .success()
     );
-    let mut child = Command::new(env!("CARGO_BIN_EXE_do-harness"))
-        .env("LLVM_PROFILE_FILE", "/dev/null")
+    let mut child = bin::harness()
         .arg("--root")
         .arg(root.path())
         .args(["status", "--set", "verification", "--format", "json"])

@@ -6,7 +6,6 @@
 //! directory, and the invocation cwd's policy must not leak into it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -23,7 +22,7 @@ use support::{git, run};
 /// here depends on the invocation directory, so the command is anchored with
 /// `current_dir` and the caller passes `--root` explicitly where it wants one.
 fn harness(cwd: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    let mut cmd = support::bin::harness();
     support::isolate_command(&mut cmd);
     cmd.current_dir(cwd);
     cmd
