@@ -1,7 +1,7 @@
 # Open work: issues and plan residuals
 
 > **Status:** live — the single queue for "what is left, who can move it, and what proves it".
-> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-02.
+> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-04.
 
 This file exists so the backlog is one list rather than a directory of epics plus a
 GitHub issue tracker. Each row names the evidence that it is still open and the
@@ -13,7 +13,6 @@ or decide a design.
 
 | Item | What remains | Blocked by | Next action |
 | --- | --- | --- | --- |
-| #695 | `dora_sensor` fixture inherits `CARGO_TARGET_DIR`, so it fails for anyone following the documented worktree advice | nothing — code | agent branch `fix/695-dora-target-dir`; scrub the redirect, regression test both directions |
 | #684 | 39 shell-routed sensors; `docs sync` ported natively (branch `issue-684-docs-native`, AGENTS.md version bumped) | the port needs a push/PR/merge cycle | push and merge the `docs sync` slice, then port `docs links` (slugger parity risk) and `docs examples` |
 | #679 | native `release status`/`next` derivation; `prepare`/`eligible` after | nothing — code | agent branch `issue-679-release-derive`; parity table versus `scripts/release-manager.sh` is the acceptance proof |
 | #682 | `do-harness release scaffold` emitting a release workflow | #679 first; boundary decision in `distribution-epic.md` | after #679 lands, write the scaffold against the shipped gate |
@@ -32,6 +31,7 @@ or decide a design.
 - #691 — release gate could not post a receipt. Two causes: a skipped `tag-candidate` disabled the publish chain (#690), and the release-notes step read an undeclared `RELEASE_TAG` (#694). v0.7.0's receipt now exists and `release next` derives `0.8.0`.
 - #692 — `plans/` index omitted eight live records and three status lines were stale (#693).
 - #696 — `pin-project-lite 0.2.17` was yanked, so `audit` failed every push (#697).
+- #695 — the `dora_sensor` fixture no longer inherits `CARGO_TARGET_DIR` (#701).
 
 ## How to use this file
 
