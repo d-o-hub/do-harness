@@ -1,5 +1,5 @@
 ---
-version: 0.4.2
+version: 0.4.3
 ---
 
 # AGENTS.md — Autonomous & Interactive Agent Execution Harness
