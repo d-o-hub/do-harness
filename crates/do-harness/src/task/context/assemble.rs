@@ -232,7 +232,7 @@ async fn guard_rows(
     if matches!(task.status, TaskState::Done | TaskState::Failed) || task.method.is_none() {
         return (Vec::new(), None);
     }
-    let (cfg, bytes) = match crate::config::load_or_default(root) {
+    let (cfg, bytes) = match crate::task::policy_load::load_or_default(root) {
         Ok(loaded) => loaded,
         Err(error) => {
             eprintln!("warning: {error}");

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::{Config, parse_at, rust_default};
+use crate::config::{Config, parse_at, rust_default};
 
 /// Why `do-harness.toml` could not be turned into a [`Config`].
 #[derive(Debug)]
@@ -49,5 +49,5 @@ pub(crate) fn load_or_default(root: &Path) -> Result<(Config, Option<Vec<u8>>), 
 }
 
 #[cfg(test)]
-#[path = "policy_tests.rs"]
+#[path = "policy_load_tests.rs"]
 mod tests;
