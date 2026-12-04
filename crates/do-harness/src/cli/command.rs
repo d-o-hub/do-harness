@@ -362,6 +362,11 @@ pub enum Command {
         #[command(subcommand)]
         action: super::ReleaseAction,
     },
+    /// Verify the CLI-generated documentation blocks; `--write` rewrites them.
+    Docs {
+        #[command(subcommand)]
+        action: super::DocsAction,
+    },
     /// Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act.
     Compliance {
         /// Filter framework (owasp, nist, eu, soc; hyphenated ids accepted).

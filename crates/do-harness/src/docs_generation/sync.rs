@@ -1,10 +1,12 @@
 //! The maintenance check: generated blocks versus committed files.
 //!
-//! `cargo test` runs [`generated_docs_are_in_sync`] in check mode: every
-//! generated region is compared byte-for-byte (after newline normalization)
-//! with what the CLI renders right now, so a deleted section, a stale row, or
-//! an option that moved to another command fails the sensor. Setting
-//! `DO_HARNESS_DOCS_WRITE=1` rewrites the regions in place; CI refuses to
+//! Every generated region is compared byte-for-byte (after newline
+//! normalization) with what the CLI renders right now, so a deleted section, a
+//! stale row, or an option that moved to another command fails the gate.
+//! [`super::command::run_contract`] is the single entry point: the native
+//! `do-harness docs sync` subcommand and the unit test
+//! [`generated_docs_are_in_sync`] both call it, so the CLI and `cargo test`
+//! cannot disagree. Writing rewrites the regions in place; CI refuses to
 //! write, and structurally missing or obsolete regions are never inserted or
 //! deleted automatically — the report names the exact section instead.
 
@@ -12,7 +14,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use super::contract::{self, CliContract};
+#[cfg(test)]
+use super::contract;
+use super::contract::CliContract;
 use super::markers;
 use super::render;
 
@@ -29,9 +33,14 @@ pub const GLOBALS_REGION: &str = "cli-globals";
 /// Region id prefix of the per-command blocks in the CLI reference.
 pub const COMMAND_REGION_PREFIX: &str = "cli-contract ";
 /// Environment variable that switches the maintenance test to update mode.
+///
+/// `do-harness docs sync --write` is the shipped surface; the variable stays as
+/// the compatibility path `scripts/docs.py sync --write` uses, so only the
+/// maintenance test reads it.
+#[cfg(test)]
 pub const WRITE_ENV: &str = "DO_HARNESS_DOCS_WRITE";
 /// The exact command that repairs content drift.
-pub const REPAIR_COMMAND: &str = "python3 scripts/docs.py sync --write";
+pub const REPAIR_COMMAND: &str = "do-harness docs sync --write";
 
 /// One expected region (or whole file) and its rendered content.
 #[derive(Debug, Clone)]
@@ -76,6 +85,8 @@ pub fn expectations(contract: &CliContract) -> Vec<Expectation> {
 /// One problem found in a committed artifact.
 #[derive(Debug)]
 pub enum Issue {
+    /// The contract recorded no command paths, so nothing could be compared.
+    NoCommands,
     /// The file does not exist under the repository root.
     MissingFile { file: String, detail: String },
     /// The marker pairs could not be parsed.
@@ -101,6 +112,9 @@ impl Issue {
 
     fn describe(&self) -> String {
         match self {
+            Self::NoCommands => String::from(
+                "the contract recorded no command paths — refusing to report a pass that compared nothing",
+            ),
             Self::MissingFile { file, detail } => format!("{file}: cannot be read ({detail})"),
             Self::Malformed { file, detail } => format!("{file}: {detail}"),
             Self::MissingRegion { file, region } => format!(
@@ -130,12 +144,19 @@ impl Issue {
 /// The result of one check run.
 #[derive(Debug, Default)]
 pub struct Report {
+    /// How many generated blocks the run set out to compare; the pass message
+    /// names it so a verdict that covered nothing cannot read as green.
+    pub checked: usize,
     /// Everything that does not match, in file order.
     pub issues: Vec<Issue>,
 }
 
 impl Report {
-    /// True when the committed artifacts match the CLI.
+    /// True when every compared block matched.
+    ///
+    /// A contract that recorded no command paths is an issue of its own
+    /// ([`Issue::NoCommands`]), so an empty walk can never read as a pass
+    /// (`AGENTS.md` §4, "No Vacuous Gates").
     pub fn is_clean(&self) -> bool {
         self.issues.is_empty()
     }
@@ -189,11 +210,9 @@ impl Report {
 }
 
 /// Checks every committed artifact against the current CLI definitions.
-pub fn check(root: &Path) -> Report {
-    check_contract(root, &contract::build())
-}
-
-/// Checks against an explicitly supplied contract (fixtures reuse this).
+///
+/// [`super::command::run_contract`] is the caller: the native `docs sync`
+/// subcommand and the maintenance test both go through it.
 pub fn check_contract(root: &Path, contract: &CliContract) -> Report {
     let expectations = expectations(contract);
     let mut files: Vec<&'static str> = Vec::new();
@@ -202,7 +221,13 @@ pub fn check_contract(root: &Path, contract: &CliContract) -> Report {
             files.push(expectation.file);
         }
     }
-    let mut report = Report::default();
+    let mut report = Report {
+        checked: expectations.len(),
+        ..Report::default()
+    };
+    if contract.commands.is_empty() {
+        report.issues.push(Issue::NoCommands);
+    }
     for file in files {
         let expected: Vec<&Expectation> = expectations
             .iter()
@@ -362,39 +387,25 @@ fn write_through_symlinks(path: &Path, content: &str) -> Result<(), String> {
     fs::write(&target, content).map_err(|err| format!("{}: {err}", target.display()))
 }
 
-/// The maintenance gate: check by default, update under [`WRITE_ENV`].
+/// The maintenance gate: [`super::command::run_contract`], the exact entry
+/// point `do-harness docs sync` runs, so the test and the command can never
+/// disagree about what "in sync" means.
 #[test]
 fn generated_docs_are_in_sync() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let write = std::env::var(WRITE_ENV).is_ok_and(|value| !value.is_empty() && value != "0");
-    assert!(
-        !(write && ci_is_set()),
-        "refusing to write generated documentation while CI is set"
-    );
-    let report = check(&root);
-    if !write {
-        assert!(report.is_clean(), "{}", report.message());
-        return;
-    }
-    match report.apply(&root) {
-        Ok(changed) if changed.is_empty() => println!("generated documentation is already in sync"),
-        Ok(changed) => {
-            println!("updated {} generated region(s):", changed.len());
-            for item in &changed {
-                println!("  {item}");
-            }
-            let verification = check(&root);
-            assert!(
-                verification.is_clean(),
-                "post-write verification failed:\n{}",
-                verification.message()
-            );
-        }
-        Err(message) => panic!("{message}"),
+    let mode = if write {
+        super::command::Mode::Write
+    } else {
+        super::command::Mode::Check
+    };
+    match super::command::run_contract(&root, &contract::build(), mode, ci_is_set()) {
+        Ok(message) => println!("{message}"),
+        Err(error) => panic!("{error}"),
     }
 }
 
 /// Whether the environment marks this run as CI (writes are refused there).
-fn ci_is_set() -> bool {
+pub(super) fn ci_is_set() -> bool {
     std::env::var("CI").is_ok_and(|value| !value.is_empty() && value != "0" && value != "false")
 }

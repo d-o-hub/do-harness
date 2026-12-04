@@ -8,6 +8,7 @@ use clap::{Parser, ValueHint};
 
 mod actions;
 mod command;
+mod docs_actions;
 mod learn;
 mod release_actions;
 pub use actions::VerifyArgs;
@@ -17,6 +18,7 @@ pub use actions::{
     NewSensorArgs, PrAction, SensorAction, SetupAction, SkillsAction, TaskAction, TraceAction,
 };
 pub use command::Command;
+pub use docs_actions::DocsAction;
 pub use learn::LearnArgs;
 pub use release_actions::{NotesAction, ReleaseAction};
 

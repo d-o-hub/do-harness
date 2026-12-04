@@ -35,7 +35,6 @@ mod diag;
 mod dispatch;
 mod distill;
 mod distill_strikes;
-#[cfg(test)]
 mod docs_generation;
 mod doctor;
 mod dora;
