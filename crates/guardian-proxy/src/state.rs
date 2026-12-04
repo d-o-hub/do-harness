@@ -42,7 +42,7 @@ impl AppState {
     /// Creates state from a mediator.
     #[must_use]
     pub fn new(mediator: Arc<ProxyMediator>) -> Self {
-        let client = match upstream_client() {
+        let client = match upstream_client(mediator.allow_private_upstreams()) {
             Ok(client) => client,
             Err(err) => return Self::degraded(err.to_string()),
         };
@@ -64,7 +64,7 @@ impl AppState {
     /// Creates state with audit log.
     #[must_use]
     pub fn with_audit(mediator: Arc<ProxyMediator>, audit: AuditLog) -> Self {
-        let client = match upstream_client() {
+        let client = match upstream_client(mediator.allow_private_upstreams()) {
             Ok(client) => client,
             Err(err) => return Self::degraded(err.to_string()),
         };
@@ -142,7 +142,7 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 /// forwarding without [`REQUEST_TIMEOUT`]. There is deliberately no fallback to
 /// [`reqwest::Client::new`] here — it carries no timeout at all and panics on
 /// the same failure, so it would only have hidden the loss of the timeout.
-fn upstream_client() -> crate::error::Result<reqwest::Client> {
+pub(crate) fn upstream_client(allow_private: bool) -> crate::error::Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(REQUEST_TIMEOUT)
         // Fail-closed SSRF: the configured upstream is validated syntactically,
@@ -150,6 +150,11 @@ fn upstream_client() -> crate::error::Result<reqwest::Client> {
         // answering `302 -> http://169.254.169.254/` would be followed to a
         // target the guard never saw. Refuse to follow redirects at all.
         .redirect(reqwest::redirect::Policy::none())
+        // Connect-time half of the guard: a hostname is judged by the
+        // addresses it resolves to, not by its spelling.
+        .dns_resolver(std::sync::Arc::new(crate::resolver::GuardedResolver::new(
+            allow_private,
+        )))
         .build()
         .map_err(|err| {
             crate::error::GuardianError::Config(format!("upstream client build failed: {err}"))
@@ -165,7 +170,7 @@ fn upstream_client() -> crate::error::Result<reqwest::Client> {
 /// the timed builder, since a non-`Option` client field has no safer value to
 /// fall back to.
 fn degraded_client() -> reqwest::Client {
-    match upstream_client() {
+    match upstream_client(false) {
         Ok(client) => client,
         Err(err) => {
             eprintln!("guardian-proxy: degraded client build failed ({err})");
