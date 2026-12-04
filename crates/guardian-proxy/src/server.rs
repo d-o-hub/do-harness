@@ -197,13 +197,37 @@ async fn metrics_handler(State(state): State<AppState>, headers: HeaderMap) -> R
     Json(state.metrics.snapshot()).into_response()
 }
 
+/// Whether a decision reached the audit log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AuditOutcome {
+    /// The record was appended.
+    Recorded,
+    /// No log is configured, or the append failed.
+    Unrecorded,
+}
+
+/// True when an allowed call must be refused: `audit_required` is set and its
+/// decision was not recorded. Counts the refusal. A denied call never needs
+/// this, because it is already refused.
+pub(crate) fn refuse_unaudited(state: &AppState, outcome: AuditOutcome) -> bool {
+    let refuse = state.audit_required && outcome == AuditOutcome::Unrecorded;
+    if refuse {
+        state.metrics.inc_audit_refused();
+    }
+    refuse
+}
+
+/// Generic client message for a call refused over a failed audit write; the
+/// cause is logged server-side by [`record_audit`].
+pub(crate) const AUDIT_REFUSED_MESSAGE: &str = "audit unavailable; call refused";
+
 pub(crate) async fn record_audit(
     state: &AppState,
     call: &McpLikeToolCall,
     decision: &crate::ForwardDecision,
-) {
+) -> AuditOutcome {
     let Some(audit) = state.audit.clone() else {
-        return;
+        return AuditOutcome::Unrecorded;
     };
     // The audit log uses synchronous std::fs; append it on a blocking thread
     // so the current-thread executor is never stalled by disk I/O.
@@ -219,17 +243,23 @@ pub(crate) async fn record_audit(
         guard.append(&call, &decision, policy_sha256.as_deref())
     })
     .await;
-    match written {
-        Ok(Ok(_record)) => {}
+    let outcome = match written {
+        Ok(Ok(_record)) => AuditOutcome::Recorded,
         Ok(Err(err)) => {
             state.metrics.inc_audit_write_failure();
             eprintln!("guardian-proxy: ALERT: audit append failed: {err}");
+            AuditOutcome::Unrecorded
         }
         Err(join_err) => {
             state.metrics.inc_audit_write_failure();
             eprintln!("guardian-proxy: ALERT: audit task failed: {join_err}");
+            AuditOutcome::Unrecorded
         }
-    }
+    };
+    state
+        .audit_last_ok
+        .store(outcome == AuditOutcome::Recorded, std::sync::atomic::Ordering::Relaxed);
+    outcome
 }
 
 async fn tool_call_handler(

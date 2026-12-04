@@ -93,6 +93,7 @@ impl ProxyMediator {
     pub fn new(config: ProxyConfig) -> Result<Self> {
         validate_upstream(&config)?;
         validate_credentials(&config)?;
+        validate_audit(&config)?;
         let policy = match &config.policy_file {
             Some(path) => Some(load_policy(std::path::Path::new(path))?),
             None => None,
@@ -134,6 +135,12 @@ impl ProxyMediator {
     #[must_use]
     pub fn allow_private_upstreams(&self) -> bool {
         self.config.allow_private_upstreams
+    }
+
+    /// Whether an allowed call is refused when its audit write fails.
+    #[must_use]
+    pub fn audit_required(&self) -> bool {
+        self.config.audit_required
     }
 
     /// Returns the browser origins allowed on the MCP endpoint.
@@ -210,6 +217,17 @@ fn validate_credentials(config: &ProxyConfig) -> Result<()> {
                 "{field} must not be empty"
             )));
         }
+    }
+    Ok(())
+}
+
+/// Rejects `audit_required` without an `audit_log`: there would be nothing to
+/// require, and the setting would silently do nothing.
+fn validate_audit(config: &ProxyConfig) -> Result<()> {
+    if config.audit_required && config.audit_log.is_none() {
+        return Err(crate::error::GuardianError::Config(
+            "audit_required needs audit_log to be set".to_string(),
+        ));
     }
     Ok(())
 }
