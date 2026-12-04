@@ -70,4 +70,5 @@ off). Expose via `GET /metrics`; counters never change routing.
 ## Gotchas
 - By default an audit failure must not flip the decision — count it, return the original. The only exception is opt-in `audit_required`, and only for an `Allow`: it turns a failed write into a refusal, never into an allow, so it can only make the proxy stricter.
 - Validate `params`: non-object JSON is `Deny`, not a forwarded call.
+- Never put upstream, transport or mediator error text in a client response (it can carry URLs with credentials, paths and stack traces): return a fixed phrase and log the detail with control characters escaped and the URL stripped. Policy-authored deny reasons are the exception, since they are written for the caller.
 - `deny_unknown_fields` on config and call types for forward compatibility.

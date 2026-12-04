@@ -359,6 +359,7 @@ async fn denied_call_maps_to_tool_error_with_audit() {
 }
 
 mod audit_required;
+mod generic_errors;
 mod security;
 
 /// Adds `Authorization: Bearer <token>` to an existing MCP request.
