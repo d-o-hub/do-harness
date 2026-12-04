@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use axum::http::HeaderMap;
@@ -36,6 +37,11 @@ pub struct AppState {
     pub ingress_token: Option<String>,
     /// Browser origins allowed on the MCP endpoint (RFC 6454 match).
     pub allowed_origins: Vec<String>,
+    /// Refuse an allowed call whose audit write fails (`audit_required`).
+    pub audit_required: bool,
+    /// Outcome of the most recent audit write; `/health` reports it, and the
+    /// next successful write clears it, so it recovers with the disk.
+    pub audit_last_ok: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -48,6 +54,7 @@ impl AppState {
         };
         let upstream = mediator.upstream().to_string();
         let allowed_origins = mediator.allowed_origins().to_vec();
+        let audit_required = mediator.audit_required();
         Self {
             mediator: Some(mediator),
             upstream,
@@ -58,6 +65,8 @@ impl AppState {
             metrics_token: None,
             ingress_token: None,
             allowed_origins,
+            audit_required,
+            audit_last_ok: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -70,6 +79,7 @@ impl AppState {
         };
         let upstream = mediator.upstream().to_string();
         let allowed_origins = mediator.allowed_origins().to_vec();
+        let audit_required = mediator.audit_required();
         Self {
             mediator: Some(mediator),
             upstream,
@@ -80,6 +90,8 @@ impl AppState {
             metrics_token: None,
             ingress_token: None,
             allowed_origins,
+            audit_required,
+            audit_last_ok: Arc::new(AtomicBool::new(true)),
         }
     }
 
@@ -96,6 +108,8 @@ impl AppState {
             metrics_token: None,
             ingress_token: None,
             allowed_origins: crate::default_allowed_origins(),
+            audit_required: false,
+            audit_last_ok: Arc::new(AtomicBool::new(true)),
         }
     }
 

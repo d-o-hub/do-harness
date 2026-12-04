@@ -92,6 +92,7 @@ fn test_mediator_with_origins(upstream: &str, allowed_origins: Vec<String>) -> A
         ingress_token: None,
         policy_file: None,
         allowed_origins,
+        audit_required: false,
     };
     Arc::new(ProxyMediator::new(config).expect("mediator"))
 }
@@ -357,6 +358,7 @@ async fn denied_call_maps_to_tool_error_with_audit() {
     assert!(contents.contains(r#""decision":"deny""#), "{contents}");
 }
 
+mod audit_required;
 mod security;
 
 /// Adds `Authorization: Bearer <token>` to an existing MCP request.
