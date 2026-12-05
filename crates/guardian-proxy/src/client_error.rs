@@ -82,7 +82,12 @@ mod tests {
         // be reclaimed by any process or sibling test between the release and
         // the connect — a race that made this assertion a coin flip under two
         // concurrent verifies (measured 2026-12-05).
-        let url = "http://user:s3cret@127.0.0.1:1/private/path".to_owned();
+        //
+        // The scheme is irrelevant here because the connection is refused
+        // before any handshake, and `https` keeps the fixture honest: a
+        // cleartext URL literal is what `rust/non-https-url` reports, and the
+        // test is about error rendering, not about choosing a transport.
+        let url = "https://user:s3cret@127.0.0.1:1/private/path".to_owned();
         let error = reqwest::Client::new()
             .get(url)
             .send()
