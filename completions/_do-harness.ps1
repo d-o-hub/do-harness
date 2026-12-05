@@ -1425,7 +1425,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('pr', 'pr', [CompletionResultType]::ParameterValue, 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns')
-            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event')
+            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read one agent CLI''s session counters read-only, print the report, and record a metrics event')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1448,7 +1448,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;metrics;tokens' {
-            [CompletionResult]::new('--db', '--db', [CompletionResultType]::ParameterName, '`OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`)')
+            [CompletionResult]::new('--source', '--source', [CompletionResultType]::ParameterName, 'Which CLI''s counters to read')
+            [CompletionResult]::new('--store', '--store', [CompletionResultType]::ParameterName, 'Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`)')
+            [CompletionResult]::new('--db', '--db', [CompletionResultType]::ParameterName, 'Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`)')
             [CompletionResult]::new('--session', '--session', [CompletionResultType]::ParameterName, 'Restrict to one session id (repeatable)')
             [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'Cap the number of sessions (default 1, or 20 with --all)')
             [CompletionResult]::new('--directory', '--directory', [CompletionResultType]::ParameterName, 'Filter sessions by directory instead of the current one')
@@ -1461,15 +1463,15 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
-            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
-            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
         'do-harness;metrics;help' {
             [CompletionResult]::new('pr', 'pr', [CompletionResultType]::ParameterValue, 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns')
-            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event')
+            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read one agent CLI''s session counters read-only, print the report, and record a metrics event')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -2474,7 +2476,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;help;metrics' {
             [CompletionResult]::new('pr', 'pr', [CompletionResultType]::ParameterValue, 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns')
-            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event')
+            [CompletionResult]::new('tokens', 'tokens', [CompletionResultType]::ParameterValue, 'Agent token usage: read one agent CLI''s session counters read-only, print the report, and record a metrics event')
             break
         }
         'do-harness;help;metrics;pr' {

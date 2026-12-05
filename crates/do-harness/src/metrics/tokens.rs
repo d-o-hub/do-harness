@@ -1,13 +1,15 @@
 //! `do-harness metrics tokens` — record agent token usage as a metrics
 //! event.
 //!
-//! Port of the retired `scripts/token-usage.py`: reads the `OpenCode` session
-//! database **read-only** (`connect_read_only`, so every write fails rather
-//! than creating a second writer against a live database), selects one
-//! session (or several), prints the report, and writes an AGENTS.md section 6
-//! metrics event under `.agents/events/YYYY/MM/DD/` so usage can be compared
-//! across sessions later. Cost is deliberately not recorded — these events
-//! count tokens, not money.
+//! Two agent CLIs are readable, selected with `--source`: `OpenCode` (a local
+//! `SQLite` session database) and `Vibe` (per-session JSON summaries, see
+//! [`tokens_vibe`]). Both are read **read-only** — `connect_read_only` fails
+//! every write on the database, and the `Vibe` reader only reads summary files
+//! — so neither can create a second writer against a live session. The command
+//! prints the report and writes an AGENTS.md section 6 metrics event under
+//! `.agents/events/YYYY/MM/DD/` so usage can be compared across sessions and
+//! across CLIs. Cost is deliberately not recorded — these events count tokens,
+//! not money.
 
 use std::path::{Path, PathBuf};
 
@@ -61,17 +63,80 @@ pub struct Usage {
 /// The whole report: selected sessions plus summed totals.
 #[derive(Debug, Serialize)]
 pub struct TokenReport {
+    /// The CLI the counters came from: `opencode` or `vibe`.
+    pub source: &'static str,
     /// Sessions newest first.
     pub sessions: Vec<SessionUsage>,
     /// Summed counters.
     pub totals: Usage,
 }
 
+/// Which agent CLI's counters to read.
+///
+/// The two stores report different cache semantics, so the source is recorded
+/// with every report: `OpenCode` bills cache reads as extra prompt tokens,
+/// `Vibe` counts them inside its input.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum TokenSource {
+    /// The `OpenCode` session database.
+    #[default]
+    Opencode,
+    /// `Vibe` session summary files.
+    Vibe,
+}
+
+impl TokenSource {
+    /// The short name a report records.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Opencode => "opencode",
+            Self::Vibe => "vibe",
+        }
+    }
+
+    /// The provenance line a persisted metrics event records.
+    #[must_use]
+    fn event_source(self) -> &'static str {
+        match self {
+            Self::Opencode => "do-harness metrics tokens (OpenCode session_v2 counters, read-only)",
+            Self::Vibe => {
+                "do-harness metrics tokens (Vibe listing-summary.json counters, read-only)"
+            }
+        }
+    }
+
+    /// What `total` and the cache columns mean for this source.
+    ///
+    /// Recorded with the event so a later comparison cannot read an `OpenCode`
+    /// cache-read column as if it were a `Vibe` one.
+    #[must_use]
+    fn notes(self) -> &'static str {
+        match self {
+            Self::Opencode => {
+                "total is input+output only; reasoning is a subset of output and cache \
+                 reads/writes bill separately, so neither is folded into total. OpenCode \
+                 reports cache reads as additional prompt tokens."
+            }
+            Self::Vibe => {
+                "total is input+output only; Vibe counts cached input *inside* inputTokens, \
+                 so cache_read records that subset for information and is never added to \
+                 total. OpenCode reports cache reads as additional prompt tokens, so compare \
+                 total across CLIs, not cache_read."
+            }
+        }
+    }
+}
+
 /// Options for one token-usage pass.
 #[derive(Debug, Clone)]
 pub struct TokenOpts {
-    /// `OpenCode` database path (default: `$XDG_DATA_HOME/opencode/opencode.db`).
-    pub db: Option<PathBuf>,
+    /// Which CLI's counters to read.
+    pub source: TokenSource,
+    /// Session store path. Defaults per source: the `OpenCode` database
+    /// (`$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs
+    /// directory (`$VIBE_HOME/logs/session`).
+    pub store: Option<PathBuf>,
     /// Restrict to these session ids (repeatable).
     pub sessions: Vec<String>,
     /// Report every session in the directory, newest first.
@@ -110,27 +175,37 @@ pub fn default_db_path() -> PathBuf {
 /// Returns [`CliError::Usage`] when the database cannot be opened read-only
 /// and [`CliError::Verify`] when no session matched the selection.
 pub async fn run(root: &Path, opts: &TokenOpts, format: Format) -> Result<(), CliError> {
-    let db = opts.db.clone().unwrap_or_else(default_db_path);
-    let conn = do_harness_db::connect_read_only(&db)
-        .await
-        .map_err(|error| {
-            CliError::Usage(anyhow::anyhow!(
-                "cannot open {} read-only: {error}",
-                db.display()
-            ))
-        })?;
+    let store = opts.store.clone().unwrap_or_else(|| match opts.source {
+        TokenSource::Opencode => default_db_path(),
+        TokenSource::Vibe => super::tokens_vibe::default_store(),
+    });
     let directory = opts.directory.clone().or_else(|| {
         std::env::current_dir()
             .ok()
             .map(|p| p.display().to_string())
     });
-    let report = select(&conn, opts, directory.as_deref())
-        .await
-        .map_err(CliError::Usage)?;
+    let report = match opts.source {
+        TokenSource::Opencode => {
+            let conn = do_harness_db::connect_read_only(&store)
+                .await
+                .map_err(|error| {
+                    CliError::Usage(anyhow::anyhow!(
+                        "cannot open {} read-only: {error}",
+                        store.display()
+                    ))
+                })?;
+            select(&conn, opts, directory.as_deref())
+                .await
+                .map_err(CliError::Usage)?
+        }
+        TokenSource::Vibe => super::tokens_vibe::select(&store, opts, directory.as_deref())
+            .map_err(CliError::Usage)?,
+    };
     if report.sessions.is_empty() {
         return Err(CliError::Verify(anyhow::anyhow!(
-            "no sessions matched (db={}, sessions={})",
-            db.display(),
+            "no sessions matched (source={}, store={}, sessions={})",
+            opts.source.as_str(),
+            store.display(),
             opts.sessions.join(",")
         )));
     }
@@ -148,7 +223,7 @@ pub async fn run(root: &Path, opts: &TokenOpts, format: Format) -> Result<(), Cl
     if opts.report_only {
         return Ok(());
     }
-    write_event(root, &report, opts.out.as_deref()).map_err(CliError::Usage)?;
+    write_event(root, &report, opts.out.as_deref(), opts.source).map_err(CliError::Usage)?;
     Ok(())
 }
 
@@ -200,7 +275,11 @@ async fn select(
         totals.cache_write += session.usage.cache_write;
         totals.total += session.usage.total;
     }
-    Ok(TokenReport { sessions, totals })
+    Ok(TokenReport {
+        source: TokenSource::Opencode.as_str(),
+        sessions,
+        totals,
+    })
 }
 
 fn row_usage(row: &do_harness_db::Row) -> Result<SessionUsage> {
@@ -226,7 +305,7 @@ fn row_usage(row: &do_harness_db::Row) -> Result<SessionUsage> {
 }
 
 /// UTC ISO-8601 rendering of a millisecond epoch, without a date dependency.
-fn iso(ms: Option<i64>) -> Option<String> {
+pub(super) fn iso(ms: Option<i64>) -> Option<String> {
     let ms = ms?;
     let seconds = ms.div_euclid(1000);
     let days = seconds.div_euclid(86_400);
@@ -258,7 +337,10 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 fn render_text(report: &TokenReport) -> String {
-    let mut lines = Vec::new();
+    let mut lines = vec![format!(
+        "source      {} (cache_read semantics differ per CLI; compare total)",
+        report.source
+    )];
     for session in &report.sessions {
         let u = &session.usage;
         lines.push(format!(
@@ -302,7 +384,12 @@ struct TokenEvent<'a> {
     notes: &'static str,
 }
 
-fn write_event(root: &Path, report: &TokenReport, out: Option<&Path>) -> Result<()> {
+pub(super) fn write_event(
+    root: &Path,
+    report: &TokenReport,
+    out: Option<&Path>,
+    source: TokenSource,
+) -> Result<()> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .context("clock before the epoch")?;
@@ -341,10 +428,9 @@ fn write_event(root: &Path, report: &TokenReport, out: Option<&Path>) -> Result<
                 )
             },
         ),
-        source: "do-harness metrics tokens (OpenCode session_v2 counters, read-only)",
+        source: source.event_source(),
         usage: report,
-        notes: "total is input+output only; reasoning is a subset of output and cache \
-                reads/writes bill separately, so neither is folded into total.",
+        notes: source.notes(),
     };
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)

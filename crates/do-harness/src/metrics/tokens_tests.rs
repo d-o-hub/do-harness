@@ -52,7 +52,8 @@ async fn scratch_opencode_db(dir: &Path) -> PathBuf {
 
 fn opts(db: PathBuf, sessions: Vec<String>, all: bool, limit: Option<usize>) -> TokenOpts {
     TokenOpts {
-        db: Some(db),
+        source: TokenSource::Opencode,
+        store: Some(db),
         sessions,
         all,
         limit,
@@ -115,7 +116,7 @@ async fn the_report_writes_a_dated_event_file() {
     .unwrap();
     let root = dir.path().join("repo");
     std::fs::create_dir_all(&root).unwrap();
-    write_event(&root, &report, None).unwrap();
+    write_event(&root, &report, None, TokenSource::Opencode).unwrap();
     let events = root.join(".agents").join("events");
     let mut found = 0;
     let mut queue = vec![events];
@@ -137,6 +138,7 @@ async fn the_report_writes_a_dated_event_file() {
 #[test]
 fn the_text_report_names_every_session_and_the_totals() {
     let report = TokenReport {
+        source: "opencode",
         sessions: vec![SessionUsage {
             id: "ses_a".to_owned(),
             title: Some("t".to_owned()),

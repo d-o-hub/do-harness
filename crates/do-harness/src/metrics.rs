@@ -2,6 +2,7 @@
 
 pub mod pr_loop;
 pub mod tokens;
+mod tokens_vibe;
 
 use std::path::Path;
 
@@ -127,7 +128,8 @@ pub async fn dispatch(
         return pr_loop::run(root, &opts, format);
     }
     if let Some(MetricsAction::Tokens {
-        db,
+        source,
+        store,
         sessions,
         all,
         limit,
@@ -151,7 +153,8 @@ pub async fn dispatch(
             )));
         }
         let opts = tokens::TokenOpts {
-            db,
+            source,
+            store,
             sessions,
             all,
             limit,

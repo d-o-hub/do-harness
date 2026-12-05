@@ -129,12 +129,16 @@ pub enum MetricsAction {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Agent token usage: read the `OpenCode` session counters read-only,
+    /// Agent token usage: read one agent CLI's session counters read-only,
     /// print the report, and record a metrics event.
     Tokens {
-        /// `OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`).
-        #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
-        db: Option<PathBuf>,
+        /// Which CLI's counters to read.
+        #[arg(long, value_enum, default_value_t = crate::metrics::tokens::TokenSource::Opencode)]
+        source: crate::metrics::tokens::TokenSource,
+        /// Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`)
+        /// or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`).
+        #[arg(long, visible_alias = "db", value_name = "PATH", value_hint = clap::ValueHint::AnyPath)]
+        store: Option<PathBuf>,
         /// Restrict to one session id (repeatable).
         #[arg(long = "session", value_name = "ID")]
         sessions: Vec<String>,
