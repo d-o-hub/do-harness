@@ -1299,7 +1299,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
             cand pr 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
-            cand tokens 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
+            cand tokens 'Agent token usage: read one agent CLI''s session counters read-only, print the report, and record a metrics event'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;metrics;pr'= {
@@ -1320,7 +1320,9 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
         }
         &'do-harness;metrics;tokens'= {
-            cand --db '`OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`)'
+            cand --source 'Which CLI''s counters to read'
+            cand --store 'Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`)'
+            cand --db 'Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`)'
             cand --session 'Restrict to one session id (repeatable)'
             cand --limit 'Cap the number of sessions (default 1, or 20 with --all)'
             cand --directory 'Filter sessions by directory instead of the current one'
@@ -1333,14 +1335,14 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand --dry-run 'Dry run without side effects'
-            cand -h 'Print help'
-            cand --help 'Print help'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
             cand -V 'Print version'
             cand --version 'Print version'
         }
         &'do-harness;metrics;help'= {
             cand pr 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
-            cand tokens 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
+            cand tokens 'Agent token usage: read one agent CLI''s session counters read-only, print the report, and record a metrics event'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;metrics;help;pr'= {
@@ -2209,7 +2211,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;help;metrics'= {
             cand pr 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
-            cand tokens 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
+            cand tokens 'Agent token usage: read one agent CLI''s session counters read-only, print the report, and record a metrics event'
         }
         &'do-harness;help;metrics;pr'= {
         }

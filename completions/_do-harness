@@ -1728,7 +1728,10 @@ json\:"Machine-readable JSON output"))' \
 ;;
 (tokens)
 _arguments "${_arguments_options[@]}" : \
-'--db=[\`OpenCode\` database (default\: \`\$XDG_DATA_HOME/opencode/opencode.db\`)]:FILE:_files' \
+'--source=[Which CLI'\''s counters to read]:SOURCE:((opencode\:"The \`OpenCode\` session database"
+vibe\:"\`Vibe\` session summary files"))' \
+'--store=[Session store\: the \`OpenCode\` database (default \`\$XDG_DATA_HOME/opencode/opencode.db\`) or the \`Vibe\` session logs directory (default \`\$VIBE_HOME/logs/session\`)]:PATH:_files' \
+'--db=[Session store\: the \`OpenCode\` database (default \`\$XDG_DATA_HOME/opencode/opencode.db\`) or the \`Vibe\` session logs directory (default \`\$VIBE_HOME/logs/session\`)]:PATH:_files' \
 '*--session=[Restrict to one session id (repeatable)]:ID:_default' \
 '--limit=[Cap the number of sessions (default 1, or 20 with --all)]:N:_default' \
 '--directory=[Filter sessions by directory instead of the current one]:DIR:_files -/' \
@@ -1741,8 +1744,8 @@ _arguments "${_arguments_options[@]}" : \
 '-q[Suppress PASS/WARN verdict lines and the success footer]' \
 '--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
 '--dry-run[Dry run without side effects]' \
-'-h[Print help]' \
-'--help[Print help]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
 '-V[Print version]' \
 '--version[Print version]' \
 && ret=0
@@ -3990,7 +3993,7 @@ _do-harness__subcmd__help__subcmd__man_commands() {
 _do-harness__subcmd__help__subcmd__metrics_commands() {
     local commands; commands=(
 'pr:PR-loop measures\: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns' \
-'tokens:Agent token usage\: read the \`OpenCode\` session counters read-only, print the report, and record a metrics event' \
+'tokens:Agent token usage\: read one agent CLI'\''s session counters read-only, print the report, and record a metrics event' \
     )
     _describe -t commands 'do-harness help metrics commands' commands "$@"
 }
@@ -4509,7 +4512,7 @@ _do-harness__subcmd__man_commands() {
 _do-harness__subcmd__metrics_commands() {
     local commands; commands=(
 'pr:PR-loop measures\: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns' \
-'tokens:Agent token usage\: read the \`OpenCode\` session counters read-only, print the report, and record a metrics event' \
+'tokens:Agent token usage\: read one agent CLI'\''s session counters read-only, print the report, and record a metrics event' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'do-harness metrics commands' commands "$@"
@@ -4518,7 +4521,7 @@ _do-harness__subcmd__metrics_commands() {
 _do-harness__subcmd__metrics__subcmd__help_commands() {
     local commands; commands=(
 'pr:PR-loop measures\: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns' \
-'tokens:Agent token usage\: read the \`OpenCode\` session counters read-only, print the report, and record a metrics event' \
+'tokens:Agent token usage\: read one agent CLI'\''s session counters read-only, print the report, and record a metrics event' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'do-harness metrics help commands' commands "$@"

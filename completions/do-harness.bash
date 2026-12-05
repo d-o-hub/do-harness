@@ -5900,25 +5900,22 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__metrics__subcmd__tokens)
-            opts="-q -h -V --db --session --all --limit --directory --out --report --root --config --quiet --output --dry-run --help --version"
+            opts="-q -h -V --source --db --store --session --all --limit --directory --out --report --root --config --quiet --output --dry-run --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                --db)
-                    local oldifs
-                    if [ -n "${IFS+x}" ]; then
-                        oldifs="$IFS"
-                    fi
-                    IFS=$'\n'
+                --source)
+                    COMPREPLY=($(compgen -W "opencode vibe" -- "${cur}"))
+                    return 0
+                    ;;
+                --store)
                     COMPREPLY=($(compgen -f "${cur}"))
-                    if [ -n "${oldifs+x}" ]; then
-                        IFS="$oldifs"
-                    fi
-                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
-                        compopt -o filenames
-                    fi
+                    return 0
+                    ;;
+                --db)
+                    COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
                 --session)

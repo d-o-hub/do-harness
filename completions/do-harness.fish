@@ -906,7 +906,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not _
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not __fish_seen_subcommand_from pr tokens help" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not __fish_seen_subcommand_from pr tokens help" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not __fish_seen_subcommand_from pr tokens help" -f -a "pr" -d 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
-complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not __fish_seen_subcommand_from pr tokens help" -f -a "tokens" -d 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
+complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not __fish_seen_subcommand_from pr tokens help" -f -a "tokens" -d 'Agent token usage: read one agent CLI\'s session counters read-only, print the report, and record a metrics event'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and not __fish_seen_subcommand_from pr tokens help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from pr" -l repo -d 'Repository as OWNER/NAME (any repository the caller can read)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from pr" -l since -d 'Window: a duration (`30d`, `12h`, `2w`) or a date (`YYYY-MM-DD`)' -r
@@ -921,7 +921,9 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fis
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from pr" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from pr" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from pr" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l db -d '`OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l source -d 'Which CLI\'s counters to read' -r -f -a "opencode\t'The `OpenCode` session database'
+vibe\t'`Vibe` session summary files'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l store -l db -d 'Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`)' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l session -d 'Restrict to one session id (repeatable)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l limit -d 'Cap the number of sessions (default 1, or 20 with --all)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l directory -d 'Filter sessions by directory instead of the current one' -r -f -a "(__fish_complete_directories)"
@@ -933,10 +935,10 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fis
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l report -d 'Print the report only; write no event file'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -l dry-run -d 'Dry run without side effects'
-complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from tokens" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from help" -f -a "pr" -d 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
-complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from help" -f -a "tokens" -d 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
+complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from help" -f -a "tokens" -d 'Agent token usage: read one agent CLI\'s session counters read-only, print the report, and record a metrics event'
 complete -c do-harness -n "__fish_do_harness_using_subcommand metrics; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand report" -l format -d 'Output format' -r -f -a "text\t'Human-readable table'
 json\t'Versioned JSON document'
@@ -1400,7 +1402,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from hook" -f -a "diff" -d 'Show diff between installed hooks and current templates'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from doctor" -f -a "pr-policy" -d 'Check repository PR merge policy against configured expectations'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from metrics" -f -a "pr" -d 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
-complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from metrics" -f -a "tokens" -d 'Agent token usage: read the `OpenCode` session counters read-only, print the report, and record a metrics event'
+complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from metrics" -f -a "tokens" -d 'Agent token usage: read one agent CLI\'s session counters read-only, print the report, and record a metrics event'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from sensor" -f -a "new" -d 'Add a validated `[[sensors]]` entry to do-harness.toml'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "sync" -d 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'

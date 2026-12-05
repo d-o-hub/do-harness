@@ -1284,7 +1284,8 @@ usage error (`2`).
 
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
-| `--db <FILE>` | no | — | — | `OpenCode` database (default: `$XDG_DATA_HOME/opencode/opencode.db`) |
+| `--source <SOURCE>` | no | `opencode` | `opencode`, `vibe` | Which CLI's counters to read |
+| `--store <PATH>` | no | — | — | Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`) |
 | `--session <ID>` (repeatable) | no | — | — | Restrict to one session id (repeatable) |
 | `--all` | no | — | — | Report every session in the directory, newest first |
 | `--limit <N>` | no | — | — | Cap the number of sessions (default 1, or 20 with --all) |
@@ -1292,15 +1293,21 @@ usage error (`2`).
 | `--out <FILE>` | no | — | — | Event file path (default: the dated events directory) |
 | `--report` | no | — | — | Print the report only; write no event file |
 <!-- END GENERATED: cli-contract metrics tokens -->
-Record agent token usage as a metrics event. Reads the OpenCode session
-database **read-only** (a missing or busy database fails closed rather than
-creating a second writer), selects the latest session by default, prints the
-report, and writes an AGENTS.md section 6 metrics event under
-`.agents/events/YYYY/MM/DD/` so usage can be compared across sessions later.
-Cost is deliberately not recorded — these events count tokens, not money.
-Timestamps render in UTC ISO-8601. `--report` prints only and writes nothing.
-Exit `0` after printing (and writing, unless `--report`); `1` when no session
-matched; `2` when the database cannot be opened read-only.
+Record agent token usage as a metrics event. `--source` picks the agent CLI:
+`opencode` (default) reads the session database, `vibe` reads the per-session
+`listing-summary.json` files Vibe maintains. Both are **read-only** — a missing
+or busy database fails closed rather than creating a second writer, and the
+Vibe reader only reads summary files. The command selects the latest session by
+default, prints the report, and writes an AGENTS.md section 6 metrics event
+under `.agents/events/YYYY/MM/DD/` so usage can be compared across sessions and
+across CLIs later. The event records the `source`, because the cache columns do
+not mean the same thing on both sides: OpenCode reports cache reads as extra
+prompt tokens, Vibe counts cached input inside its input. Compare `total`
+(input plus output) across CLIs, never `cache_read`. Cost is deliberately not recorded —
+these events count tokens, not money. Timestamps render in UTC ISO-8601.
+`--report` prints only and writes nothing. Exit `0` after printing (and writing,
+unless `--report`); `1` when no session matched; `2` when the store cannot be
+read.
 
 ### `report`
 <!-- BEGIN GENERATED: cli-contract report -->

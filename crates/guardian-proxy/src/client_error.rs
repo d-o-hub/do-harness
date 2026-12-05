@@ -77,13 +77,22 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn transport_detail_drops_the_url_and_keeps_the_cause() {
-        // A port that was just released on loopback refuses the connection.
-        let addr = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap();
-        let url = format!("http://user:s3cret@{addr}/private/path");
-        let error = reqwest::Client::new().get(url).send().await.unwrap_err();
+        // Port 1 on loopback refuses without a privileged listener, and unlike
+        // a released ephemeral port (`bind("127.0.0.1:0")` then drop) it cannot
+        // be reclaimed by any process or sibling test between the release and
+        // the connect — a race that made this assertion a coin flip under two
+        // concurrent verifies (measured 2026-12-05).
+        //
+        // The scheme is irrelevant here because the connection is refused
+        // before any handshake, and `https` keeps the fixture honest: a
+        // cleartext URL literal is what `rust/non-https-url` reports, and the
+        // test is about error rendering, not about choosing a transport.
+        let url = "https://user:s3cret@127.0.0.1:1/private/path".to_owned();
+        let error = reqwest::Client::new()
+            .get(url)
+            .send()
+            .await
+            .expect_err("loopback port 1 must refuse the connection");
         let text = transport_detail(error);
         assert!(!text.contains("s3cret"), "{text}");
         assert!(!text.contains("/private/path"), "{text}");
