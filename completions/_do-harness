@@ -2244,6 +2244,20 @@ ci\:"The index only"))' \
 '--version[Print version]' \
 && ret=0
 ;;
+(examples)
+_arguments "${_arguments_options[@]}" : \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
 (help)
 _arguments "${_arguments_options[@]}" : \
 ":: :_do-harness__subcmd__docs__subcmd__help_commands" \
@@ -2261,6 +2275,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (links)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(examples)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -3253,6 +3271,10 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
+(examples)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
         esac
     ;;
 esac
@@ -3523,18 +3545,30 @@ _do-harness__subcmd__docs_commands() {
     local commands; commands=(
 'sync:Compare the generated documentation blocks with the CLI definitions; \`--write\` rewrites the fixable ones in place' \
 'links:Check that every maintained document'\''s local links and anchors resolve' \
+'examples:Verify every documented example against its fixture contract' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'do-harness docs commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs__subcmd__examples_commands] )) ||
+_do-harness__subcmd__docs__subcmd__examples_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness docs examples commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__docs__subcmd__help_commands] )) ||
 _do-harness__subcmd__docs__subcmd__help_commands() {
     local commands; commands=(
 'sync:Compare the generated documentation blocks with the CLI definitions; \`--write\` rewrites the fixable ones in place' \
 'links:Check that every maintained document'\''s local links and anchors resolve' \
+'examples:Verify every documented example against its fixture contract' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'do-harness docs help commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__docs__subcmd__help__subcmd__examples_commands] )) ||
+_do-harness__subcmd__docs__subcmd__help__subcmd__examples_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness docs help examples commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__docs__subcmd__help__subcmd__help_commands] )) ||
 _do-harness__subcmd__docs__subcmd__help__subcmd__help_commands() {
@@ -3827,8 +3861,14 @@ _do-harness__subcmd__help__subcmd__docs_commands() {
     local commands; commands=(
 'sync:Compare the generated documentation blocks with the CLI definitions; \`--write\` rewrites the fixable ones in place' \
 'links:Check that every maintained document'\''s local links and anchors resolve' \
+'examples:Verify every documented example against its fixture contract' \
     )
     _describe -t commands 'do-harness help docs commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__docs__subcmd__examples_commands] )) ||
+_do-harness__subcmd__help__subcmd__docs__subcmd__examples_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help docs examples commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__docs__subcmd__links_commands] )) ||
 _do-harness__subcmd__help__subcmd__docs__subcmd__links_commands() {

@@ -36,6 +36,7 @@ mod dispatch;
 mod distill;
 mod distill_strikes;
 mod docs_dispatch;
+mod docs_examples;
 mod docs_generation;
 mod docs_links;
 mod doctor;

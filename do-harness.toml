@@ -240,12 +240,12 @@ when-changed = ["README.md", "docs/cli.md", "tests/fixtures/cli-contract.json", 
 # document the checker reads, canonical alias symlinks included
 # (`crates/do-harness/README.md` → `README.md`,
 # `crates/do-harness/assets/compliance.md` → `docs/compliance.md`); the
-# `**/*.rs`/`Cargo.*` inputs are there because the checker runs the real
-# `do-harness` binary it may have to build.
+# It is the native `do-harness docs examples` command, which runs the binary
+# executing it — no interpreter, and no build step before it can measure.
 name = "docs-examples"
-argv = ["python3", "scripts/docs.py", "examples", "--check"]
+argv = ["do-harness", "docs", "examples"]
 fix = "repair the failing documented example named in the check output"
-when-changed = ["**/*.md", "docs/contracts.toml", "tests/fixtures/docs-examples/**", "scripts/test-install.sh", "crates/do-harness/templates/**", "**/*.rs", "Cargo.toml", "Cargo.lock", "scripts/docs.py", "scripts/doc_tools/**", "scripts/requirements-docs.txt", "scripts/test_doc_tools.py", "scripts/tests/**", "tests/fixtures/doc_tools/**", "do-harness.toml", ".github/workflows/verify.yml", ".github/workflows/release.yml"]
+when-changed = ["**/*.md", "docs/contracts.toml", "tests/fixtures/docs-examples/**", "crates/do-harness/src/docs_examples/**", "scripts/test-install.sh", "crates/do-harness/templates/**", "do-harness.toml", ".github/workflows/verify.yml", ".github/workflows/release.yml"]
 
 [[sensors]]
 # Link and anchor integrity for maintained documents. `markdownlint` checks

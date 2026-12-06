@@ -1753,7 +1753,7 @@ unregistered `--worktree`.
 <!-- BEGIN GENERATED: cli-contract docs -->
 `do-harness docs [OPTIONS] <COMMAND>`
 
-Subcommands: `sync`, `links`.
+Subcommands: `sync`, `links`, `examples`.
 <!-- END GENERATED: cli-contract docs -->
 The generated documentation gate. The `docs-sync` sensor runs
 `do-harness docs sync --check`, so an adopter on any host measures the same
@@ -1818,6 +1818,26 @@ a link is named on the line it starts on. Exit `0` when every target and anchor
 resolves, `1` on findings, and `2` when the policy cannot be trusted: a missing
 or unparsable `--contracts` file, a contradicting rule, an unclassified
 document, or an empty maintained inventory.
+
+#### `docs examples`
+<!-- BEGIN GENERATED: cli-contract docs examples -->
+`do-harness docs examples [OPTIONS]`
+<!-- END GENERATED: cli-contract docs examples -->
+Verify every documented example in the maintained inventory. A fenced block is
+an example only when an `<!-- example: … -->` marker sits directly above it,
+and the marker's classification is the contract: `executable` runs the fixture
+`tests/fixtures/docs-examples/manifest.toml` names, `parser-check-only` must
+parse as TOML or JSON, and `illustrative`/`historical` must state a `reason`.
+A CLI or config fence with no marker is a finding — an unclassified command is
+documentation nobody checks.
+
+An executable fixture is a scripted scenario: setup steps (`git_init`,
+`cargo_toml_scaffold`, `generic_init`, `custom_sensor_config`), the commands
+with their expected exit codes, and the files the run must leave behind. Each
+fixture runs in its own temporary directory with its own `HOME`, through the
+binary that is executing the check, so a documented `init` or `task add` can
+never touch the checkout it is verifying. A fixture declaring `platforms` runs
+only there and prints an announced skip elsewhere.
 
 #### `release notes`
 <!-- BEGIN GENERATED: cli-contract release notes -->

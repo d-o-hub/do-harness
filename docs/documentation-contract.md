@@ -95,10 +95,9 @@ a failure, so the gate cannot pass by checking nothing.
 
 Three sensors gate the contract, all at `error` severity and all present in
 both the `verification` and `release` signal sets. `docs-sync` runs
-`do-harness docs sync --check`, `docs-links` runs the native
-`do-harness docs links`, and `docs-examples` runs
-`python3 scripts/docs.py examples --check`; each carries a `fix` hint that the
-harness prints with a failing verdict.
+`do-harness docs sync --check`, `docs-links` runs `do-harness docs links`, and
+`docs-examples` runs `do-harness docs examples` — all three native; each carries
+a `fix` hint that the harness prints with a failing verdict.
 
 ## Impact analysis and review packets
 

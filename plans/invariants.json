@@ -532,11 +532,6 @@
             "status": "planned"
           },
           {
-            "sensor": "docs-examples",
-            "native_target": "native docs examples subcommand (docs.py family)",
-            "status": "planned"
-          },
-          {
             "sensor": "docs-pins",
             "native_target": "native docs pins subcommand (docs.py family)",
             "status": "planned"
