@@ -256,10 +256,12 @@ when-changed = ["**/*.md", "docs/contracts.toml", "tests/fixtures/docs-examples/
 # canonical alias symlinks — `**/*.md` covers that surface whole); historical,
 # fixture, and vendored documents are deliberately exempt, and the scan is git
 # and filesystem only (no network), which is why it can gate a pull request.
+# It is the native `do-harness docs links` command, so the gate needs neither a
+# Python interpreter nor this checkout's scripts to measure anything.
 name = "docs-links"
-argv = ["python3", "scripts/docs.py", "links", "--check"]
+argv = ["do-harness", "docs", "links"]
 fix = "repair the broken path/anchor named in the check output"
-when-changed = ["**/*.md", "docs/contracts.toml", "scripts/docs.py", "scripts/doc_tools/**", "scripts/requirements-docs.txt", "scripts/test_doc_tools.py", "scripts/tests/**", "tests/fixtures/doc_tools/**", "do-harness.toml", ".github/workflows/verify.yml", ".github/workflows/release.yml"]
+when-changed = ["**/*.md", "docs/contracts.toml", "crates/do-harness/src/docs_links/**", "do-harness.toml", ".github/workflows/verify.yml", ".github/workflows/release.yml"]
 
 [[sensors]]
 # Documented install pins are the first command an adopter copies; the snippets

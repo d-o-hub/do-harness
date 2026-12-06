@@ -5358,7 +5358,8 @@
       "aliases": [],
       "args": [],
       "subcommands": [
-        "sync"
+        "sync",
+        "links"
       ],
       "invocable": false
     },
@@ -5398,6 +5399,53 @@
           "default_values": [],
           "possible_values": [],
           "help": "Rewrite the out-of-date blocks in place, then re-verify. Refused while `CI` is set; never inserts or deletes a marker pair",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "docs links",
+      "about": "Check that every maintained document's local links and anchors resolve",
+      "usage": "do-harness docs links [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "contracts",
+          "kind": "option",
+          "short": null,
+          "long": "contracts",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Policy file (default: `docs/contracts.toml`)",
+          "index": null
+        },
+        {
+          "id": "mode",
+          "kind": "option",
+          "short": null,
+          "long": "mode",
+          "value_names": [
+            "MODE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "local"
+          ],
+          "possible_values": [
+            "local",
+            "ci"
+          ],
+          "help": "Discovery mode: `local` also reads non-ignored untracked files, `ci` reads the index only",
           "index": null
         }
       ],

@@ -61,9 +61,13 @@ impl std::error::Error for SyncError {}
 ///
 /// Returns [`SyncError::Violation`] when a block drifted, is missing, or is
 /// obsolete, and [`SyncError::Usage`] when the run cannot be measured at all.
-pub fn run(root: &Path, action: DocsAction) -> Result<(), SyncError> {
-    let DocsAction::Sync { write, .. } = action;
-    let mode = if write { Mode::Write } else { Mode::Check };
+pub fn run(root: &Path, action: &DocsAction) -> Result<(), SyncError> {
+    let DocsAction::Sync { write, .. } = action else {
+        return Err(SyncError::Usage(
+            "docs sync: the link gate is `do-harness docs links`".to_owned(),
+        ));
+    };
+    let mode = if *write { Mode::Write } else { Mode::Check };
     match run_contract(root, &super::contract::build(), mode, sync::ci_is_set()) {
         Ok(message) => {
             println!("{message}");

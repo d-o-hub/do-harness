@@ -3,11 +3,7 @@
 use clap::Subcommand;
 
 /// Available `docs` actions.
-///
-/// `Copy` because every variant is a pair of flags: the dispatcher hands the
-/// parsed action to `docs_generation::run` by value, and a borrow there would
-/// outlive its use for no gain.
-#[derive(Debug, Clone, Copy, Subcommand)]
+#[derive(Debug, Clone, Subcommand)]
 pub enum DocsAction {
     /// Compare the generated documentation blocks with the CLI definitions;
     /// `--write` rewrites the fixable ones in place.
@@ -19,5 +15,15 @@ pub enum DocsAction {
         /// while `CI` is set; never inserts or deletes a marker pair.
         #[arg(long)]
         write: bool,
+    },
+    /// Check that every maintained document's local links and anchors resolve.
+    Links {
+        /// Policy file (default: `docs/contracts.toml`).
+        #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+        contracts: Option<std::path::PathBuf>,
+        /// Discovery mode: `local` also reads non-ignored untracked files, `ci`
+        /// reads the index only.
+        #[arg(long, value_enum, default_value_t = crate::docs_links::Mode::Local)]
+        mode: crate::docs_links::Mode,
     },
 }

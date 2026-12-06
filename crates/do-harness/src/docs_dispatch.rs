@@ -1,0 +1,36 @@
+//! The `docs` subcommand surface: generated-block sync and the link gate.
+//!
+//! Two capabilities share one command path and distinct error types (one drifts,
+//! the other finds a broken link), so the mapping to process exit codes lives
+//! here rather than in the main dispatcher, which stays a table of commands.
+
+use std::path::Path;
+
+use crate::CliError;
+use crate::cli::DocsAction;
+
+/// Routes one `docs` action to its capability.
+pub(crate) fn run(root: &Path, action: &DocsAction) -> Result<(), CliError> {
+    match action {
+        DocsAction::Sync { .. } => {
+            crate::docs_generation::run(root, action).map_err(|err| match err {
+                crate::docs_generation::SyncError::Violation(message) => {
+                    CliError::Verify(anyhow::anyhow!(message))
+                }
+                crate::docs_generation::SyncError::Usage(message) => {
+                    CliError::Usage(anyhow::anyhow!(message))
+                }
+            })
+        }
+        DocsAction::Links { contracts, mode } => {
+            crate::docs_links::run(root, contracts.as_deref(), *mode).map_err(|err| match err {
+                crate::docs_links::LinksError::Violation(message) => {
+                    CliError::Verify(anyhow::anyhow!(message))
+                }
+                crate::docs_links::LinksError::Usage(message) => {
+                    CliError::Usage(anyhow::anyhow!(message))
+                }
+            })
+        }
+    }
+}
