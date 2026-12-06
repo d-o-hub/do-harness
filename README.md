@@ -315,6 +315,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `release notes seed [OPTIONS] <TAG> [FILE]` | Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten |
 | `release notes self-test [OPTIONS]` | Hermetic can-fail proofs: composition, regrouping, and every refusal — flags: `--format <FORMAT>` |
 | `docs sync [OPTIONS]` | Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place — flags: `--check`, `--write` |
+| `docs links [OPTIONS]` | Check that every maintained document's local links and anchors resolve — flags: `--contracts <FILE>`, `--mode <MODE>` |
 | `compliance [OPTIONS]` | Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act — flags: `--framework <FRAMEWORK>`, `--format <FORMAT>` |
 | `audit-chain [OPTIONS]` | Recompute workflow event hash chain and report first divergence — flags: `--format <FORMAT>` |
 | `dora [OPTIONS]` | Derive DORA deployment metrics from git history (deterministic, read-only) — flags: `--days <DAYS>`, `--format <FORMAT>`, `--record`, `--source <SOURCE>`, `--now <UNIX_SECONDS>` |

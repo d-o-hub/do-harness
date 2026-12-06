@@ -537,11 +537,6 @@
             "status": "planned"
           },
           {
-            "sensor": "docs-links",
-            "native_target": "native docs links subcommand (docs.py family)",
-            "status": "planned"
-          },
-          {
             "sensor": "docs-pins",
             "native_target": "native docs pins subcommand (docs.py family)",
             "status": "planned"

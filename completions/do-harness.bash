@@ -190,11 +190,17 @@ _do__harness() {
             do__harness__subcmd__docs,help)
                 cmd="do__harness__subcmd__docs__subcmd__help"
                 ;;
+            do__harness__subcmd__docs,links)
+                cmd="do__harness__subcmd__docs__subcmd__links"
+                ;;
             do__harness__subcmd__docs,sync)
                 cmd="do__harness__subcmd__docs__subcmd__sync"
                 ;;
             do__harness__subcmd__docs__subcmd__help,help)
                 cmd="do__harness__subcmd__docs__subcmd__help__subcmd__help"
+                ;;
+            do__harness__subcmd__docs__subcmd__help,links)
+                cmd="do__harness__subcmd__docs__subcmd__help__subcmd__links"
                 ;;
             do__harness__subcmd__docs__subcmd__help,sync)
                 cmd="do__harness__subcmd__docs__subcmd__help__subcmd__sync"
@@ -402,6 +408,9 @@ _do__harness() {
                 ;;
             do__harness__subcmd__help__subcmd__design__subcmd__review,run)
                 cmd="do__harness__subcmd__help__subcmd__design__subcmd__review__subcmd__run"
+                ;;
+            do__harness__subcmd__help__subcmd__docs,links)
+                cmd="do__harness__subcmd__help__subcmd__docs__subcmd__links"
                 ;;
             do__harness__subcmd__help__subcmd__docs,sync)
                 cmd="do__harness__subcmd__help__subcmd__docs__subcmd__sync"
@@ -1782,7 +1791,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__docs)
-            opts="-q -h -V --root --config --quiet --output --dry-run --help --version sync help"
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version sync links help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -1833,7 +1842,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__docs__subcmd__help)
-            opts="sync help"
+            opts="sync links help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -1860,6 +1869,20 @@ _do__harness() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
+        do__subcmd__harness__subcmd__docs__subcmd__help__subcmd__links)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
         do__subcmd__harness__subcmd__docs__subcmd__help__subcmd__sync)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
@@ -1867,6 +1890,76 @@ _do__harness() {
                 return 0
             fi
             case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__docs__subcmd__links)
+            opts="-q -h -V --contracts --mode --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --contracts)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --mode)
+                    COMPREPLY=($(compgen -W "local ci" -- "${cur}"))
+                    return 0
+                    ;;
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
                 *)
                     COMPREPLY=()
                     ;;
@@ -3106,8 +3199,22 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__docs)
-            opts="sync"
+            opts="sync links"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__docs__subcmd__links)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi

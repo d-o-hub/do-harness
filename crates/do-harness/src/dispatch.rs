@@ -123,16 +123,7 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
         crate::cli::Command::Release { action } => {
             crate::release::run(root, action).map_err(exit::classify)
         }
-        Command::Docs { action } => {
-            crate::docs_generation::run(root, action).map_err(|err| match err {
-                crate::docs_generation::SyncError::Violation(message) => {
-                    CliError::Verify(anyhow::anyhow!(message))
-                }
-                crate::docs_generation::SyncError::Usage(message) => {
-                    CliError::Usage(anyhow::anyhow!(message))
-                }
-            })
-        }
+        Command::Docs { action } => crate::docs_dispatch::run(root, &action),
         Command::Maintenance {
             prune_beats,
             keep_per_task,

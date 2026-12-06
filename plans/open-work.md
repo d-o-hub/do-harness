@@ -13,7 +13,7 @@ or decide a design.
 
 | Item | What remains | Blocked by | Next action |
 | --- | --- | --- | --- |
-| #684 | 37 shell-routed sensors; `docs sync` and `metrics tokens` (with the python `token-usage.py` reader retired) ported natively | each port needs its own push/PR/merge cycle | port `docs links` next (slugger parity risk — the `pulldown-cmark` spike proved heading and link parity), then `docs examples` |
+| #684 | 36 shell-routed sensors; `docs sync`, `docs links` (with the `github-slugger` parity table and `pulldown-cmark` parsing) and `metrics tokens` ported natively | each port needs its own push/PR/merge cycle | port `docs examples` next (fixture manifests and `classification=executed` blocks), then `docs impact` |
 | #679 | native `release status`/`next` derivation; `prepare`/`eligible` after | nothing — code | agent branch `issue-679-release-derive`; parity table versus `scripts/release-manager.sh` is the acceptance proof |
 | #682 | `do-harness release scaffold` emitting a release workflow | #679 first; boundary decision in `distribution-epic.md` | after #679 lands, write the scaffold against the shipped gate |
 | #583 | both SDK packages are implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*`; `release-complete` stays red if a channel is enabled without its grant |

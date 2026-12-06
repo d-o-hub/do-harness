@@ -1753,7 +1753,7 @@ unregistered `--worktree`.
 <!-- BEGIN GENERATED: cli-contract docs -->
 `do-harness docs [OPTIONS] <COMMAND>`
 
-Subcommands: `sync`.
+Subcommands: `sync`, `links`.
 <!-- END GENERATED: cli-contract docs -->
 The generated documentation gate. The `docs-sync` sensor runs
 `do-harness docs sync --check`, so an adopter on any host measures the same
@@ -1792,6 +1792,32 @@ Release tooling shipped with the binary. Today the notes half: deterministic
 composition of the GitHub Release body, offline and hermetic, while the calling
 workflow owns the `gh api` network I/O. A check that cannot fail is decoration,
 so `self-test` proves every refusal direction.
+
+#### `docs links`
+<!-- BEGIN GENERATED: cli-contract docs links -->
+`do-harness docs links [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--contracts <FILE>` | no | — | — | Policy file (default: `docs/contracts.toml`) |
+| `--mode <MODE>` | no | `local` | `local`, `ci` | Discovery mode: `local` also reads non-ignored untracked files, `ci` reads the index only |
+<!-- END GENERATED: cli-contract docs links -->
+Check every local link and `#anchor` of the documents `docs/contracts.toml`
+classifies as `maintained`, plus the `canonical_alias` documents: a target must
+exist, a fragment must match a heading slug or an explicit HTML `name`/`id` in
+the target, and a path may not escape the repository root. External URLs are
+skipped — `http(s)://`, `mailto:`, `tel:`, `ftp://`, `data:`, protocol-relative
+`//`, and site-absolute `/` — except same-repository `GitHub` `blob`/`raw`
+links, which are normalized to local paths and checked.
+
+Anchors are `github-slugger` parity: the slug table, the duplicate suffixing,
+and the `pulldown-cmark` heading text all match what `GitHub` renders, so a
+documented `#anchor` means the same thing here and in the rendered page. The
+report is the reference implementation's wording at its own line numbers —
+a link is named on the line it starts on. Exit `0` when every target and anchor
+resolves, `1` on findings, and `2` when the policy cannot be trusted: a missing
+or unparsable `--contracts` file, a contradicting rule, an unclassified
+document, or an empty maintained inventory.
 
 #### `release notes`
 <!-- BEGIN GENERATED: cli-contract release notes -->
