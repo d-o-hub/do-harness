@@ -570,13 +570,22 @@ when-changed = [
 ]
 
 [[sensors]]
-# Token-usage metrics reader (scripts/token-usage.py) turns OpenCode's
-# per-session counters into an AGENTS.md section 6 metrics event. The
-# hermetic suite builds a throwaway session_v2 table, so it proves the
-# summarisation and the write/no-write behaviour without a real database.
+# Agent token usage reads a session store read-only and reports it. The gate now
+# runs the shipped binary over a fixture store, so it proves the whole path —
+# store resolution, schema parsing, id selection, ordering and totals — rather
+# than the python copy it used to prove. The fixture holds two sessions, so an
+# empty selection (a broken parser or a stale schema) exits 1 and fails the gate;
+# the store is only read, and the crate tests cover the writer and both sources.
 name = "token-usage"
-argv = ["python3", "scripts/tests/test_token_usage.py"]
-when-changed = ["scripts/token-usage.py", "scripts/tests/test_token_usage.py", "do-harness.toml"]
+argv = [
+  "do-harness", "metrics", "tokens",
+  "--source", "vibe",
+  "--store", "tests/fixtures/token-stores/vibe",
+  "--session", "ses_fixture_new",
+  "--session", "ses_fixture_old",
+  "--report",
+]
+when-changed = ["crates/do-harness/src/metrics/**", "tests/fixtures/token-stores/**", "do-harness.toml"]
 
 [[sensors]]
 # Contract-first gate for the adoption-contract schema (`docs/versioning.md`).
