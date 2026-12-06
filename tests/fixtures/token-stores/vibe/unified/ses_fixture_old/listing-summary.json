@@ -1,0 +1,25 @@
+{
+  "summary_version": 1,
+  "entry": {
+    "session_id": "ses_fixture_old",
+    "session": {
+      "id": "ses_fixture_old",
+      "title": "Fixture session (oldest)",
+      "createdAt": 1699999000000,
+      "updatedAt": 1699999100000,
+      "tokenUsage": {
+        "inputTokens": 2000,
+        "outputTokens": 200,
+        "totalTokens": 2200,
+        "cachedInputTokens": 0
+      },
+      "status": { "type": "idle" }
+    },
+    "metadata": {
+      "cwd": "/fixture/workspace",
+      "origin_cwd": null,
+      "active_model": "fixture-model",
+      "agent_name": "fixture-agent"
+    }
+  }
+}

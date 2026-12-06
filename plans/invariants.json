@@ -646,10 +646,6 @@
             "status": "planned"
           },
           {
-            "sensor": "token-usage",
-            "native_target": "do-harness metrics tokens (#678, ported; the sensor itself runs the port's test suite until it is re-pointed)"
-          },
-          {
             "sensor": "contract-first",
             "native_target": "native contract-first check",
             "status": "planned"
