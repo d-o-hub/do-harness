@@ -13,9 +13,10 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Serialize;
 
+use super::tokens_event::write_event;
 use crate::CliError;
 use crate::report::Format;
 
@@ -97,7 +98,7 @@ impl TokenSource {
 
     /// The provenance line a persisted metrics event records.
     #[must_use]
-    fn event_source(self) -> &'static str {
+    pub(super) fn event_source(self) -> &'static str {
         match self {
             Self::Opencode => "do-harness metrics tokens (OpenCode session_v2 counters, read-only)",
             Self::Vibe => {
@@ -111,7 +112,7 @@ impl TokenSource {
     /// Recorded with the event so a later comparison cannot read an `OpenCode`
     /// cache-read column as if it were a `Vibe` one.
     #[must_use]
-    fn notes(self) -> &'static str {
+    pub(super) fn notes(self) -> &'static str {
         match self {
             Self::Opencode => {
                 "total is input+output only; reasoning is a subset of output and cache \
@@ -322,7 +323,7 @@ pub(super) fn iso(ms: Option<i64>) -> Option<String> {
 }
 
 /// Howard Hinnant's `civil_from_days`: days since the Unix epoch to a date.
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
+pub(super) fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -371,75 +372,6 @@ fn render_text(report: &TokenReport) -> String {
     ));
     lines.push(String::new());
     lines.join("\n")
-}
-
-/// The persisted event payload (AGENTS.md section 6 metrics event).
-#[derive(Debug, Serialize)]
-struct TokenEvent<'a> {
-    date: String,
-    kind: &'static str,
-    title: String,
-    source: &'static str,
-    usage: &'a TokenReport,
-    notes: &'static str,
-}
-
-pub(super) fn write_event(
-    root: &Path,
-    report: &TokenReport,
-    out: Option<&Path>,
-    source: TokenSource,
-) -> Result<()> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .context("clock before the epoch")?;
-    let (year, month, day) = civil_from_days(i64::try_from(now.as_secs())? / 86_400);
-    let secs_of_day = i64::try_from(now.as_secs())? % 86_400;
-    let stamp = format!(
-        "{:02}{:02}{:02}",
-        secs_of_day / 3600,
-        (secs_of_day / 60) % 60,
-        secs_of_day % 60
-    );
-    let path = out.map_or_else(
-        || {
-            root.join(".agents")
-                .join("events")
-                .join(format!("{year}"))
-                .join(format!("{month:02}"))
-                .join(format!("{day:02}"))
-                .join(format!("token-usage-{stamp}.json"))
-        },
-        Path::to_path_buf,
-    );
-    let single = report
-        .sessions
-        .first()
-        .filter(|_| report.sessions.len() == 1);
-    let event = TokenEvent {
-        date: format!("{year:04}-{month:02}-{day:02}"),
-        kind: "metrics",
-        title: single.map_or_else(
-            || "Agent token usage".to_owned(),
-            |session| {
-                format!(
-                    "Agent token usage: {}",
-                    session.title.as_deref().unwrap_or("untitled")
-                )
-            },
-        ),
-        source: source.event_source(),
-        usage: report,
-        notes: source.notes(),
-    };
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create {}", parent.display()))?;
-    }
-    std::fs::write(&path, serde_json::to_string_pretty(&event)?)
-        .with_context(|| format!("failed to write {}", path.display()))?;
-    eprintln!("metrics tokens: wrote {}", path.display());
-    Ok(())
 }
 
 #[cfg(test)]
