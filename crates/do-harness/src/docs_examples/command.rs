@@ -212,16 +212,15 @@ fn normalize_whitespace(text: &str) -> String {
         .join("\n")
 }
 
-/// The binary under test: `DO_HARNESS_BIN` when set, else the one that ran this
-/// command.
+/// The binary under test, resolved the way this repository resolves it
+/// everywhere else (managed hooks, the pr-triage scripts): `DO_HARNESS_BIN`,
+/// then `PATH`, then `target/release`, then `target/debug`.
 ///
-/// `argv[0]` is used rather than `std::env::current_exe()`: it is the path the
-/// caller named, which is what the fixtures must re-enter (and what a static
-/// analyser correctly distrusts `current_exe()` for — locating an executable for
-/// security decisions — is not a thing this gate does, so the honest source is
-/// the invocation). A bare name is resolved through `PATH`, a relative one
-/// against the working directory.
-fn resolve_binary(_root: &Path) -> Result<PathBuf, ExamplesError> {
+/// The alternative — asking the process for its own executable path — is both a
+/// static-analysis finding and the wrong question: what the fixtures must
+/// re-enter is the binary this workspace builds and pins, and the sensor pins it
+/// with `DO_HARNESS_BIN` so the gate never runs an installed copy by accident.
+fn resolve_binary(root: &Path) -> Result<PathBuf, ExamplesError> {
     if let Some(configured) = std::env::var_os("DO_HARNESS_BIN") {
         if !configured.is_empty() {
             let path = PathBuf::from(configured);
@@ -234,31 +233,28 @@ fn resolve_binary(_root: &Path) -> Result<PathBuf, ExamplesError> {
             )));
         }
     }
-    let invoked = std::env::args_os()
-        .next()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            ExamplesError::Usage("Cannot resolve the binary under test: no argv[0]".to_owned())
-        })?;
-    let candidate = PathBuf::from(&invoked);
-    if candidate.is_file() {
-        return Ok(candidate);
-    }
-    if candidate.components().count() > 1 {
-        return Err(ExamplesError::Usage(format!(
-            "The binary under test {} is not a file",
-            candidate.display()
-        )));
-    }
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    for directory in std::env::split_paths(&path) {
-        let resolved = directory.join(&candidate);
-        if resolved.is_file() {
-            return Ok(resolved);
+    let name = if cfg!(windows) {
+        "do-harness.exe"
+    } else {
+        "do-harness"
+    };
+    if let Some(path) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&path) {
+            let candidate = directory.join(name);
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
         }
     }
-    Err(ExamplesError::Usage(format!(
-        "Cannot find {} on PATH",
-        candidate.display()
-    )))
+    for profile in ["release", "debug"] {
+        let candidate = root.join("target").join(profile).join(name);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(ExamplesError::Usage(
+        "do-harness binary not found via DO_HARNESS_BIN, PATH, or target/{release,debug}; \
+         build it or set DO_HARNESS_BIN"
+            .to_owned(),
+    ))
 }

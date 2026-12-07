@@ -5,9 +5,23 @@
 
 use std::path::Path;
 
-/// This test binary, located the way the command locates itself.
-fn binary_under_test() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::args_os().next().unwrap())
+/// A shell with deterministic exit codes, resolved the way the command resolves
+/// a binary — so the fixture runner is exercised without depending on a process
+/// identity API or on this test binary's own argument parser.
+fn shell() -> (std::path::PathBuf, &'static str) {
+    let (name, flag) = if cfg!(windows) {
+        ("cmd", "/c")
+    } else {
+        ("sh", "-c")
+    };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for directory in std::env::split_paths(&path) {
+        let candidate = directory.join(name);
+        if candidate.is_file() {
+            return (candidate, flag);
+        }
+    }
+    panic!("cannot find a shell on PATH");
 }
 
 use super::blocks;
@@ -182,6 +196,7 @@ fn a_wrong_manifest_version_is_refused() {
 
 #[test]
 fn a_fixture_command_runs_against_the_binary_under_test() {
+    let (binary, flag) = shell();
     let dir = tempfile::tempdir().unwrap();
     let work = dir.path().join("work");
     let home = dir.path().join("home");
@@ -191,23 +206,18 @@ fn a_fixture_command_runs_against_the_binary_under_test() {
         setup_steps: Vec::new(),
         displayed_command: String::new(),
         commands: vec![super::manifest::CommandSpec {
-            // This test binary rejects an unknown flag with libtest's own
-            // "Unrecognized option" exit, so the run reaches the assertion with
-            // a non-zero status instead of silently matching 0.
-            argv: vec!["--definitely-not-a-flag".to_owned()],
+            // A shell that exits 7 proves the command reached the binary and the
+            // comparison caught the mismatch, without relying on any process
+            // identity API or on this test binary's argument parser.
+            argv: vec![flag.to_owned(), "exit 7".to_owned()],
             expected_exit: 0,
         }],
         file_assertions: std::collections::BTreeMap::new(),
         platforms: None,
         kind: None,
     };
-    let binary = binary_under_test();
     let error = run::run_fixture(&binary, &fixture, &work, &home).unwrap_err();
-    assert!(error.contains("returned exit code"), "{error}");
-    assert!(
-        error.contains("Unrecognized option"),
-        "the binary under test is the one that ran: {error}"
-    );
+    assert!(error.contains("returned exit code 7"), "{error}");
 }
 
 #[test]
@@ -217,7 +227,7 @@ fn a_command_expecting_a_usage_error_passes_and_a_wrong_expectation_fails() {
     let home = dir.path().join("home");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::create_dir_all(&home).unwrap();
-    let binary = binary_under_test();
+    let (binary, flag) = shell();
     let expect = |code: i32| Fixture {
         setup_steps: Vec::new(),
         displayed_command: String::new(),
@@ -225,7 +235,7 @@ fn a_command_expecting_a_usage_error_passes_and_a_wrong_expectation_fails() {
             // `--list` is libtest's listing mode: deterministic exit 0, so the
             // comparison is proved in both directions without depending on
             // clap's own exit codes from inside the harness.
-            argv: vec!["--list".to_owned()],
+            argv: vec![flag.to_owned(), "exit 0".to_owned()],
             expected_exit: code,
         }],
         file_assertions: std::collections::BTreeMap::new(),
@@ -242,6 +252,7 @@ fn a_missing_file_assertion_fails_and_a_present_one_passes() {
     let dir = tempfile::tempdir().unwrap();
     let manifest = Manifest::load(&manifest_file(dir.path())).unwrap();
     let fixture = manifest.fixtures.get("generic").unwrap();
+    let (binary, _) = shell();
     let work = dir.path().join("work");
     let home = dir.path().join("home");
     std::fs::create_dir_all(&work).unwrap();
@@ -254,9 +265,8 @@ fn a_missing_file_assertion_fails_and_a_present_one_passes() {
     let mut no_commands = fixture.clone();
     no_commands.commands.clear();
     no_commands.setup_steps.clear();
-    run::run_fixture(binary_under_test().as_path(), &no_commands, &work, &home).unwrap();
+    run::run_fixture(&binary, &no_commands, &work, &home).unwrap();
     std::fs::remove_file(work.join("do-harness.toml")).unwrap();
-    let error =
-        run::run_fixture(binary_under_test().as_path(), &no_commands, &work, &home).unwrap_err();
+    let error = run::run_fixture(&binary, &no_commands, &work, &home).unwrap_err();
     assert!(error.contains("Expected file 'do-harness.toml'"), "{error}");
 }
