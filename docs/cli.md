@@ -1101,7 +1101,7 @@ Clear error signatures.
 <!-- BEGIN GENERATED: cli-contract trace -->
 `do-harness trace [OPTIONS] <COMMAND>`
 
-Subcommands: `add`, `list`, `sessions`.
+Subcommands: `add`, `list`, `find`, `sessions`.
 <!-- END GENERATED: cli-contract trace -->
 Record and query command execution traces.
 
@@ -1129,6 +1129,25 @@ Record a command execution trace.
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 <!-- END GENERATED: cli-contract trace list -->
 Print the traces recorded for a session.
+
+#### `trace find`
+<!-- BEGIN GENERATED: cli-contract trace find -->
+`do-harness trace find [OPTIONS] --query <TEXT>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--query <TEXT>` | yes | — | — | Literal text to match; `%` and `_` are matched literally |
+| `--limit <N>` | no | — | — | Maximum number of matches |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract trace find -->
+Find a recorded failure or resolution without knowing its session id, so the
+retry guidance can be followed from an error fragment alone. `--query` is bound
+as a parameter and escaped for `LIKE`, so `%` and `_` are matched literally
+rather than as wildcards. Results are ordered newest first with the trace id as
+the tie-break, and each row names the field that matched (`command`,
+`error_diff`, or `resolution_steps`) plus a bounded excerpt, so the caller can
+decide which trace to open with `trace list --session`. `--limit` bounds the
+rows returned.
 
 #### `trace sessions`
 <!-- BEGIN GENERATED: cli-contract trace sessions -->
