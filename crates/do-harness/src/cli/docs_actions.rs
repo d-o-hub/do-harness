@@ -26,4 +26,6 @@ pub enum DocsAction {
         #[arg(long, value_enum, default_value_t = crate::docs_links::Mode::Local)]
         mode: crate::docs_links::Mode,
     },
+    /// Verify every documented example against its fixture contract.
+    Examples,
 }

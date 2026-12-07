@@ -1801,6 +1801,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('sync', 'sync', [CompletionResultType]::ParameterValue, 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place')
             [CompletionResult]::new('links', 'links', [CompletionResultType]::ParameterValue, 'Check that every maintained document''s local links and anchors resolve')
+            [CompletionResult]::new('examples', 'examples', [CompletionResultType]::ParameterValue, 'Verify every documented example against its fixture contract')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1834,9 +1835,23 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
+        'do-harness;docs;examples' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;docs;help' {
             [CompletionResult]::new('sync', 'sync', [CompletionResultType]::ParameterValue, 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place')
             [CompletionResult]::new('links', 'links', [CompletionResultType]::ParameterValue, 'Check that every maintained document''s local links and anchors resolve')
+            [CompletionResult]::new('examples', 'examples', [CompletionResultType]::ParameterValue, 'Verify every documented example against its fixture contract')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1844,6 +1859,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;docs;help;links' {
+            break
+        }
+        'do-harness;docs;help;examples' {
             break
         }
         'do-harness;docs;help;help' {
@@ -2556,12 +2574,16 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;help;docs' {
             [CompletionResult]::new('sync', 'sync', [CompletionResultType]::ParameterValue, 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place')
             [CompletionResult]::new('links', 'links', [CompletionResultType]::ParameterValue, 'Check that every maintained document''s local links and anchors resolve')
+            [CompletionResult]::new('examples', 'examples', [CompletionResultType]::ParameterValue, 'Verify every documented example against its fixture contract')
             break
         }
         'do-harness;help;docs;sync' {
             break
         }
         'do-harness;help;docs;links' {
+            break
+        }
+        'do-harness;help;docs;examples' {
             break
         }
         'do-harness;help;compliance' {

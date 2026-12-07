@@ -22,6 +22,14 @@ pub(crate) fn run(root: &Path, action: &DocsAction) -> Result<(), CliError> {
                 }
             })
         }
+        DocsAction::Examples => crate::docs_examples::run(root).map_err(|err| match err {
+            crate::docs_examples::ExamplesError::Violation(message) => {
+                CliError::Verify(anyhow::anyhow!(message))
+            }
+            crate::docs_examples::ExamplesError::Usage(message) => {
+                CliError::Usage(anyhow::anyhow!(message))
+            }
+        }),
         DocsAction::Links { contracts, mode } => {
             crate::docs_links::run(root, contracts.as_deref(), *mode).map_err(|err| match err {
                 crate::docs_links::LinksError::Violation(message) => {

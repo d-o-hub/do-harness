@@ -5359,7 +5359,8 @@
       "args": [],
       "subcommands": [
         "sync",
-        "links"
+        "links",
+        "examples"
       ],
       "invocable": false
     },
@@ -5449,6 +5450,15 @@
           "index": null
         }
       ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "docs examples",
+      "about": "Verify every documented example against its fixture contract",
+      "usage": "do-harness docs examples [OPTIONS]",
+      "aliases": [],
+      "args": [],
       "subcommands": [],
       "invocable": true
     },
