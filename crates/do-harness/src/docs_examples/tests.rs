@@ -8,17 +8,36 @@ use std::path::Path;
 /// A shell with deterministic exit codes, resolved the way the command resolves
 /// a binary — so the fixture runner is exercised without depending on a process
 /// identity API or on this test binary's own argument parser.
+///
+/// Windows needs the executable suffix: `PATH` holds `cmd.exe`, so probing for
+/// `cmd` finds nothing and every test using this helper would panic. `ComSpec`
+/// is the environment variable Windows documents for the command interpreter,
+/// so it is tried first there.
 fn shell() -> (std::path::PathBuf, &'static str) {
-    let (name, flag) = if cfg!(windows) {
+    let (stem, flag) = if cfg!(windows) {
         ("cmd", "/c")
     } else {
         ("sh", "-c")
     };
+    if cfg!(windows) {
+        if let Some(comspec) = std::env::var_os("ComSpec") {
+            let path = std::path::PathBuf::from(comspec);
+            if path.is_file() {
+                return (path, flag);
+            }
+        }
+    }
+    let names = [
+        format!("{stem}{}", std::env::consts::EXE_SUFFIX),
+        stem.to_owned(),
+    ];
     let path = std::env::var_os("PATH").unwrap_or_default();
-    for directory in std::env::split_paths(&path) {
-        let candidate = directory.join(name);
-        if candidate.is_file() {
-            return (candidate, flag);
+    for name in names.iter().filter(|name| !name.is_empty()) {
+        for directory in std::env::split_paths(&path) {
+            let candidate = directory.join(name);
+            if candidate.is_file() {
+                return (candidate, flag);
+            }
         }
     }
     panic!("cannot find a shell on PATH");
