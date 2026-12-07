@@ -499,7 +499,7 @@ by name instead of an inline command line.
 
 - `language` — the language pack (`"rust"`, `"generic"`, `"web"`, `"node"`,
   `"python"`, or `"go"`; the generic pack ships no sensors).
-- `[hooks]` — `pre-commit` / `pre-push` lists naming the sensors each hook runs; an empty `pre-push` list means the full suite.
+- `[hooks]` — `pre-commit` / `pre-push` lists naming the sensors each hook runs; an empty list means the full suite, so `init`'s empty lists gate every commit with every sensor.
 - `[[sensors]]` — each sensor has a `name` and an `argv` (the command to execute).
   Optional `when-changed` globs declare when the sensor applies to the current
   change (`verify --changed` / `explain`); sensors without it always run.
