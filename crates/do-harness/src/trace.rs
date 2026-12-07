@@ -69,6 +69,17 @@ pub async fn list_traces(root: &Path, session: &str, format: Format) -> Result<(
     Ok(())
 }
 
+fn redact_session_id(session_id: &str) -> String {
+    let visible: String = session_id.chars().take(4).collect();
+    if session_id.chars().count() > 4 {
+        format!("{visible}…")
+    } else if visible.is_empty() {
+        "(empty)".to_owned()
+    } else {
+        visible
+    }
+}
+
 /// Finds recorded traces by a literal fragment and prints where each matched.
 ///
 /// The gap this fills (#733): an agent holding an error fragment but no session
@@ -89,9 +100,10 @@ pub async fn find_traces(
                     Some(id) => id.to_string(),
                     None => "-".to_owned(),
                 };
+                let session = redact_session_id(&found.trace.session_id);
                 println!(
                     "{}: {} session={} task={task} {}",
-                    found.trace.id, found.field, found.trace.session_id, found.excerpt
+                    found.trace.id, found.field, session, found.excerpt
                 );
             }
             if matches.is_empty() {
