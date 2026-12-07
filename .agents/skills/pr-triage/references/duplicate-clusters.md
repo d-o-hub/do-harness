@@ -1,19 +1,22 @@
 # Duplicate clusters
 
-Bot swarms and parallel agents file near-identical PRs. Treat a set of PRs as
-one cluster when all three hold:
+Bot swarms and parallel agents file near-identical PRs. Nominate a set of PRs
+as one cluster when all three hold:
 
 1. they touch the same file (or the same file set for one change);
-2. they branch from the same base blob for that file — compare
-   `gh pr view PR --json files,baseRefOid` against
-   `gh api repos/{owner}/{repo}/contents/<path>?ref=<baseRefOid> --jq .sha`;
-3. they have the same effect on the tree — `scripts/no-effect.sh` on each PR
-   is the cheap proxy when two branches look identical: it reports `no-effect`
-   only when merging the PR into its current base would not change the base tree
-   (a **no tree effect** verdict with a verified base).
+2. they target the same branch and branch from the same base commit — compare
+   `gh pr view PR --json files,baseRefName,baseRefOid`;
+3. **the same path list is not proof.** Two different edits to one file agree on
+   all of the above and are not duplicates. Only an equal conflict-free merge
+   result tree authorizes closing one of them:
+   `git merge-tree --write-tree <baseRefOid> <headRefOid>` must print the same
+   tree object for every member (`do-harness pr sweep` proves exactly this and
+   reports `cluster.held` with the reason when it cannot).
 
-Measure before believing a difference in wording or commit messages: identical
-diffs with different prose are one change.
+If a tree cannot be computed, if the trees differ, or if any head or base moved
+since the tree was computed, keep every member open and report why. Measure
+before believing a difference in wording or commit messages: identical trees
+with different prose are one change.
 
 ## Keep exactly one
 
@@ -38,8 +41,8 @@ guessing. The user owns the product decision.
 Close every non-keeper with the cluster reason and a link to the keeper:
 
 ```bash
-gh pr close LOSER --comment "Superseded by #KEEPER: same <file> change on the
-same base blob, kept by rule (a|b|c|d) — <one line of evidence>."
+gh pr close LOSER --comment "Superseded by #KEEPER: <files> produces the same
+merge result tree (<tree>) on the same base, kept by rule (a|b|c|d)."
 ```
 
 Record the outcome with
