@@ -895,6 +895,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
             cand add 'Record a trace of an executed command and its resolution'
             cand list 'Print traces for a session'
+            cand find 'Find recorded traces by a literal fragment of a command, error, or resolution'
             cand sessions 'List distinct trace session identifiers'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -929,6 +930,21 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;trace;find'= {
+            cand --query 'Literal text to match; `%` and `_` are matched literally'
+            cand --limit 'Maximum number of matches'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;trace;sessions'= {
             cand --format 'Output format'
             cand --root 'Workspace root override (default: walk up from cwd)'
@@ -945,12 +961,15 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;trace;help'= {
             cand add 'Record a trace of an executed command and its resolution'
             cand list 'Print traces for a session'
+            cand find 'Find recorded traces by a literal fragment of a command, error, or resolution'
             cand sessions 'List distinct trace session identifiers'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;trace;help;add'= {
         }
         &'do-harness;trace;help;list'= {
+        }
+        &'do-harness;trace;help;find'= {
         }
         &'do-harness;trace;help;sessions'= {
         }
@@ -2189,11 +2208,14 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;trace'= {
             cand add 'Record a trace of an executed command and its resolution'
             cand list 'Print traces for a session'
+            cand find 'Find recorded traces by a literal fragment of a command, error, or resolution'
             cand sessions 'List distinct trace session identifiers'
         }
         &'do-harness;help;trace;add'= {
         }
         &'do-harness;help;trace;list'= {
+        }
+        &'do-harness;help;trace;find'= {
         }
         &'do-harness;help;trace;sessions'= {
         }

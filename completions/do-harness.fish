@@ -639,17 +639,18 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand task; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand task; and __fish_seen_subcommand_from help" -f -a "fail" -d 'Mark a task failed'
 complete -c do-harness -n "__fish_do_harness_using_subcommand task; and __fish_seen_subcommand_from help" -f -a "remove" -d 'Remove or cancel a task'
 complete -c do-harness -n "__fish_do_harness_using_subcommand task; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -l config -d 'Explicit path to do-harness.toml' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -l dry-run -d 'Dry run without side effects'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -s h -l help -d 'Print help'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -f -a "add" -d 'Record a trace of an executed command and its resolution'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -f -a "list" -d 'Print traces for a session'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -f -a "sessions" -d 'List distinct trace session identifiers'
-complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list sessions help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -f -a "add" -d 'Record a trace of an executed command and its resolution'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -f -a "list" -d 'Print traces for a session'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -f -a "find" -d 'Find recorded traces by a literal fragment of a command, error, or resolution'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -f -a "sessions" -d 'List distinct trace session identifiers'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and not __fish_seen_subcommand_from add list find sessions help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from add" -l session -d 'Session identifier grouping related traces' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from add" -l task -d 'Owning task id' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from add" -l command -d 'The command that was executed' -r
@@ -672,6 +673,17 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from list" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from list" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from list" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l query -d 'Literal text to match; `%` and `_` are matched literally' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l limit -d 'Maximum number of matches' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
+json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -s h -l help -d 'Print help (see more with \'--help\')'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from find" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from sessions" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from sessions" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
@@ -683,6 +695,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from sessions" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from help" -f -a "add" -d 'Record a trace of an executed command and its resolution'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from help" -f -a "list" -d 'Print traces for a session'
+complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from help" -f -a "find" -d 'Find recorded traces by a literal fragment of a command, error, or resolution'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from help" -f -a "sessions" -d 'List distinct trace session identifiers'
 complete -c do-harness -n "__fish_do_harness_using_subcommand trace; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand distill" -l skill -d 'Skill the heuristic belongs to' -r
@@ -1411,6 +1424,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from task" -f -a "remove" -d 'Remove or cancel a task'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from trace" -f -a "add" -d 'Record a trace of an executed command and its resolution'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from trace" -f -a "list" -d 'Print traces for a session'
+complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from trace" -f -a "find" -d 'Find recorded traces by a literal fragment of a command, error, or resolution'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from trace" -f -a "sessions" -d 'List distinct trace session identifiers'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from errors" -f -a "list" -d 'List fail-fast error signatures (prefixed with `sensor:`)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from errors" -f -a "clear" -d 'Clear fail-fast error signatures (`--sensor sensor:<name>`)'
