@@ -1148,6 +1148,15 @@ Subcommands: `install`, `uninstall`, `status`, `diff`.
 <!-- END GENERATED: cli-contract hook -->
 Git hook management (`pre-commit`, `pre-push`, `commit-msg`).
 
+`[hooks].pre-commit` and `[hooks].pre-push` name the sensors their managed hook
+runs, and an empty list does not mean "run nothing": it resolves to the **full
+sensor suite**, because `hook install` renders `verify --fail-fast --record`
+with no `--only` filter when the list is empty. `init` ships both lists empty,
+so a freshly generated workspace runs every configured sensor on commit as well
+as on push. Name the sensors explicitly to get a fast loop on commit and the
+full suite on push — `pre-commit = ["fmt", "loc"]` with an empty `pre-push`
+list is that arrangement.
+
 #### `hook install`
 <!-- BEGIN GENERATED: cli-contract hook install -->
 `do-harness hook install [OPTIONS]`
