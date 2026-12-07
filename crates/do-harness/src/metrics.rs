@@ -2,6 +2,7 @@
 
 pub mod pr_loop;
 pub mod tokens;
+mod tokens_event;
 mod tokens_vibe;
 
 use std::path::Path;
