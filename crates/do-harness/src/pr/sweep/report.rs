@@ -60,6 +60,36 @@ pub struct ClusterRecord {
     pub keeper: Option<u64>,
     /// Keeper rule: `a`, `d`, or `tie`.
     pub rule: Option<String>,
+    /// Target branch every member shares.
+    pub base_ref_name: String,
+    /// Pinned base commit every member shares.
+    pub base_ref_oid: String,
+    /// Keeper head commit at planning time.
+    pub keeper_head: String,
+    /// Merge result tree proved equal for every member; the proof a supersede
+    /// closure rests on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_tree: Option<String>,
+    /// Why the tree proof is unavailable. Present means the cluster was held:
+    /// nothing was closed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
+}
+
+impl ClusterRecord {
+    /// Builds the record for one member from its planned cluster.
+    pub(super) fn from_cluster(role: &str, cluster: &super::plan::Cluster) -> Self {
+        Self {
+            role: role.to_owned(),
+            keeper: (role == "loser").then_some(cluster.keeper),
+            rule: Some(cluster.rule.to_owned()),
+            base_ref_name: cluster.base_ref_name.clone(),
+            base_ref_oid: cluster.base_ref_oid.clone(),
+            keeper_head: cluster.keeper_head.clone(),
+            result_tree: cluster.result_tree.clone(),
+            held: cluster.held.clone(),
+        }
+    }
 }
 
 /// One PR row.
