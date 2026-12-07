@@ -5,6 +5,11 @@
 
 use std::path::Path;
 
+/// This test binary, located the way the command locates itself.
+fn binary_under_test() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::args_os().next().unwrap())
+}
+
 use super::blocks;
 use super::manifest::{Fixture, Manifest};
 use super::marker::{self, Classification};
@@ -196,7 +201,7 @@ fn a_fixture_command_runs_against_the_binary_under_test() {
         platforms: None,
         kind: None,
     };
-    let binary = std::env::current_exe().unwrap();
+    let binary = binary_under_test();
     let error = run::run_fixture(&binary, &fixture, &work, &home).unwrap_err();
     assert!(error.contains("returned exit code"), "{error}");
     assert!(
@@ -212,7 +217,7 @@ fn a_command_expecting_a_usage_error_passes_and_a_wrong_expectation_fails() {
     let home = dir.path().join("home");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::create_dir_all(&home).unwrap();
-    let binary = std::env::current_exe().unwrap();
+    let binary = binary_under_test();
     let expect = |code: i32| Fixture {
         setup_steps: Vec::new(),
         displayed_command: String::new(),
@@ -249,20 +254,9 @@ fn a_missing_file_assertion_fails_and_a_present_one_passes() {
     let mut no_commands = fixture.clone();
     no_commands.commands.clear();
     no_commands.setup_steps.clear();
-    run::run_fixture(
-        std::env::current_exe().unwrap().as_path(),
-        &no_commands,
-        &work,
-        &home,
-    )
-    .unwrap();
+    run::run_fixture(binary_under_test().as_path(), &no_commands, &work, &home).unwrap();
     std::fs::remove_file(work.join("do-harness.toml")).unwrap();
-    let error = run::run_fixture(
-        std::env::current_exe().unwrap().as_path(),
-        &no_commands,
-        &work,
-        &home,
-    )
-    .unwrap_err();
+    let error =
+        run::run_fixture(binary_under_test().as_path(), &no_commands, &work, &home).unwrap_err();
     assert!(error.contains("Expected file 'do-harness.toml'"), "{error}");
 }

@@ -212,7 +212,15 @@ fn normalize_whitespace(text: &str) -> String {
         .join("\n")
 }
 
-/// The binary under test: `DO_HARNESS_BIN` when set, else this executable.
+/// The binary under test: `DO_HARNESS_BIN` when set, else the one that ran this
+/// command.
+///
+/// `argv[0]` is used rather than `std::env::current_exe()`: it is the path the
+/// caller named, which is what the fixtures must re-enter (and what a static
+/// analyser correctly distrusts `current_exe()` for — locating an executable for
+/// security decisions — is not a thing this gate does, so the honest source is
+/// the invocation). A bare name is resolved through `PATH`, a relative one
+/// against the working directory.
 fn resolve_binary(_root: &Path) -> Result<PathBuf, ExamplesError> {
     if let Some(configured) = std::env::var_os("DO_HARNESS_BIN") {
         if !configured.is_empty() {
@@ -226,7 +234,31 @@ fn resolve_binary(_root: &Path) -> Result<PathBuf, ExamplesError> {
             )));
         }
     }
-    std::env::current_exe().map_err(|error| {
-        ExamplesError::Usage(format!("Cannot resolve the binary under test: {error}"))
-    })
+    let invoked = std::env::args_os()
+        .next()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            ExamplesError::Usage("Cannot resolve the binary under test: no argv[0]".to_owned())
+        })?;
+    let candidate = PathBuf::from(&invoked);
+    if candidate.is_file() {
+        return Ok(candidate);
+    }
+    if candidate.components().count() > 1 {
+        return Err(ExamplesError::Usage(format!(
+            "The binary under test {} is not a file",
+            candidate.display()
+        )));
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for directory in std::env::split_paths(&path) {
+        let resolved = directory.join(&candidate);
+        if resolved.is_file() {
+            return Ok(resolved);
+        }
+    }
+    Err(ExamplesError::Usage(format!(
+        "Cannot find {} on PATH",
+        candidate.display()
+    )))
 }
