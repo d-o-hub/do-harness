@@ -11,6 +11,7 @@ mod command;
 mod docs_actions;
 mod learn;
 mod release_actions;
+mod trace_action;
 pub use actions::VerifyArgs;
 pub use actions::{
     CleanupArgs, DesignReviewAction, DesignReviewRunArgs, DispositionStatus, DoctorAction,

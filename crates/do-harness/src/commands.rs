@@ -229,6 +229,11 @@ pub async fn trace_cmd(root: &Path, action: TraceAction) -> Result<()> {
             Ok(())
         }
         TraceAction::List { session, format } => trace::list_traces(root, &session, format).await,
+        TraceAction::Find {
+            query,
+            limit,
+            format,
+        } => trace::find_traces(root, &query, limit, format).await,
         TraceAction::Sessions { format } => trace::list_sessions(root, format).await,
     }
 }

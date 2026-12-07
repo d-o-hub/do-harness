@@ -284,6 +284,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `task remove [OPTIONS] <ID>` | Remove or cancel a task |
 | `trace add [OPTIONS] --session <SESSION>` | Record a trace of an executed command and its resolution — flags: `--session <SESSION>`, `--task <ID>`, `--command <COMMAND>`, `--error-diff <ERROR_DIFF>`, `--resolution-steps <RESOLUTION_STEPS>` |
 | `trace list [OPTIONS] --session <SESSION>` | Print traces for a session — flags: `--session <SESSION>`, `--format <FORMAT>` |
+| `trace find [OPTIONS] --query <TEXT>` | Find recorded traces by a literal fragment of a command, error, or resolution — flags: `--query <TEXT>`, `--limit <N>`, `--format <FORMAT>` |
 | `trace sessions [OPTIONS]` | List distinct trace session identifiers — flags: `--format <FORMAT>` |
 | `distill [OPTIONS]` | Extract a heuristic from a resolved trace into a skill. Review output against the anti-AI-slop checklist (.agents/skills/skill-creator/references/anti_ai_slop.md) — flags: `--skill <SKILL>`, `--pattern <PATTERN>`, `--description <DESCRIPTION>`, `--from-trace <ID>`, `--from-strikes`, `--min-strikes <N>`, `--task <ID>`, `--to-fixture`, `--format <FORMAT>` |
 | `errors list [OPTIONS]` | List fail-fast error signatures (prefixed with `sensor:`) — flags: `--task <ID>`, `--scope <SCOPE>`, `--format <FORMAT>` |

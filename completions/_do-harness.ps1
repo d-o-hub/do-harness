@@ -976,6 +976,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Record a trace of an executed command and its resolution')
             [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'Print traces for a session')
+            [CompletionResult]::new('find', 'find', [CompletionResultType]::ParameterValue, 'Find recorded traces by a literal fragment of a command, error, or resolution')
             [CompletionResult]::new('sessions', 'sessions', [CompletionResultType]::ParameterValue, 'List distinct trace session identifiers')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1013,6 +1014,22 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
+        'do-harness;trace;find' {
+            [CompletionResult]::new('--query', '--query', [CompletionResultType]::ParameterName, 'Literal text to match; `%` and `_` are matched literally')
+            [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'Maximum number of matches')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;trace;sessions' {
             [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
@@ -1030,6 +1047,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;trace;help' {
             [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Record a trace of an executed command and its resolution')
             [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'Print traces for a session')
+            [CompletionResult]::new('find', 'find', [CompletionResultType]::ParameterValue, 'Find recorded traces by a literal fragment of a command, error, or resolution')
             [CompletionResult]::new('sessions', 'sessions', [CompletionResultType]::ParameterValue, 'List distinct trace session identifiers')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1038,6 +1056,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;trace;help;list' {
+            break
+        }
+        'do-harness;trace;help;find' {
             break
         }
         'do-harness;trace;help;sessions' {
@@ -2436,6 +2457,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;help;trace' {
             [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Record a trace of an executed command and its resolution')
             [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'Print traces for a session')
+            [CompletionResult]::new('find', 'find', [CompletionResultType]::ParameterValue, 'Find recorded traces by a literal fragment of a command, error, or resolution')
             [CompletionResult]::new('sessions', 'sessions', [CompletionResultType]::ParameterValue, 'List distinct trace session identifiers')
             break
         }
@@ -2443,6 +2465,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;trace;list' {
+            break
+        }
+        'do-harness;help;trace;find' {
             break
         }
         'do-harness;help;trace;sessions' {

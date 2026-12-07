@@ -75,8 +75,8 @@ pub use repo_skill_eval::{
     NewSkillEval, insert_skill_eval, list_all_skill_evals, list_skill_evals,
 };
 pub use repo_trace::{
-    NewTrace, count_traces_for_task, get_trace, insert_trace, list_traces, list_traces_for_task,
-    list_traces_page,
+    NewTrace, TraceMatch, count_traces_for_task, find_traces, get_trace, insert_trace, list_traces,
+    list_traces_for_task, list_traces_page,
 };
 pub use repo_workflow::{
     FreshTaskInputs, FreshTransition, OBSERVATION_ONLY_PREFIX, TaskGuardDecision, TaskGuardInput,

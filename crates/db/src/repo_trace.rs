@@ -241,3 +241,120 @@ mod tests {
         assert!(get_trace(&conn, 999).await.unwrap().is_none());
     }
 }
+
+/// Why a stored trace matched a `find` query, with a bounded excerpt.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct TraceMatch {
+    /// The stored trace.
+    #[serde(flatten)]
+    pub trace: Trace,
+    /// The field that matched: `command`, `error_diff`, or `resolution_steps`.
+    pub field: &'static str,
+    /// A bounded excerpt around the first match, so a caller can judge it
+    /// without printing the whole record.
+    pub excerpt: String,
+}
+
+/// The longest excerpt `find_traces` returns, in characters.
+const MAX_EXCERPT_CHARS: usize = 160;
+
+/// Escapes a literal for `LIKE` with `ESCAPE '\'`.
+///
+/// `%` and `_` are wildcards to `SQLite`; an agent searching for a literal
+/// `100%` or `snake_case` must not get every row back. The escape character
+/// itself is escaped first so the result is unambiguous.
+fn escape_like(literal: &str) -> String {
+    literal
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+/// A bounded excerpt of `value` around its first case-insensitive match.
+fn excerpt(value: &str, needle: &str) -> String {
+    let characters: Vec<char> = value.chars().collect();
+    let lowered = value.to_lowercase();
+    let hit_chars = lowered
+        .find(&needle.to_lowercase())
+        .map_or(0, |byte| lowered[..byte].chars().count());
+    let half = MAX_EXCERPT_CHARS / 2;
+    let start = hit_chars.saturating_sub(half);
+    let end = (start + MAX_EXCERPT_CHARS).min(characters.len());
+    let mut text: String = characters[start..end].iter().collect();
+    if start > 0 {
+        text = format!("…{text}");
+    }
+    if end < characters.len() {
+        text.push('…');
+    }
+    text
+}
+
+/// Finds traces whose command, error diff, or resolution steps contain `query`.
+///
+/// The query is bound as a parameter and escaped for `LIKE`, so punctuation
+/// such as `%` and `_` is matched literally and no caller input reaches the SQL
+/// text. Ordering is newest first with the id as the tie-break, so a repeated
+/// call returns the same rows in the same order. A trace that matches in two
+/// fields yields one row per field.
+///
+/// `limit` bounds the rows returned, not only the traces scanned: the query
+/// reads at most that many traces (newest first) and collection stops once that
+/// many matches are in hand, so `--limit 1` means one row rather than one trace
+/// that may report two.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn find_traces(
+    conn: &Connection,
+    query: &str,
+    limit: Option<u32>,
+) -> Result<Vec<TraceMatch>> {
+    let pattern = format!("%{}%", escape_like(query));
+    let mut rows = conn
+        .query(
+            "SELECT id, task_id, session_id, command, error_diff, resolution_steps, created_at \
+             FROM traces \
+             WHERE command LIKE ?1 ESCAPE '\\' \
+                OR error_diff LIKE ?1 ESCAPE '\\' \
+                OR resolution_steps LIKE ?1 ESCAPE '\\' \
+             ORDER BY id DESC LIMIT ?2",
+            params!(pattern, crate::bind_limit(limit)),
+        )
+        .await?;
+    let mut matches: Vec<TraceMatch> = Vec::new();
+    let ceiling = limit.map(|value| value as usize);
+    while let Some(row) = rows.next().await? {
+        if ceiling.is_some_and(|ceiling| matches.len() >= ceiling) {
+            break;
+        }
+        let trace = Trace {
+            id: row.get(0)?,
+            task_id: row.get(1)?,
+            session_id: row.get(2)?,
+            command: row.get(3)?,
+            error_diff: row.get(4)?,
+            resolution_steps: row.get(5)?,
+            created_at: row.get(6)?,
+        };
+        for (field, value) in [
+            ("command", trace.command.as_deref()),
+            ("error_diff", trace.error_diff.as_deref()),
+            ("resolution_steps", trace.resolution_steps.as_deref()),
+        ] {
+            let Some(value) = value else { continue };
+            if value.to_lowercase().contains(&query.to_lowercase()) {
+                if ceiling.is_some_and(|ceiling| matches.len() >= ceiling) {
+                    break;
+                }
+                matches.push(TraceMatch {
+                    excerpt: excerpt(value, query),
+                    field,
+                    trace: trace.clone(),
+                });
+            }
+        }
+    }
+    Ok(matches)
+}

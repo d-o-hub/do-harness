@@ -2760,6 +2760,7 @@
       "subcommands": [
         "add",
         "list",
+        "find",
         "sessions"
       ],
       "invocable": false
@@ -2874,6 +2875,69 @@
           "default_values": [],
           "possible_values": [],
           "help": "Session identifier",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "trace find",
+      "about": "Find recorded traces by a literal fragment of a command, error, or resolution",
+      "usage": "do-harness trace find [OPTIONS] --query <TEXT>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "query",
+          "kind": "option",
+          "short": null,
+          "long": "query",
+          "value_names": [
+            "TEXT"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Literal text to match; `%` and `_` are matched literally",
+          "index": null
+        },
+        {
+          "id": "limit",
+          "kind": "option",
+          "short": null,
+          "long": "limit",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Maximum number of matches",
           "index": null
         },
         {

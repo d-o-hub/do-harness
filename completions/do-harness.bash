@@ -571,6 +571,9 @@ _do__harness() {
             do__harness__subcmd__help__subcmd__trace,add)
                 cmd="do__harness__subcmd__help__subcmd__trace__subcmd__add"
                 ;;
+            do__harness__subcmd__help__subcmd__trace,find)
+                cmd="do__harness__subcmd__help__subcmd__trace__subcmd__find"
+                ;;
             do__harness__subcmd__help__subcmd__trace,list)
                 cmd="do__harness__subcmd__help__subcmd__trace__subcmd__list"
                 ;;
@@ -910,6 +913,9 @@ _do__harness() {
             do__harness__subcmd__trace,add)
                 cmd="do__harness__subcmd__trace__subcmd__add"
                 ;;
+            do__harness__subcmd__trace,find)
+                cmd="do__harness__subcmd__trace__subcmd__find"
+                ;;
             do__harness__subcmd__trace,help)
                 cmd="do__harness__subcmd__trace__subcmd__help"
                 ;;
@@ -921,6 +927,9 @@ _do__harness() {
                 ;;
             do__harness__subcmd__trace__subcmd__help,add)
                 cmd="do__harness__subcmd__trace__subcmd__help__subcmd__add"
+                ;;
+            do__harness__subcmd__trace__subcmd__help,find)
+                cmd="do__harness__subcmd__trace__subcmd__help__subcmd__find"
                 ;;
             do__harness__subcmd__trace__subcmd__help,help)
                 cmd="do__harness__subcmd__trace__subcmd__help__subcmd__help"
@@ -4477,7 +4486,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__trace)
-            opts="add list sessions"
+            opts="add list find sessions"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -4491,6 +4500,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__trace__subcmd__add)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__trace__subcmd__find)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -9728,7 +9751,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__trace)
-            opts="-q -h -V --root --config --quiet --output --dry-run --help --version add list sessions help"
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version add list find sessions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -9849,8 +9872,71 @@ _do__harness() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
+        do__subcmd__harness__subcmd__trace__subcmd__find)
+            opts="-q -h -V --query --limit --format --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --query)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --limit)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --format)
+                    COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
         do__subcmd__harness__subcmd__trace__subcmd__help)
-            opts="add list sessions help"
+            opts="add list find sessions help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -9864,6 +9950,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__trace__subcmd__help__subcmd__add)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__trace__subcmd__help__subcmd__find)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )

@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use clap::{ArgAction, Args, Subcommand, ValueHint};
 
 use crate::report::Format;
+
+pub use super::trace_action::TraceAction;
 /// Arguments for `do-harness cleanup`.
 #[derive(Debug, Args)]
 #[allow(clippy::struct_excessive_bools)]
@@ -194,44 +196,6 @@ pub enum ErrorsAction {
         /// Perform dry run without clearing.
         #[arg(long)]
         dry_run: bool,
-    },
-}
-
-/// Available trace actions.
-#[derive(Debug, Subcommand)]
-pub enum TraceAction {
-    /// Record a trace of an executed command and its resolution.
-    Add {
-        /// Session identifier grouping related traces.
-        #[arg(long)]
-        session: String,
-        /// Owning task id.
-        #[arg(long, value_name = "ID")]
-        task: Option<i64>,
-        /// The command that was executed.
-        #[arg(long)]
-        command: Option<String>,
-        /// Error diff or failure output captured.
-        #[arg(long = "error-diff")]
-        error_diff: Option<String>,
-        /// Steps taken to resolve the failure.
-        #[arg(long = "resolution-steps")]
-        resolution_steps: Option<String>,
-    },
-    /// Print traces for a session.
-    List {
-        /// Session identifier.
-        #[arg(long)]
-        session: String,
-        /// Output format.
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
-    },
-    /// List distinct trace session identifiers.
-    Sessions {
-        /// Output format.
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
     },
 }
 
