@@ -259,22 +259,32 @@ fn resolve_cluster(
         return true;
     };
     if !cluster.losers.contains(&number) {
-        ctx.report.cluster = Some(ClusterRecord {
-            role: "keeper".to_owned(),
-            keeper: None,
-            rule: Some(cluster.rule.to_owned()),
-        });
+        ctx.report.cluster = Some(ClusterRecord::from_cluster("keeper", cluster));
         return true;
     }
-    ctx.report.cluster = Some(ClusterRecord {
-        role: "loser".to_owned(),
-        keeper: Some(cluster.keeper),
-        rule: Some(cluster.rule.to_owned()),
-    });
+    ctx.report.cluster = Some(ClusterRecord::from_cluster("loser", cluster));
+    if let Some(reason) = &cluster.held {
+        // Nomination is not proof (#726): closing on the path set alone is what
+        // let two different edits to one file supersede each other.
+        ctx.finish_blocked(vec![AuthorizationReason::new(
+            "supersede_tree_unproven",
+            reason.clone(),
+        )]);
+        return false;
+    }
     if !input.mode.merge {
         ctx.finish_blocked(vec![AuthorizationReason::new(
             "execute_merge_required",
             "duplicate supersede closure requires --execute --merge",
+        )]);
+        return false;
+    }
+    // Refresh both identities: a head or base that moved since planning makes
+    // the planned tree proof describe different commits.
+    if let Some(reason) = cluster_identities_moved(root, cluster, number) {
+        ctx.finish_blocked(vec![AuthorizationReason::new(
+            crate::pr::readiness::codes::SNAPSHOT_MOVED,
+            reason,
         )]);
         return false;
     }
@@ -288,7 +298,12 @@ fn resolve_cluster(
     match gh::close_with_comment(
         root,
         number,
-        &step::supersede_comment(cluster.keeper, &files, cluster.rule),
+        &step::supersede_comment(
+            cluster.keeper,
+            &files,
+            cluster.rule,
+            cluster.result_tree.as_deref().unwrap_or_default(),
+        ),
     ) {
         Ok(()) => {
             "closed_superseded".clone_into(&mut ctx.report.outcome);
@@ -300,6 +315,53 @@ fn resolve_cluster(
         )]),
     }
     false
+}
+
+/// Why the cluster's planned identities no longer describe the live PRs.
+///
+/// The tree proof describes exact commits on an exact branch, so both members
+/// are re-read before a closure: a keeper that is no longer open, or any member
+/// whose base or head moved since planning, leaves the proof describing commits
+/// that no longer exist.
+fn cluster_identities_moved(root: &Path, cluster: &Cluster, loser: u64) -> Option<String> {
+    for member in [cluster.keeper, loser] {
+        let view = match gh::readiness_view(root, member) {
+            Ok(view) => view,
+            Err(error) => {
+                return Some(format!(
+                    "PR #{member} could not be re-read, so the tree proof cannot be refreshed: {error:#}"
+                ));
+            }
+        };
+        if member == cluster.keeper && view.state != "OPEN" {
+            return Some(format!(
+                "the keeper #{member} is {}, so it cannot supersede anything",
+                view.state
+            ));
+        }
+        if view.base_ref_name != cluster.base_ref_name || view.base_ref_oid != cluster.base_ref_oid
+        {
+            return Some(format!(
+                "PR #{member} now targets {} at {}, not {} at {}",
+                view.base_ref_name, view.base_ref_oid, cluster.base_ref_name, cluster.base_ref_oid
+            ));
+        }
+        match cluster.planned_head(member) {
+            Some(planned) if planned == view.head_ref_oid => {}
+            Some(planned) => {
+                return Some(format!(
+                    "PR #{member} head moved from {planned} to {}",
+                    view.head_ref_oid
+                ));
+            }
+            None => {
+                return Some(format!(
+                    "PR #{member} is not the member the cluster planned for"
+                ));
+            }
+        }
+    }
+    None
 }
 
 /// Closes a proven, base-verified no-tree-effect PR.
