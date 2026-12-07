@@ -40,4 +40,15 @@ ignore = [
   # runtime backend selection, while every gated build here is stable. Retire
   # with the 2027-02-15 AGT GA checkpoint, never re-date past it silently.
   "RUSTSEC-2026-0620",
+  # RUSTSEC-2026-0649 — `serde_json` 1.0.149 skips JSON validation when
+  # deserializing `RawValue` from a `Map` (advisory 2026-12-06, fix >= 1.0.157).
+  # Unreachable here: no source deserializes `RawValue`. The fix is blocked by
+  # the deliberate `agent-governance` 3.2.2 pin, which holds serde_json exactly.
+  "RUSTSEC-2026-0649",
+  # RUSTSEC-2026-0650 — `serde_json` 1.0.149 can overflow the stack parsing a
+  # crafted `$serde_json::private::RawValue` payload into `Value` (same
+  # advisory date and fix). DoS-class only, and guardian-proxy's mediation
+  # fails closed, so an overflowing payload aborts the request. Same blocked
+  # fix. Both retire with chore-agt-promotion at the 2027-02-15 checkpoint.
+  "RUSTSEC-2026-0650",
 ]

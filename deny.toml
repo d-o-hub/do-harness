@@ -47,10 +47,24 @@ yanked = "deny"
 # Revisit at the 2027-02-15 AGT GA checkpoint recorded in
 # plans/dependency-checkpoints.md; retire with that migration, never re-date
 # past it silently.
+# RUSTSEC-2026-0649 and RUSTSEC-2026-0650: `serde_json` 1.0.149 (advisories
+# 2026-12-06, fix >=1.0.157). `agent-governance` "=3.2.2" pins serde_json
+# exactly, so no compatible upgrade exists before the deliberate AGT pin
+# migrates to `agentmesh` — the same hold that already carries three entries
+# above. 0649 needs `RawValue` deserialized from a `Map`, which no source here
+# constructs (the gate that would notice is this one).
+# 0650 is a DoS-class stack overflow on crafted
+# `$serde_json::private::RawValue` payloads parsed into `Value`:
+# guardian-proxy's mediation stays fail-closed, so a payload that overflows
+# aborts the request rather than reaching an upstream. Retire both with
+# chore-agt-promotion at the 2027-02-15 checkpoint in
+# plans/dependency-checkpoints.md; keep this comment with the entries.
 ignore = [
   { id = "RUSTSEC-2024-0449", reason = "unmaintained, not a vulnerability; reachable only transitively via serde_yaml 0.9, see plans/serde-yaml-migration.md" },
   { id = "RUSTSEC-2026-0543", reason = "unmaintained, not a vulnerability; reachable only through rmcp -> schemars in the optional mcp-surface feature, see plans/dependency-checkpoints.md" },
   { id = "RUSTSEC-2026-0620", reason = "AVX-512 arithmetic bug, fix >=5.1.0 unreachable through the pinned agent-governance 3.2.2 (ed25519-dalek 2.x requires curve25519-dalek ^4); reachable only in guardian-proxy's optional agt-governance feature; retire with the chore-agt-promotion migration, see plans/dependency-checkpoints.md" },
+  { id = "RUSTSEC-2026-0649", reason = "serde_json 1.0.149 RawValue-from-Map validation skip; fix >=1.0.157 is unreachable while agent-governance =3.2.2 pins serde_json, and no source here deserializes RawValue; retire with chore-agt-promotion, see plans/dependency-checkpoints.md" },
+  { id = "RUSTSEC-2026-0650", reason = "serde_json 1.0.149 stack overflow on crafted $serde_json::private::RawValue payloads; same unreachable fix behind the agent-governance =3.2.2 pin, and guardian-proxy mediation fails closed; retire with chore-agt-promotion, see plans/dependency-checkpoints.md" },
 ]
 
 [bans]
