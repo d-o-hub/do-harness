@@ -4,7 +4,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
-use crate::metrics::tokens::{TokenSource, write_event};
+use crate::metrics::tokens::TokenSource;
+use crate::metrics::tokens_event::write_event;
 
 fn write_session(store: &Path, id: &str, input: i64, output: i64, cached: i64, updated: i64) {
     let dir = store.join("unified").join(id);
