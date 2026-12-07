@@ -249,12 +249,18 @@ pub fn no_effect_comment(impact: &crate::pr::no_effect::MergeImpactReport) -> St
     )
 }
 
-/// The duplicate-supersede closure comment.
+/// The duplicate-supersede closure comment: the shared path list, the proved
+/// result tree, and the keeper rule that ranked the two members.
+///
+/// The comment states the tree proof rather than "same base blob" (#726): two
+/// different edits to one file share a path list and a base, and only an equal
+/// conflict-free merge tree makes one of them redundant.
 #[must_use]
-pub fn supersede_comment(keeper: u64, files: &[String], rule: &str) -> String {
+pub fn supersede_comment(keeper: u64, files: &[String], rule: &str, tree: &str) -> String {
     let list = files.join(", ");
     format!(
-        "Superseded by #{keeper}: same {list} change on the same base blob, kept by rule ({rule}) — no tree effect remains for this member."
+        "Superseded by #{keeper}: {list} produces the same merge result tree ({tree}) on the same \
+         base, kept by rule ({rule})."
     )
 }
 
