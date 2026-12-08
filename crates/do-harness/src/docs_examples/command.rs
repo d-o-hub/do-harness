@@ -221,14 +221,24 @@ fn normalize_whitespace(text: &str) -> String {
 /// re-enter is the binary this workspace builds and pins, and the sensor pins it
 /// with `DO_HARNESS_BIN` so the gate never runs an installed copy by accident.
 fn resolve_binary(root: &Path) -> Result<PathBuf, ExamplesError> {
-    if let Some(configured) = std::env::var_os("DO_HARNESS_BIN") {
-        if !configured.is_empty() {
-            let path = PathBuf::from(configured);
+    resolve_binary_with(root, std::env::var_os("DO_HARNESS_BIN").map(PathBuf::from))
+}
+
+/// Testable resolution core: `configured` stands in for `$DO_HARNESS_BIN`, so
+/// the anchoring rule is provable without mutating the process environment.
+pub(super) fn resolve_binary_with(
+    root: &Path,
+    configured: Option<PathBuf>,
+) -> Result<PathBuf, ExamplesError> {
+    if let Some(configured) = configured {
+        if !configured.as_os_str().is_empty() {
+            let path = anchored(root, &configured);
             if path.is_file() {
                 return Ok(path);
             }
             return Err(ExamplesError::Usage(format!(
-                "DO_HARNESS_BIN names {} which is not a file",
+                "DO_HARNESS_BIN names {} which is not a file (resolved to {})",
+                configured.display(),
                 path.display()
             )));
         }
@@ -257,4 +267,25 @@ fn resolve_binary(root: &Path) -> Result<PathBuf, ExamplesError> {
          build it or set DO_HARNESS_BIN"
             .to_owned(),
     ))
+}
+
+/// Anchors a configured binary path at the project root.
+///
+/// Every fixture runs in its own temporary directory, so a workspace-relative
+/// `DO_HARNESS_BIN` — the `target/release/do-harness` form this repository
+/// documents for hooks and the `pr-triage` scripts — would otherwise be
+/// resolved against the fixture's working directory and fail with `ENOENT`
+/// (`no such file or directory`) despite naming a binary that exists. An
+/// absolute value is returned unchanged, and a relative `root` is anchored at
+/// the process working directory first so the result is always absolute.
+fn anchored(root: &Path, configured: &Path) -> PathBuf {
+    if configured.is_absolute() {
+        return configured.to_path_buf();
+    }
+    let anchored_root = if root.is_absolute() {
+        root.to_path_buf()
+    } else {
+        std::env::current_dir().map_or_else(|_| root.to_path_buf(), |cwd| cwd.join(root))
+    };
+    anchored_root.join(configured)
 }
