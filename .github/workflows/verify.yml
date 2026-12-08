@@ -677,6 +677,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "init failed" }
           & ./target/release/do-harness.exe --root (Join-Path $env:RUNNER_TEMP "dh-hookexec") hook install
           if ($LASTEXITCODE -ne 0) { throw "hook install failed" }
+          # The pre-commit hook refuses to create a commit on a protected branch
+          # (`main`/`master` by default), so this e2e works on a task branch like
+          # a developer does; the subject lint is what this step proves.
+          git -C (Join-Path $env:RUNNER_TEMP "dh-hookexec") switch -c feat/hookexec
+          if ($LASTEXITCODE -ne 0) { throw "branch switch failed" }
           git -C (Join-Path $env:RUNNER_TEMP "dh-hookexec") commit -q --allow-empty -m "Bad: Subject" 2>$null
           if ($LASTEXITCODE -eq 0) { throw "commit-msg hook did not block a non-conventional subject" }
           git -C (Join-Path $env:RUNNER_TEMP "dh-hookexec") commit -q --allow-empty -m "fix: typo"

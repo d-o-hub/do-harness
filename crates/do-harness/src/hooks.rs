@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 use crate::hook_script::{
-    BinSource, MARKER, commit_msg_body, only_args, resolve_binary, script_body,
+    BinSource, MARKER, commit_msg_body, only_args, pre_commit_body, resolve_binary, script_body,
 };
 
 pub mod ownership;
@@ -216,7 +216,7 @@ pub fn install(
 
     write_hook_checked(
         &hooks_dir.join("pre-commit"),
-        &script_body(&only_args(pre_commit)),
+        &pre_commit_body(&only_args(pre_commit)),
         force,
         pre_commit_config,
     )?;

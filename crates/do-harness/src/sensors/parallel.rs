@@ -269,6 +269,7 @@ mod tests {
             hooks: HooksConfig {
                 pre_commit: vec![],
                 pre_push: vec![],
+                protected_branches: Vec::new(),
             },
             env: BTreeMap::new(),
             signal_sets: BTreeMap::new(),

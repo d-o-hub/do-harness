@@ -386,6 +386,7 @@ fn generate_rust_config(sensors: &[crate::config::SensorSpec]) -> Result<String>
         hooks: crate::config::HooksConfig {
             pre_commit,
             pre_push: Vec::new(),
+            protected_branches: crate::config::default_protected_branches(),
         },
         signal_sets,
         env: std::collections::BTreeMap::new(),

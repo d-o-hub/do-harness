@@ -299,6 +299,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `hook uninstall [OPTIONS]` | Remove managed hooks, leaving foreign hook files untouched |
 | `hook status [OPTIONS]` | Show whether the managed hooks and release binary are present — flags: `--format <FORMAT>` |
 | `hook diff [OPTIONS]` | Show diff between installed hooks and current templates |
+| `hook guard [OPTIONS]` | Refuse a commit on a protected branch (run by the pre-commit hook) |
 | `doctor [OPTIONS] [COMMAND]` | Run diagnostic checks on binary resolution and git hook health — flags: `--format <FORMAT>`, `--strict`, `--client-profile <FILE>`, `--client-probe` |
 | `doctor pr-policy [OPTIONS]` | Check repository PR merge policy against configured expectations — flags: `--format <FORMAT>` |
 | `metrics [OPTIONS] [COMMAND]` | Report harness trends: sensor stats, strikes, eval pass-rate history — flags: `--format <FORMAT>`, `--sensor <SENSOR>`, `--skill <SKILL>`, `--since <UNIX_SECONDS>`, `--scope <SCOPE>`, `--task <ID>`, `--branch <BRANCH>`, `--all` |

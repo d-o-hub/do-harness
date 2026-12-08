@@ -457,6 +457,9 @@ _do__harness() {
             do__harness__subcmd__help__subcmd__hook,diff)
                 cmd="do__harness__subcmd__help__subcmd__hook__subcmd__diff"
                 ;;
+            do__harness__subcmd__help__subcmd__hook,guard)
+                cmd="do__harness__subcmd__help__subcmd__hook__subcmd__guard"
+                ;;
             do__harness__subcmd__help__subcmd__hook,install)
                 cmd="do__harness__subcmd__help__subcmd__hook__subcmd__install"
                 ;;
@@ -607,6 +610,9 @@ _do__harness() {
             do__harness__subcmd__hook,diff)
                 cmd="do__harness__subcmd__hook__subcmd__diff"
                 ;;
+            do__harness__subcmd__hook,guard)
+                cmd="do__harness__subcmd__hook__subcmd__guard"
+                ;;
             do__harness__subcmd__hook,help)
                 cmd="do__harness__subcmd__hook__subcmd__help"
                 ;;
@@ -621,6 +627,9 @@ _do__harness() {
                 ;;
             do__harness__subcmd__hook__subcmd__help,diff)
                 cmd="do__harness__subcmd__hook__subcmd__help__subcmd__diff"
+                ;;
+            do__harness__subcmd__hook__subcmd__help,guard)
+                cmd="do__harness__subcmd__hook__subcmd__help__subcmd__guard"
                 ;;
             do__harness__subcmd__hook__subcmd__help,help)
                 cmd="do__harness__subcmd__hook__subcmd__help__subcmd__help"
@@ -3590,7 +3599,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__hook)
-            opts="install uninstall status diff"
+            opts="install uninstall status diff guard"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -3604,6 +3613,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__hook__subcmd__diff)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__hook__subcmd__guard)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -4881,7 +4904,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__hook)
-            opts="-q -h -V --root --config --quiet --output --dry-run --help --version install uninstall status diff help"
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version install uninstall status diff guard help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -4982,8 +5005,59 @@ _do__harness() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
+        do__subcmd__harness__subcmd__hook__subcmd__guard)
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
         do__subcmd__harness__subcmd__hook__subcmd__help)
-            opts="install uninstall status diff help"
+            opts="install uninstall status diff guard help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -4997,6 +5071,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__hook__subcmd__help__subcmd__diff)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__hook__subcmd__help__subcmd__guard)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )

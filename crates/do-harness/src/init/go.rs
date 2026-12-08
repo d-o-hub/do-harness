@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::{Candidate, CandidateStatus};
-use crate::config::{Config, HooksConfig, SensorSpec};
+use crate::config::{Config, HooksConfig, SensorSpec, default_protected_branches};
 
 /// One Go probe run: probed candidates plus the specs of the included ones.
 #[derive(Debug, Clone)]
@@ -172,6 +172,7 @@ pub fn generate_go_config(sensors: &[SensorSpec]) -> Result<String> {
         hooks: HooksConfig {
             pre_commit,
             pre_push: Vec::new(),
+            protected_branches: default_protected_branches(),
         },
         env: BTreeMap::new(),
         signal_sets,

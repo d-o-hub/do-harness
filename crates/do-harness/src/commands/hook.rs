@@ -147,6 +147,17 @@ pub async fn hook(
                 }
             }
         }
+        HookAction::Guard => {
+            // Fail closed: a guard that cannot read the branch must not report
+            // the branch as safe.
+            let cfg = config::load(root, config_path).await?;
+            let branch = crate::branch_guard::current_branch(root)?;
+            if let Some(message) =
+                crate::branch_guard::refusal(branch.as_deref(), &cfg.hooks.protected_branches)
+            {
+                anyhow::bail!("{message}");
+            }
+        }
         HookAction::Diff => {
             // Compare installed hook content against the bodies `hook install`
             // would write now; marker presence alone cannot detect a stale or
@@ -156,7 +167,7 @@ pub async fn hook(
             let expected = [
                 (
                     "pre-commit",
-                    crate::hook_script::script_body(&crate::hook_script::only_args(
+                    crate::hook_script::pre_commit_body(&crate::hook_script::only_args(
                         &cfg.hooks.pre_commit,
                     )),
                 ),

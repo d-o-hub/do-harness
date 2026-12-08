@@ -96,8 +96,8 @@ pub struct RepairSpec {
     pub argv: Vec<String>,
 }
 
-/// Which sensors each workflow gate runs.
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+/// Which sensors each workflow gate runs, and where a commit is refused.
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct HooksConfig {
     /// Sensors for pre-commit; empty = full suite.
@@ -106,6 +106,35 @@ pub struct HooksConfig {
     /// Sensors for pre-push; empty = full suite.
     #[serde(default, rename = "pre-push")]
     pub pre_push: Vec<String>,
+    /// Branches the pre-commit hook refuses to commit on, exactly matched.
+    ///
+    /// Defaults to `main`/`master` when the key is absent, and an explicit
+    /// empty list disables the guard: git itself has no notion of a protected
+    /// local branch, so a commit on `main` only fails later, at push time,
+    /// where the message names the remote and not the mistake.
+    #[serde(default = "default_protected_branches", rename = "protected-branches")]
+    pub protected_branches: Vec<String>,
+}
+
+/// The branches [`HooksConfig`] protects when the key is absent.
+///
+/// Shared by the serde default and [`HooksConfig`]'s `Default` impl, so a
+/// config built in code and a config read from a file without the key behave
+/// identically; a test double that wants the guard off says so with an empty
+/// list.
+#[must_use]
+pub fn default_protected_branches() -> Vec<String> {
+    vec!["main".to_owned(), "master".to_owned()]
+}
+
+impl Default for HooksConfig {
+    fn default() -> Self {
+        Self {
+            pre_commit: Vec::new(),
+            pre_push: Vec::new(),
+            protected_branches: default_protected_branches(),
+        }
+    }
 }
 
 mod sensor;
@@ -336,6 +365,7 @@ pub fn rust_default() -> Config {
         hooks: HooksConfig {
             pre_commit: vec!["fmt".to_owned(), "loc".to_owned()],
             pre_push: vec![],
+            protected_branches: Vec::new(),
         },
         env: BTreeMap::new(),
         signal_sets,

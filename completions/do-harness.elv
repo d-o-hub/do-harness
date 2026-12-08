@@ -1190,6 +1190,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand uninstall 'Remove managed hooks, leaving foreign hook files untouched'
             cand status 'Show whether the managed hooks and release binary are present'
             cand diff 'Show diff between installed hooks and current templates'
+            cand guard 'Refuse a commit on a protected branch (run by the pre-commit hook)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;hook;install'= {
@@ -1242,11 +1243,24 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;hook;guard'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;hook;help'= {
             cand install 'Write pre-commit and pre-push hooks into `.git/hooks/`'
             cand uninstall 'Remove managed hooks, leaving foreign hook files untouched'
             cand status 'Show whether the managed hooks and release binary are present'
             cand diff 'Show diff between installed hooks and current templates'
+            cand guard 'Refuse a commit on a protected branch (run by the pre-commit hook)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;hook;help;install'= {
@@ -1256,6 +1270,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;hook;help;status'= {
         }
         &'do-harness;hook;help;diff'= {
+        }
+        &'do-harness;hook;help;guard'= {
         }
         &'do-harness;hook;help;help'= {
         }
@@ -2251,6 +2267,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand uninstall 'Remove managed hooks, leaving foreign hook files untouched'
             cand status 'Show whether the managed hooks and release binary are present'
             cand diff 'Show diff between installed hooks and current templates'
+            cand guard 'Refuse a commit on a protected branch (run by the pre-commit hook)'
         }
         &'do-harness;help;hook;install'= {
         }
@@ -2259,6 +2276,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;hook;status'= {
         }
         &'do-harness;help;hook;diff'= {
+        }
+        &'do-harness;help;hook;guard'= {
         }
         &'do-harness;help;doctor'= {
             cand pr-policy 'Check repository PR merge policy against configured expectations'

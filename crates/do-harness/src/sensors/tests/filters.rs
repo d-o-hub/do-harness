@@ -111,6 +111,7 @@ fn verify_with_no_effective_sensors_succeeds() {
         hooks: HooksConfig {
             pre_commit: vec![],
             pre_push: vec![],
+            protected_branches: Vec::new(),
         },
         sensors: vec![],
         signal_sets: BTreeMap::new(),
