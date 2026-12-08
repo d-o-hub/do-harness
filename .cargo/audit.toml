@@ -51,4 +51,12 @@ ignore = [
   # fails closed, so an overflowing payload aborts the request. Same blocked
   # fix. Both retire with chore-agt-promotion at the 2027-02-15 checkpoint.
   "RUSTSEC-2026-0650",
+  # RUSTSEC-2026-0659 — `serde_json` 1.0.149 emits a non-UTF-8 error message
+  # (undefined behavior) when JSON text is deserialized directly into a map
+  # with a `bool` key type and an object key begins with a non-ASCII character
+  # (same advisory date, fix >= 1.0.156). The advisory scopes the trigger to a
+  # direct `from_str` into `HashMap<bool, ...>`, with a `Value` round-trip
+  # unaffected: no source here constructs that sink. Same blocked fix, same
+  # chore-agt-promotion retirement and 2027-02-15 checkpoint.
+  "RUSTSEC-2026-0659",
 ]
