@@ -331,7 +331,12 @@ fn a_missing_relative_bin_names_both_the_value_and_the_resolved_path() {
     )
     .unwrap_err();
 
-    let message = format!("{error:?}");
+    // Destructure rather than `Debug`-format: `Debug` escapes the separators, so
+    // on Windows the message holds `\\` and a `contains` against a real path
+    // would fail for the wrong reason.
+    let super::command::ExamplesError::Usage(message) = error else {
+        panic!("a missing binary must report Usage, got {error:?}");
+    };
     assert!(message.contains("target/release/do-harness"), "{message}");
     assert!(
         message.contains(&dir.path().display().to_string()),
