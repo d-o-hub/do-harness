@@ -153,7 +153,8 @@ pub struct EvidenceDocument {
     /// unfiltered runs and older artifacts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<EvidenceSelection>,
-    /// Explicit reason if evidence was invalidated during run (e.g. "`inputs_changed_during_run`").
+    /// Explicit reason if evidence was invalidated during run, naming the
+    /// sensors whose inputs moved (e.g. `inputs_changed_during_run: test`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invalidated_reason: Option<String>,
     pub sensors: Vec<EvidenceSensor>,

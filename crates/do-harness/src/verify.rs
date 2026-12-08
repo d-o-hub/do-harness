@@ -173,17 +173,24 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
                 config_bytes.as_deref(),
                 Some(&selection.changes),
             );
-            let invalidated_reason = selection
+            // Name the sensors whose inputs moved. The bare phrase told an
+            // operator that *something* changed mid-run while the evidence held
+            // the digest maps that say *what*; a red gate that cannot be acted
+            // on sends them looking for a mutation they may not have made.
+            let invalidated: Vec<&str> = selection
                 .specs
                 .iter()
-                .any(|spec| {
+                .filter(|spec| {
                     !opts.blocked.contains(&spec.name)
                         && !opts.quarantined.contains(&spec.name)
                         && pre_digests.get(&spec.name).is_some_and(|before| {
                             post.sensors.get(&spec.name).and_then(Option::as_ref) != Some(before)
                         })
                 })
-                .then(|| "inputs_changed_during_run".to_owned());
+                .map(|spec| spec.name.as_str())
+                .collect();
+            let invalidated_reason = (!invalidated.is_empty())
+                .then(|| format!("inputs_changed_during_run: {}", invalidated.join(", ")));
 
             if opts.record && !opts.dry_run {
                 telemetry::record_verify(

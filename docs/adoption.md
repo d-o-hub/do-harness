@@ -961,7 +961,7 @@ The harness enforces strict fail-closed contract rules across all supported pack
 2. **Missing Declared Artifacts**:
    - If a sensor defines `artifacts = ["dist/*.js"]` and the command succeeds without generating matching artifacts, `verify --strict` rejects the run with weak evidence (`verdict: fail`).
 3. **Mid-Run Input Mutation & Stale Evidence**:
-   - If source inputs or `do-harness.toml` configuration change during a run or post-execution, `status` reports `state = "red"` (`inputs_changed_during_run`).
+   - If source inputs or `do-harness.toml` configuration change during a run or post-execution, `status` reports `state = "red"` with the responsible sensors named in the reason — `inputs_changed_during_run: test, clippy` — so the next run can be scoped to what actually moved instead of re-running the whole set blind.
 4. **Configuration Validation**:
    - Dangling sensor references in `[signal-sets]`, `[hooks]` (`pre-commit` or `pre-push`), unknown sensor names, or invalid TOML produce exit code 2 with actionable diagnostic output naming the failing setting.
 5. **Non-Destructive Adoption**:
