@@ -81,6 +81,11 @@ fn installed_commit_msg_hook_blocks_bad_subject() {
         .arg("hook")
         .arg("install"));
 
+    // The pre-commit hook refuses to create a commit on a protected branch, so
+    // this test — about the subject lint — commits on a task branch, which is
+    // also what a developer does.
+    git_ok(root, &["switch", "-c", "feat/commit-msg-e2e"]);
+
     std::fs::write(root.join("note.txt"), "hello\n").expect("write note");
     git_ok(root, &["add", "-A"]);
 
@@ -102,6 +107,64 @@ fn installed_commit_msg_hook_blocks_bad_subject() {
         good.status.success(),
         "conventional subject must commit: {}",
         String::from_utf8_lossy(&good.stderr)
+    );
+}
+
+/// The managed `pre-commit` hook refuses to create a commit on a protected
+/// branch, naming the branch and the fix, and lets the same commit through on
+/// a task branch.
+#[test]
+fn installed_pre_commit_hook_refuses_a_commit_on_a_protected_branch() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = dir.path();
+    run(harness().arg("--root").arg(root).arg("init"));
+
+    git_ok(root, &["init", "-q"]);
+    git_ok(root, &["config", "core.hooksPath", ".git/hooks"]);
+    git_ok(root, &["config", "user.email", "e2e@example.test"]);
+    git_ok(root, &["config", "user.name", "e2e"]);
+    // Pin the branch name: the guard proves a name, and the runner's
+    // `init.defaultBranch` decides it otherwise.
+    git_ok(root, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+    run(harness()
+        .current_dir(root)
+        .arg("--root")
+        .arg(root)
+        .arg("hook")
+        .arg("install"));
+
+    std::fs::write(root.join("note.txt"), "hello\n").expect("write note");
+    git_ok(root, &["add", "-A"]);
+
+    let bin = env!("CARGO_BIN_EXE_do-harness");
+    let refused = git_with_bin(root, bin)
+        .args(["commit", "-m", "chore: commit straight to main"])
+        .output()
+        .expect("spawn git commit");
+    assert!(
+        !refused.status.success(),
+        "a commit on a protected branch must be blocked by the pre-commit hook"
+    );
+    let refusal = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        refusal.contains("protected branch 'main'"),
+        "the refusal must name the branch:\n{refusal}"
+    );
+    assert!(
+        refusal.contains("git switch -c"),
+        "the refusal must name the fix:\n{refusal}"
+    );
+
+    // The same work on a task branch goes through the same hooks.
+    git_ok(root, &["switch", "-c", "feat/e2e-branch-guard"]);
+    let allowed = git_with_bin(root, bin)
+        .args(["commit", "-m", "chore: commit on a task branch"])
+        .output()
+        .expect("spawn git commit");
+    assert!(
+        allowed.status.success(),
+        "a task branch must be committable: {}",
+        String::from_utf8_lossy(&allowed.stderr)
     );
 }
 
@@ -211,6 +274,10 @@ fn installed_pre_push_hook_blocks_a_failing_workspace() {
         .arg(root)
         .arg("hook")
         .arg("install"));
+
+    // Commit on a task branch: `main` is protected by the pre-commit hook, and
+    // this test is about the push gate.
+    git_ok(root, &["switch", "-c", "feat/pre-push-e2e"]);
 
     git_ok(root, &["add", "-A"]);
     git_ok_with_bin(

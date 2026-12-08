@@ -829,18 +829,19 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l strict-fi
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -l config -d 'Explicit path to do-harness.toml' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -l dry-run -d 'Dry run without side effects'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -s h -l help -d 'Print help'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -f -a "install" -d 'Write pre-commit and pre-push hooks into `.git/hooks/`'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -f -a "uninstall" -d 'Remove managed hooks, leaving foreign hook files untouched'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -f -a "status" -d 'Show whether the managed hooks and release binary are present'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -f -a "diff" -d 'Show diff between installed hooks and current templates'
-complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -f -a "install" -d 'Write pre-commit and pre-push hooks into `.git/hooks/`'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -f -a "uninstall" -d 'Remove managed hooks, leaving foreign hook files untouched'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -f -a "status" -d 'Show whether the managed hooks and release binary are present'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -f -a "diff" -d 'Show diff between installed hooks and current templates'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -f -a "guard" -d 'Refuse a commit on a protected branch (run by the pre-commit hook)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and not __fish_seen_subcommand_from install uninstall status diff guard help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from install" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from install" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from install" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
@@ -872,10 +873,18 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from diff" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from diff" -s h -l help -d 'Print help'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from diff" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from guard" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from help" -f -a "install" -d 'Write pre-commit and pre-push hooks into `.git/hooks/`'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from help" -f -a "uninstall" -d 'Remove managed hooks, leaving foreign hook files untouched'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from help" -f -a "status" -d 'Show whether the managed hooks and release binary are present'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from help" -f -a "diff" -d 'Show diff between installed hooks and current templates'
+complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from help" -f -a "guard" -d 'Refuse a commit on a protected branch (run by the pre-commit hook)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand hook; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand doctor; and not __fish_seen_subcommand_from pr-policy help" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
@@ -1435,6 +1444,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from hook" -f -a "uninstall" -d 'Remove managed hooks, leaving foreign hook files untouched'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from hook" -f -a "status" -d 'Show whether the managed hooks and release binary are present'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from hook" -f -a "diff" -d 'Show diff between installed hooks and current templates'
+complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from hook" -f -a "guard" -d 'Refuse a commit on a protected branch (run by the pre-commit hook)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from doctor" -f -a "pr-policy" -d 'Check repository PR merge policy against configured expectations'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from metrics" -f -a "pr" -d 'PR-loop measures: time-to-green, pushes per green, waivers, comments, cancelled runs, reruns'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from metrics" -f -a "tokens" -d 'Agent token usage: read one agent CLI\'s session counters read-only, print the report, and record a metrics event'

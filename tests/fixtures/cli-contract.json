@@ -3768,7 +3768,8 @@
         "install",
         "uninstall",
         "status",
-        "diff"
+        "diff",
+        "guard"
       ],
       "invocable": false
     },
@@ -3842,6 +3843,15 @@
       "path": "hook diff",
       "about": "Show diff between installed hooks and current templates",
       "usage": "do-harness hook diff [OPTIONS]",
+      "aliases": [],
+      "args": [],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "hook guard",
+      "about": "Refuse a commit on a protected branch (run by the pre-commit hook)",
+      "usage": "do-harness hook guard [OPTIONS]",
       "aliases": [],
       "args": [],
       "subcommands": [],

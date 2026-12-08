@@ -246,6 +246,7 @@ mod tests {
             hooks: HooksConfig {
                 pre_commit: vec![],
                 pre_push: vec![],
+                protected_branches: Vec::new(),
             },
             env: std::collections::BTreeMap::new(),
             signal_sets: sets

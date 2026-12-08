@@ -381,8 +381,14 @@ fn generated_hooks_and_signal_sets_reference_configured_sensors() {
     }
 
     let hooks = value["hooks"].as_table().expect("hooks table");
-    for (hook, names) in hooks {
-        for name in names.as_array().expect("hook sensor list") {
+    // Only these two keys hold sensor lists; `protected-branches` holds git
+    // branch names, so resolving it against the sensor set would be a category
+    // error rather than a finding.
+    for hook in ["pre-commit", "pre-push"] {
+        let names = hooks[hook]
+            .as_array()
+            .unwrap_or_else(|| panic!("generated config must declare hooks.{hook}"));
+        for name in names {
             let name = name.as_str().unwrap();
             assert!(
                 sensor_names.iter().any(|s| s == name),
@@ -390,6 +396,13 @@ fn generated_hooks_and_signal_sets_reference_configured_sensors() {
             );
         }
     }
+    let protected = hooks["protected-branches"]
+        .as_array()
+        .expect("generated config must declare hooks.protected-branches");
+    assert!(
+        !protected.is_empty(),
+        "a generated config must protect at least one branch, or the pre-commit guard is off by default"
+    );
     let sets = value["signal-sets"].as_table().expect("signal-sets table");
     for (set, names) in sets {
         for name in names.as_array().expect("set sensor list") {

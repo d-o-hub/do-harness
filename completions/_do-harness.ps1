@@ -1302,6 +1302,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('uninstall', 'uninstall', [CompletionResultType]::ParameterValue, 'Remove managed hooks, leaving foreign hook files untouched')
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show whether the managed hooks and release binary are present')
             [CompletionResult]::new('diff', 'diff', [CompletionResultType]::ParameterValue, 'Show diff between installed hooks and current templates')
+            [CompletionResult]::new('guard', 'guard', [CompletionResultType]::ParameterValue, 'Refuse a commit on a protected branch (run by the pre-commit hook)')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1359,11 +1360,25 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
+        'do-harness;hook;guard' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;hook;help' {
             [CompletionResult]::new('install', 'install', [CompletionResultType]::ParameterValue, 'Write pre-commit and pre-push hooks into `.git/hooks/`')
             [CompletionResult]::new('uninstall', 'uninstall', [CompletionResultType]::ParameterValue, 'Remove managed hooks, leaving foreign hook files untouched')
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show whether the managed hooks and release binary are present')
             [CompletionResult]::new('diff', 'diff', [CompletionResultType]::ParameterValue, 'Show diff between installed hooks and current templates')
+            [CompletionResult]::new('guard', 'guard', [CompletionResultType]::ParameterValue, 'Refuse a commit on a protected branch (run by the pre-commit hook)')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -1377,6 +1392,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;hook;help;diff' {
+            break
+        }
+        'do-harness;hook;help;guard' {
             break
         }
         'do-harness;hook;help;help' {
@@ -2516,6 +2534,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('uninstall', 'uninstall', [CompletionResultType]::ParameterValue, 'Remove managed hooks, leaving foreign hook files untouched')
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Show whether the managed hooks and release binary are present')
             [CompletionResult]::new('diff', 'diff', [CompletionResultType]::ParameterValue, 'Show diff between installed hooks and current templates')
+            [CompletionResult]::new('guard', 'guard', [CompletionResultType]::ParameterValue, 'Refuse a commit on a protected branch (run by the pre-commit hook)')
             break
         }
         'do-harness;help;hook;install' {
@@ -2528,6 +2547,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;hook;diff' {
+            break
+        }
+        'do-harness;help;hook;guard' {
             break
         }
         'do-harness;help;doctor' {

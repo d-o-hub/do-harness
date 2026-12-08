@@ -218,6 +218,8 @@ pub enum HookAction {
     },
     /// Show diff between installed hooks and current templates.
     Diff,
+    /// Refuse a commit on a protected branch (run by the pre-commit hook).
+    Guard,
 }
 
 /// Available progressive-disclosure skill actions.
