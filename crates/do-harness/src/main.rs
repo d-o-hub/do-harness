@@ -23,6 +23,7 @@ mod artifacts;
 mod audit;
 mod baselines;
 mod binary;
+mod branch_guard;
 mod changes;
 mod ci_explain;
 mod cleanup;

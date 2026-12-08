@@ -1163,7 +1163,7 @@ List the distinct session identifiers.
 <!-- BEGIN GENERATED: cli-contract hook -->
 `do-harness hook [OPTIONS] <COMMAND>`
 
-Subcommands: `install`, `uninstall`, `status`, `diff`.
+Subcommands: `install`, `uninstall`, `status`, `diff`, `guard`.
 <!-- END GENERATED: cli-contract hook -->
 Git hook management (`pre-commit`, `pre-push`, `commit-msg`).
 
@@ -1207,6 +1207,12 @@ Report hook installation status.
 `do-harness hook diff [OPTIONS]`
 <!-- END GENERATED: cli-contract hook diff -->
 Show the diff between installed hooks and the templates.
+
+### `hook guard`
+<!-- BEGIN GENERATED: cli-contract hook guard -->
+`do-harness hook guard [OPTIONS]`
+<!-- END GENERATED: cli-contract hook guard -->
+Refuse a commit on a protected branch (run by the pre-commit hook).
 
 ### `metrics`
 <!-- BEGIN GENERATED: cli-contract metrics -->

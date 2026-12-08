@@ -433,6 +433,13 @@ is green for the current inputs.
   pre-commit, commit-msg, and pre-push hooks and refuses a foreign hook without
   `--force`. A hook delegated to `pre-commit` or a configured `core.hooksPath`
   is reported as delegated, not replaced.
+- The `pre-commit` hook refuses to create a commit on a protected branch before
+  running a sensor. Git has no local equivalent — `receive.denyCurrentBranch`
+  refuses in the *receiving* repository and GitHub branch protection guards
+  pushes — so without this the mistake only surfaces at push time. The list is
+  `[hooks] protected-branches`, defaulting to `main` and `master`; an explicit
+  empty list disables the guard. `git commit --no-verify` bypasses any hook, so
+  the guard is a guardrail: keep the policy against that option alongside it.
 - The 500-LOC `loc` ceiling is a Rust-pack default; other packs opt in
   explicitly. The commit-message check is `scripts/check-commitlint.sh`, which
   the optional `commit-msg` hook runs from **this repository**; replace the

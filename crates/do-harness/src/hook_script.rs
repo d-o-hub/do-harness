@@ -88,6 +88,23 @@ fi
 const EXEC_VERIFY: &str = r#"export DO_HARNESS_HOOK=1
 exec "$BIN" --root "$ROOT" verify --fail-fast --record"#;
 
+/// Refuses a commit on a protected branch (see `crate::branch_guard`) before a
+/// single sensor runs, so the cost of the mistake is one instant message
+/// instead of a full suite followed by a push the server rejects.
+///
+/// `pre-commit` is the documented interception point: githooks(5) says it "is
+/// invoked by git-commit(1) ... Exiting with a nonzero status from this script
+/// causes the git commit command to abort before creating a commit." The same
+/// entry documents the limit — the hook "can be bypassed with the `--no-verify`
+/// option" — which is why `AGENTS.md` forbids that option: the guard and the
+/// policy are two halves of one rule.
+///
+/// Only the `pre-commit` hook carries it: a push from a fast-forwarded `main`
+/// is a legitimate maintainer action, and the guard is about *creating*
+/// commits on a protected branch, not about publishing one that already exists.
+const GUARD_BRANCH: &str = r#""$BIN" --root "$ROOT" hook guard
+"#;
+
 /// Builds the pre-commit/pre-push hook body by concatenating the prologue,
 /// binary-resolution block, the verify exec line, and the sensor arguments.
 fn script_header() -> String {
@@ -98,6 +115,13 @@ fn script_header() -> String {
 #[must_use]
 pub fn script_body(only_args: &str) -> String {
     format!("{}{only_args}\n", script_header())
+}
+
+/// Builds the `pre-commit` body: the shared header, the protected-branch guard,
+/// then the verify exec line.
+#[must_use]
+pub fn pre_commit_body(only_args: &str) -> String {
+    format!("{PROLOGUE}{RESOLVE_BIN}{GUARD_BRANCH}{EXEC_VERIFY}{only_args}\n")
 }
 
 /// Builds the `commit-msg` hook body: resolves the binary (shared prologue)
@@ -294,6 +318,29 @@ mod tests {
         assert!(body.contains("target/release/do-harness"));
         assert!(body.contains("helpers commitlint --message \"$1\""));
         assert!(!body.contains("verify --fail-fast"));
+    }
+
+    #[test]
+    fn pre_commit_body_guards_the_branch_before_running_sensors() {
+        let body = pre_commit_body("");
+        let guard = body
+            .find("hook guard")
+            .expect("the pre-commit body must carry the protected-branch guard");
+        let verify = body
+            .find("verify --fail-fast")
+            .expect("the pre-commit body must still run the sensors");
+        assert!(
+            guard < verify,
+            "the guard must run before verify, so a stray commit costs no sensor time"
+        );
+        assert!(body.contains(MARKER));
+    }
+
+    #[test]
+    fn pre_push_body_has_no_branch_guard() {
+        // Pushing a fast-forwarded `main` is a legitimate maintainer action;
+        // the guard is about creating commits on a protected branch.
+        assert!(!script_body("").contains("hook guard"));
     }
 
     #[test]
