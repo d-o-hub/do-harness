@@ -123,6 +123,50 @@ fn search_path(path: Option<OsString>, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+/// The commit the tree under test is on, or `None` when git cannot answer.
+///
+/// Full 40-character form, compared against the short stamp the build carries,
+/// so `HEAD` moving by a rebase reads as a mismatch rather than as a prefix
+/// coincidence.
+#[must_use]
+pub fn head_commit(root: &Path) -> Option<String> {
+    let output = crate::changes::git_command(root)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let sha = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!sha.is_empty()).then_some(sha)
+}
+
+/// Warns when the binary was built from a commit other than the one under test.
+///
+/// The mtime staleness rule answers "did someone edit sources since the build".
+/// It cannot answer this question: checking out another branch, rebasing, or
+/// cherry-picking leaves every mtime older than the last build, so a binary
+/// compiled on branch A is judged fresh on branch B and a hook-run verdict then
+/// describes the wrong tree. Both sides are known — the build stamps
+/// `DO_HARNESS_GIT_SHA` (see `build.rs`) and the tree's commit comes from
+/// `git rev-parse HEAD` — so the comparison is direct.
+///
+/// Unknown on either side is silent rather than a warning: a published binary
+/// built outside a checkout legitimately has no stamp, and a repository with no
+/// commits has no HEAD. Guessing there would train operators to ignore the
+/// line that matters.
+#[must_use]
+pub fn build_stamp_warning(build: Option<&str>, head: Option<&str>) -> Option<String> {
+    let (build, head) = (build?, head?);
+    if head.starts_with(build) {
+        return None;
+    }
+    Some(format!(
+        "binary was built from {build} but this tree is at {head}; \
+         rebuild with: cargo build --release -p do-harness (or set DO_HARNESS_BIN to a build of this commit)"
+    ))
+}
+
 /// Whether `path` is a file and executable (unix); plain file otherwise.
 fn is_executable_file(path: &Path) -> bool {
     #[cfg(unix)]
@@ -274,6 +318,36 @@ mod tests {
 
         let cargo_bin = PathBuf::from("/home/user/.cargo/bin/do-harness");
         assert!(!BinSource::Path(cargo_bin).is_in_target_dir());
+    }
+
+    #[test]
+    fn a_binary_from_another_commit_is_reported() {
+        let warning = build_stamp_warning(Some("c1b9579"), Some("0ec5ecb1a2b3c4d5e6f7"))
+            .expect("a different commit must warn");
+        assert!(warning.contains("c1b9579"), "{warning}");
+        assert!(warning.contains("0ec5ecb"), "{warning}");
+        assert!(warning.contains("cargo build --release"), "{warning}");
+    }
+
+    #[test]
+    fn the_same_commit_is_silent() {
+        assert_eq!(
+            build_stamp_warning(
+                Some("c1b9579"),
+                Some("c1b95790f33d2f3ea60cb45f28181c0ca53f1a90")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn an_unknown_side_is_silent_rather_than_a_false_alarm() {
+        // A published binary built outside a checkout carries no stamp, and a
+        // repository with no commits has no HEAD; guessing would train
+        // operators to ignore the line that matters.
+        assert_eq!(build_stamp_warning(None, Some("c1b9579")), None);
+        assert_eq!(build_stamp_warning(Some("c1b9579"), None), None);
+        assert_eq!(build_stamp_warning(None, None), None);
     }
 
     #[test]

@@ -93,6 +93,17 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
         eprintln!("warning: change discovery failed ({error}); selecting every candidate sensor");
     }
 
+    // A binary compiled from another commit reports a verdict about another
+    // tree, and mtime cannot see branch identity (a checkout leaves every source
+    // older than the last build). Say so before any sensor runs, on the hook
+    // path as well as the manual one.
+    if let Some(warning) = crate::binary::build_stamp_warning(
+        crate::version::VersionInfo::current().commit,
+        crate::binary::head_commit(root).as_deref(),
+    ) {
+        eprintln!("warning: {warning}");
+    }
+
     // Simulate is a pre-flight, not a run: nothing below this point may write
     // state, read beats, or spawn a sensor. JUnit is rejected because a plan is
     // not a test report and an empty suite would read as a pass in CI.
