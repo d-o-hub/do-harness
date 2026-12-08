@@ -44,6 +44,7 @@ fn shell() -> (std::path::PathBuf, &'static str) {
 }
 
 use super::blocks;
+use super::command::resolve_binary_with;
 use super::manifest::{Fixture, Manifest};
 use super::marker::{self, Classification};
 use super::run;
@@ -288,4 +289,52 @@ fn a_missing_file_assertion_fails_and_a_present_one_passes() {
     std::fs::remove_file(work.join("do-harness.toml")).unwrap();
     let error = run::run_fixture(&binary, &no_commands, &work, &home).unwrap_err();
     assert!(error.contains("Expected file 'do-harness.toml'"), "{error}");
+}
+
+// ---------- binary resolution ----------
+
+#[test]
+fn a_workspace_relative_bin_is_anchored_at_the_project_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let relative = Path::new("target").join("release").join("do-harness");
+    let bin = dir.path().join(&relative);
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(&bin, b"#!/bin/sh\n").unwrap();
+
+    let resolved = resolve_binary_with(dir.path(), Some(relative.clone())).unwrap();
+
+    assert!(
+        resolved.is_absolute(),
+        "a fixture runs in a temporary directory, so the resolved path must be absolute: {}",
+        resolved.display()
+    );
+    assert_eq!(resolved, bin);
+}
+
+#[test]
+fn an_absolute_bin_is_used_verbatim() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("do-harness");
+    std::fs::write(&bin, b"#!/bin/sh\n").unwrap();
+
+    let resolved = resolve_binary_with(dir.path(), Some(bin.clone())).unwrap();
+
+    assert_eq!(resolved, bin);
+}
+
+#[test]
+fn a_missing_relative_bin_names_both_the_value_and_the_resolved_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let error = resolve_binary_with(
+        dir.path(),
+        Some(Path::new("target/release/do-harness").to_path_buf()),
+    )
+    .unwrap_err();
+
+    let message = format!("{error:?}");
+    assert!(message.contains("target/release/do-harness"), "{message}");
+    assert!(
+        message.contains(&dir.path().display().to_string()),
+        "the diagnostic must show where the relative value resolved to: {message}"
+    );
 }
