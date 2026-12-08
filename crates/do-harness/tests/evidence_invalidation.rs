@@ -114,12 +114,25 @@ argv = ["sh", "-c", "echo mutated > lib.rs"]
             "status must fail when evidence was invalidated: {doc}"
         );
         assert_eq!(doc["state"], "red");
-        assert_eq!(doc["reason"], "inputs_changed_during_run");
+        // Both sensors are named: `b` mutates lib.rs and also watches it, so
+        // its own digest moves too. Naming them is the point of the reason.
+        let reason = doc["reason"].as_str().unwrap_or_default();
+        let named: Vec<&str> = reason
+            .strip_prefix("inputs_changed_during_run: ")
+            .unwrap_or_else(|| panic!("reason must name the invalidated sensors: {reason}"))
+            .split(", ")
+            .collect();
+        assert_eq!(
+            named,
+            ["a", "b"],
+            "unexpected invalidated sensors: {reason}"
+        );
     }
 }
 
 /// Test 3: Barrier-coordinated external writer changes source during a sensor run.
-/// Evidence is invalidated, verify --strict fails, and status reports red with reason "`inputs_changed_during_run`".
+/// Evidence is invalidated, verify --strict fails, and status reports red, naming
+/// the sensor whose inputs moved in the reason.
 #[test]
 fn barrier_coordinated_external_writer_invalidates_evidence() {
     let dir = tempfile::tempdir().unwrap();
@@ -202,7 +215,7 @@ inputs = ["lib.rs"]
         "status must report failure for invalidated evidence: {doc}"
     );
     assert_eq!(doc["state"], "red");
-    assert_eq!(doc["reason"], "inputs_changed_during_run");
+    assert_eq!(doc["reason"], "inputs_changed_during_run: slow_sensor");
 }
 
 /// Test 4: Sensor selection recorded in evidence equals selection actually executed,
