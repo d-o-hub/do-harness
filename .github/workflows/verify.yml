@@ -505,6 +505,19 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           key: windows-tests
+      # taiki-e/install-action unpacks release archives with `unzip`, and the
+      # windows-latest image has runs where bash starts without Git's `usr/bin`
+      # on PATH (`unzip: command not found`, actions/partner-runner-images#169).
+      # The same step guards the `windows` job; `choco` is on every image and its
+      # bin directory is added to PATH for the action below.
+      - name: Ensure unzip for the tool install
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip -y --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+          unzip -v >/dev/null || { echo "unzip is still missing" >&2; exit 1; }
       # taiki-e/install-action@v2
       - uses: taiki-e/install-action@ba47c86ac325773530516bb756137ac718732518
         with:

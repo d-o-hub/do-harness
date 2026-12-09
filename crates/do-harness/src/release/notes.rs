@@ -11,10 +11,19 @@
 //! one. Everything is hermetic: the workflow owns the `gh api` network I/O and
 //! passes the generated notes in as a file.
 
+use std::borrow::Cow;
 use std::fmt::Write;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
+
+/// The curated-header template the binary carries, so `seed`, `compose` and
+/// `self-test` work in an adopting repository that has never had a
+/// `.github/release-notes-template.md` of its own (#743).
+///
+/// It is a symlink into the crate's `assets/`: `cargo package` dereferences it
+/// and refuses an `include_str!` that escapes the package root.
+pub const EMBEDDED_TEMPLATE: &str = include_str!("../../assets/release-notes-template.md");
 
 /// Self-test fixtures: a fabricated generator output and impact matrix prove
 /// the compose/check contract hermetically, without git history or the network.
@@ -228,18 +237,16 @@ pub fn compose(
         .map(read_artifacts)
         .transpose()?
         .unwrap_or_default();
-    let header_path = curated.map_or_else(
-        || {
-            let dated = root.join("docs").join("releases").join(format!("{tag}.md"));
-            if dated.is_file() {
-                dated
-            } else {
-                root.join(".github").join("release-notes-template.md")
-            }
-        },
-        Path::to_path_buf,
-    );
-    let header = read(&header_path, "curated header")?;
+    let header = if let Some(path) = curated {
+        read(path, "curated header")?
+    } else {
+        let dated = root.join("docs").join("releases").join(format!("{tag}.md"));
+        if dated.is_file() {
+            read(&dated, "curated header")?
+        } else {
+            template(root)?.into_owned()
+        }
+    };
 
     let (changes, want, have) = regroup(&generated_text);
     if want != have {
@@ -334,8 +341,11 @@ fn section_body<'a>(body: &'a str, heading: &str) -> Option<&'a str> {
 ///
 /// # Errors
 ///
-/// Returns an error when the tag is not `vMAJOR.MINOR.PATCH`, the template is
-/// missing, or the stub cannot be written.
+/// Returns an error when the tag is not `vMAJOR.MINOR.PATCH` or the stub cannot
+/// be written. The repository's own
+/// `.github/release-notes-template.md` wins when it exists; otherwise the
+/// template embedded in the binary is used, so an adopter's first release does
+/// not fail for a file it never had.
 pub fn seed(root: &Path, tag: &str, out: Option<&Path>) -> Result<()> {
     if !valid_tag(tag) {
         bail!("seed needs a release tag like v1.2.3, got '{tag}'");
@@ -344,10 +354,6 @@ pub fn seed(root: &Path, tag: &str, out: Option<&Path>) -> Result<()> {
         || root.join("docs").join("releases").join(format!("{tag}.md")),
         Path::to_path_buf,
     );
-    let template = root.join(".github").join("release-notes-template.md");
-    if !template.is_file() {
-        bail!("release-notes template not found: {}", template.display());
-    }
     if out.exists() {
         println!(
             "release notes: {} exists; leaving it unchanged",
@@ -355,18 +361,30 @@ pub fn seed(root: &Path, tag: &str, out: Option<&Path>) -> Result<()> {
         );
         return Ok(());
     }
-    let bytes = std::fs::read(&template)
-        .with_context(|| format!("failed to read {}", template.display()))?;
+    let bytes = template(root)?;
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    std::fs::write(&out, bytes).with_context(|| format!("failed to write {}", out.display()))?;
+    std::fs::write(&out, bytes.as_bytes())
+        .with_context(|| format!("failed to write {}", out.display()))?;
     println!(
         "release notes: seeded {} — edit it before the release pull request merges",
         out.display()
     );
     Ok(())
+}
+
+/// The curated-header template for `root`: the repository's own file when it
+/// exists, otherwise the copy embedded in the binary.
+pub(crate) fn template(root: &Path) -> Result<Cow<'static, str>> {
+    let path = root.join(".github").join("release-notes-template.md");
+    if !path.is_file() {
+        return Ok(Cow::Borrowed(EMBEDDED_TEMPLATE));
+    }
+    Ok(Cow::Owned(std::fs::read_to_string(&path).with_context(
+        || format!("failed to read {}", path.display()),
+    )?))
 }
 
 /// A plain `vMAJOR.MINOR.PATCH` tag; pre-release and build metadata are refused.

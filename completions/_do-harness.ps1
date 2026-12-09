@@ -1710,7 +1710,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
             [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
-            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1719,7 +1719,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--tag', '--tag', [CompletionResultType]::ParameterName, 'Release tag (e.g. `v1.2.3`)')
             [CompletionResult]::new('--generated', '--generated', [CompletionResultType]::ParameterName, '`GitHub`''s generated release notes for the range')
             [CompletionResult]::new('--out', '--out', [CompletionResultType]::ParameterName, 'Composed output file')
-            [CompletionResult]::new('--curated', '--curated', [CompletionResultType]::ParameterName, 'Curated header (default: `docs/releases/<tag>.md`, else the template)')
+            [CompletionResult]::new('--curated', '--curated', [CompletionResultType]::ParameterName, 'Curated header (default: `docs/releases/<tag>.md`, then `.github/release-notes-template.md`, then the embedded template)')
             [CompletionResult]::new('--impact', '--impact', [CompletionResultType]::ParameterName, 'Consumer Impact Matrix section, heading included')
             [CompletionResult]::new('--artifacts', '--artifacts', [CompletionResultType]::ParameterName, 'Artifact-version rows as a JSON array of `{ "name": ..., "version": ... }`')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
@@ -1780,7 +1780,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;release;notes;help' {
             [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
             [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
-            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1808,7 +1808,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;release;help;notes' {
             [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
             [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
-            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
             break
         }
@@ -2602,7 +2602,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;help;release;notes' {
             [CompletionResult]::new('compose', 'compose', [CompletionResultType]::ParameterValue, 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file')
             [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Fail unless the release body carries the sections a reader needs')
-            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten')
+            [CompletionResult]::new('seed', 'seed', [CompletionResultType]::ParameterValue, 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs: composition, regrouping, and every refusal')
             break
         }
