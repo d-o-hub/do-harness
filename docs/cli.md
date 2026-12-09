@@ -465,6 +465,13 @@ conservatively requires the full configured sensor set: the report says
 report stays at sensor granularity, matching `verify --changed` selection.
 JSON output carries `scope`, `full_scope_reasons`, `affected_scenarios`,
 `selected`, `skipped`, and `next_checks`; the command always exits 0.
+`next_checks` and the lists describe one plan: a selective union keeps both git
+flags (`--since <ref> --changed`), because either flag alone drops half the
+change set; a full fallback names every candidate as required with `skipped`
+empty, matching the unfiltered command it emits; and an external event keeps its
+input-derived lists beside the conservative unfiltered command, because `verify`
+cannot replay a change set the event carried — its `selection_mode` names that
+case.
 
 `--input` maps an observation from outside the repository — a CI event, a
 client, another worktree — onto the same contract. The file carries

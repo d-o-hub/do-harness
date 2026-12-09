@@ -1,6 +1,6 @@
 //! Real CLI coverage for event-triggered selective revalidation reports.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -302,4 +302,194 @@ fn an_external_input_conflicts_with_git_observation_flags() {
     let (code, _out, err) =
         run(harness(&root).args(["revalidate", "--input", "event.json", "--changed"]));
     assert_ne!(code, Some(0), "{err}");
+}
+
+/// Two sensors whose inputs do not overlap, so a selection is observable.
+fn two_sensor_repo(with_mapping: bool) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    std::fs::create_dir(root.join("plans")).unwrap();
+    std::fs::write(
+        root.join("plans/contract.md"),
+        "# Reject invalid attempts\n",
+    )
+    .unwrap();
+    if with_mapping {
+        std::fs::write(
+            root.join("plans/verification-scenarios.json"),
+            r#"{
+        "schema_version":1,"signal_set":"verification",
+        "requirements":[{"id":"task.validate","source":"plans/contract.md","scenarios":[{
+            "id":"task.invalid","expected":"reject","sensor":"api","test_id":"task::reject"}]}]}"#,
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        root.join("do-harness.toml"),
+        r#"
+        language = "generic"
+        [signal-sets]
+        verification = ["api", "web"]
+        [[sensors]]
+        name = "api"
+        argv = ["true"]
+        when-changed = ["src/api/**"]
+        [[sensors]]
+        name = "web"
+        argv = ["true"]
+        when-changed = ["src/web/**"]
+    "#,
+    )
+    .unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "-qm", "test: two sensors"]);
+    (dir, root)
+}
+
+fn plan_sensor_names(root: &Path, extra: &[&str]) -> Vec<String> {
+    let mut args = vec![
+        "verify",
+        "--set",
+        "verification",
+        "--simulate",
+        "--format",
+        "json",
+    ];
+    args.extend_from_slice(extra);
+    let (code, out, err) = run(harness(root).args(args));
+    assert_eq!(code, Some(0), "simulate must exit 0:\n{out}\n{err}");
+    let plan: Value = serde_json::from_str(&out).expect("plan json");
+    plan["estimated_order"]
+        .as_array()
+        .expect("estimated_order")
+        .iter()
+        .map(|name| name.as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_range_and_working_tree_union_keeps_both_git_flags() {
+    let (_dir, root) = two_sensor_repo(false);
+    git(&root, &["tag", "base"]);
+    std::fs::create_dir_all(root.join("src/api")).unwrap();
+    std::fs::write(root.join("src/api/lib.rs"), "pub fn api() {}\n").unwrap();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "-qm", "feat: api change"]);
+    std::fs::create_dir_all(root.join("src/web")).unwrap();
+    std::fs::write(root.join("src/web/lib.rs"), "pub fn web() {}\n").unwrap();
+
+    let (code, out, err) = run(harness(&root).args([
+        "revalidate",
+        "--set",
+        "verification",
+        "--since",
+        "base",
+        "--changed",
+        "--format",
+        "json",
+    ]));
+    assert_eq!(code, Some(0), "{out}\n{err}");
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["selection_mode"], "working-tree+range");
+    assert_eq!(
+        report["next_checks"][0], "verify --set verification --since base --changed",
+        "a union selection needs both flags: --since alone drops the working tree and \
+         --changed alone drops the committed range"
+    );
+
+    // The emitted command must select what the report lists (issue #727).
+    let names = plan_sensor_names(&root, &["--since", "base", "--changed"]);
+    assert!(names.contains(&"api".to_owned()), "{names:?}");
+    assert!(names.contains(&"web".to_owned()), "{names:?}");
+}
+
+#[test]
+fn each_single_selection_mode_keeps_exactly_its_own_flag() {
+    let (_dir, root) = two_sensor_repo(false);
+    git(&root, &["tag", "base"]);
+    std::fs::create_dir_all(root.join("src/api")).unwrap();
+    std::fs::write(root.join("src/api/lib.rs"), "pub fn api() {}\n").unwrap();
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "-qm", "feat: api change"]);
+
+    let (code, out, _) = run(harness(&root).args([
+        "revalidate",
+        "--set",
+        "verification",
+        "--since",
+        "base",
+        "--format",
+        "json",
+    ]));
+    assert_eq!(code, Some(0));
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["selection_mode"], "range");
+    assert_eq!(
+        report["next_checks"][0],
+        "verify --set verification --since base"
+    );
+
+    let (_dir, root) = two_sensor_repo(false);
+    std::fs::create_dir_all(root.join("src/web")).unwrap();
+    std::fs::write(root.join("src/web/lib.rs"), "pub fn web() {}\n").unwrap();
+    let (code, out, _) = run(harness(&root).args([
+        "revalidate",
+        "--set",
+        "verification",
+        "--changed",
+        "--format",
+        "json",
+    ]));
+    assert_eq!(code, Some(0));
+    let report: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(report["selection_mode"], "working-tree");
+    assert_eq!(
+        report["next_checks"][0],
+        "verify --set verification --changed"
+    );
+}
+
+#[test]
+fn a_full_fallback_requires_every_candidate_and_skips_none() {
+    let (_dir, root) = two_sensor_repo(true);
+    // An unmapped file plus a working-tree change the mapping does not cover:
+    // the change set outruns the declared inputs, so the whole set is required.
+    std::fs::write(root.join("notes.md"), "unmapped\n").unwrap();
+    std::fs::create_dir_all(root.join("src/web")).unwrap();
+    std::fs::write(root.join("src/web/lib.rs"), "pub fn web() {}\n").unwrap();
+
+    let report = revalidate(&root);
+    assert_eq!(report["scope"], "full");
+    assert!(
+        !report["full_scope_reasons"]
+            .as_array()
+            .expect("reasons")
+            .is_empty(),
+        "{report}"
+    );
+    assert_eq!(
+        report["skipped"],
+        serde_json::json!([]),
+        "a full fallback skips nothing"
+    );
+    let required: Vec<&str> = report["selected"]
+        .as_array()
+        .expect("selected")
+        .iter()
+        .map(|selected| selected["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(required, vec!["api", "web"], "{report}");
+    assert_eq!(
+        report["selected"][0]["reason"],
+        "full-verification-required"
+    );
+    assert_eq!(report["next_checks"][0], "verify --set verification");
+
+    // The unfiltered dry run and the required list agree.
+    let names = plan_sensor_names(&root, &[]);
+    assert_eq!(
+        names, required,
+        "the command and the list describe one plan"
+    );
 }

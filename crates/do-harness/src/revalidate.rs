@@ -135,17 +135,41 @@ pub fn revalidate_report(
         command.push_str(" --set ");
         command.push_str(set);
     }
-    if scope_full {
+    // One plan, two views: the command and the lists are built from the same
+    // decision, so a consumer of either sees the same work (issue #727).
+    //
+    // - A selective union keeps BOTH git flags: `--since` alone drops the
+    //   working tree and `--changed` alone drops the committed range.
+    // - A full fallback requires every candidate and skips none, matching the
+    //   unfiltered command it emits.
+    // - An external event keeps its input-derived lists while its command stays
+    //   the conservative unfiltered one, because `verify` cannot replay a change
+    //   set the event carried; `selection_mode` names that case.
+    let (required, inapplicable) = if scope_full {
         next_checks.push(command);
+        (
+            candidates
+                .iter()
+                .map(|spec| Selected {
+                    name: spec.name.clone(),
+                    reason: REASON_FULL.to_owned(),
+                })
+                .collect(),
+            Vec::new(),
+        )
     } else {
-        if let Some(since) = since {
-            command.push_str(" --since ");
-            command.push_str(since);
-        } else if changed {
-            command.push_str(" --changed");
+        if input.is_none() {
+            if let Some(since) = since {
+                command.push_str(" --since ");
+                command.push_str(since);
+            }
+            if changed {
+                command.push_str(" --changed");
+            }
         }
         next_checks.push(command);
-    }
+        (selection.selected, selection.skipped)
+    };
     Ok(RevalidationReport {
         set: set.map(ToOwned::to_owned),
         selection_mode,
@@ -165,8 +189,8 @@ pub fn revalidate_report(
         scope: if scope_full { "full" } else { "selective" }.to_owned(),
         full_scope_reasons: full_scope_reasons.into_iter().collect(),
         affected_scenarios,
-        selected: selection.selected,
-        skipped: selection.skipped,
+        selected: required,
+        skipped: inapplicable,
         next_checks,
         advisory: true,
     })
