@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +14,7 @@ import {
   SCHEMA_VERSION,
   StatusNotGreen,
   VerifyFailed,
+  parseVerifyResult,
 } from "../lib/sdk.mjs";
 
 import * as F from "./fixtures.mjs";
@@ -34,8 +36,16 @@ if (scenario === "usage-error") {
   process.stderr.write("error: unknown signal set 'nope'\\n");
   process.exit(2);
 }
+if (scenario === "malformed-verdict") {
+  print({ ok: "false", root: "/repo", failed: [], unrunnable: [], sensors: [] });
+  process.exit(0);
+}
+if (scenario === "verify-vacuous") {
+  print(${JSON.stringify(F.VERIFY_VACUOUS)});
+  process.exit(0);
+}
 if (scenario === "verify-fail") {
-  print(@VERIFY_FAIL@);
+  print(${JSON.stringify(F.VERIFY_FAIL)});
   process.exit(1);
 }
 if (scenario === "status-red") {
@@ -43,7 +53,7 @@ if (scenario === "status-red") {
   process.exit(1);
 }
 if (scenario === "exit2-with-report") {
-  print(@VERIFY_FAIL@);
+  print(${JSON.stringify(F.VERIFY_FAIL)});
   process.exit(2);
 }
 if (scenario === "version-current" || scenario === "version-mismatch") {
@@ -74,7 +84,7 @@ if (scenario === "version-noninteger-schema") {
   process.exit(0);
 }
 const cmd = process.argv.slice(2);
-if (cmd[0] === "verify") print(@VERIFY_OK@);
+if (cmd[0] === "verify") print(${JSON.stringify(F.VERIFY_OK)});
 else if (cmd[0] === "status") print(@STATUS_GREEN@);
 else if (cmd[0] === "explain") print(@EXPLAIN@);
 else if (cmd[0] === "errors" && cmd[1] === "list") print(@ERRORS@);
@@ -90,8 +100,6 @@ else {
 function buildStub() {
   let script = STUB_TEMPLATE;
   const payloads = {
-    "@VERIFY_OK@": F.VERIFY_OK,
-    "@VERIFY_FAIL@": F.VERIFY_FAIL,
     "@STATUS_GREEN@": F.STATUS_GREEN,
     "@STATUS_RED@": F.STATUS_RED,
     "@EXPLAIN@": F.EXPLAIN,
@@ -365,4 +373,97 @@ test("exit 2 with report raises CliError carrying result", () => {
 test("extra arguments are appended", () => {
   const { argv } = withSpy(() => client().explain({ extra: ["--since", "HEAD~3"] }));
   assert.deepEqual(argv, ["explain", "--format", "json", "--since", "HEAD~3"]);
+});
+
+test("verify preserves the CLI's vacuous verdict", () => {
+  // An empty changed-file selection passes without running a sensor; dropping
+  // `vacuous` would report that as a normal green run.
+  const result = withScenario("verify-vacuous", () => client().verify({ changed: true }));
+  assert.equal(result.ok, true);
+  assert.equal(result.vacuous, true);
+  assert.deepEqual(result.sensors, []);
+});
+
+test("an ordinary verify run reports vacuous=false", () => {
+  const result = withScenario(null, () => client().verify({}));
+  assert.equal(result.vacuous, false);
+});
+
+test("a malformed verify envelope never becomes a passing result", () => {
+  const base = () => ({
+    ok: true,
+    root: "/repo",
+    failed: [],
+    unrunnable: [],
+    sensors: [],
+  });
+  const cases = {
+    "ok as a string": { ...base(), ok: "false" },
+    "ok as a number": { ...base(), ok: 1 },
+    "ok as null": { ...base(), ok: null },
+    "sensor ok as a string": {
+      ...base(),
+      sensors: [
+        {
+          name: "probe",
+          ok: "false",
+          exit_code: 0,
+          duration_ms: 1,
+          severity: "error",
+          execution: "ran",
+        },
+      ],
+    },
+    "missing sensors": (() => {
+      const doc = base();
+      delete doc.sensors;
+      return doc;
+    })(),
+    "missing failed": (() => {
+      const doc = base();
+      delete doc.failed;
+      return doc;
+    })(),
+    "missing unrunnable": (() => {
+      const doc = base();
+      delete doc.unrunnable;
+      return doc;
+    })(),
+    "sensors not an array": { ...base(), sensors: "none" },
+  };
+  for (const [name, doc] of Object.entries(cases)) {
+    assert.throws(
+      () => parseVerifyResult(doc),
+      (err) => err instanceof Error && !(err instanceof ParseError) && /boolean|array|missing/.test(err.message),
+      `parse must refuse ${name}`,
+    );
+  }
+});
+
+test("a malformed envelope surfaces as ParseError from verify", () => {
+  assert.throws(
+    () => withScenario("malformed-verdict", () => client().verify({})),
+    (err) => err instanceof ParseError && /verify document is missing fields or malformed/.test(err.message),
+  );
+});
+
+test("real CLI: an empty changed-file selection is a vacuous pass", (t) => {
+  const binary = process.env.DO_HARNESS_BIN;
+  if (!binary || !existsSync(binary)) {
+    t.skip("set DO_HARNESS_BIN to a built CLI to run the real-binary sample");
+    return;
+  }
+  const root = mkdtempSync(join(tmpdir(), "dh-real-"));
+  writeFileSync(
+    join(root, "do-harness.toml"),
+    '[signal-sets]\nverification = ["api"]\n\n[[sensors]]\nname = "api"\nargv = ["true"]\nwhen-changed = ["src/api/**"]\n',
+  );
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  const result = new HarnessClient({ binary, root }).verify({
+    signalSet: "verification",
+    changed: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.vacuous, true);
+  assert.deepEqual(result.sensors, []);
 });

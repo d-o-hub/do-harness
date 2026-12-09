@@ -31,6 +31,29 @@ def _opt(obj: Any, key: str, default: Any = None) -> Any:
     return obj.get(key, default)
 
 
+def _require_bool(obj: Any, key: str) -> bool:
+    """Return a JSON boolean verdict, refusing every truthy look-alike.
+
+    ``bool("false")`` is True, so a string, number or null verdict must never be
+    coerced: the caller cannot tell a passing check from a malformed document.
+    """
+    value = _require(obj, key)
+    if not isinstance(value, bool):
+        raise TypeError(f"field {key!r} must be a boolean, got {type(value).__name__}")
+    return value
+
+
+def _opt_bool(obj: Any, key: str, default: bool = False) -> bool:
+    if not isinstance(obj, dict):
+        raise TypeError(f"expected object, got {type(obj).__name__}")
+    if key not in obj or obj[key] is None:
+        return default
+    value = obj[key]
+    if not isinstance(value, bool):
+        raise TypeError(f"field {key!r} must be a boolean, got {type(value).__name__}")
+    return value
+
+
 @dataclass(frozen=True)
 class SensorResult:
     """One sensor verdict from a `verify --format json` report.
@@ -56,7 +79,7 @@ class SensorResult:
         details = _opt(obj, "details") or {}
         return cls(
             name=str(_require(obj, "name")),
-            ok=bool(_require(obj, "ok")),
+            ok=_require_bool(obj, "ok"),
             exit_code=_opt(obj, "exit_code"),
             duration_ms=_opt(obj, "duration_ms"),
             severity=str(_opt(obj, "severity", "error")),
@@ -83,15 +106,19 @@ class VerifyResult:
     failed: tuple[str, ...]
     unrunnable: tuple[str, ...]
     sensors: tuple[SensorResult, ...]
+    #: True when the CLI ran zero sensors (an empty changed-file selection), so
+    #: ``ok`` means "nothing failed", not "the checks passed".
+    vacuous: bool = False
 
     @classmethod
     def from_json(cls, obj: Any) -> "VerifyResult":
         return cls(
-            ok=bool(_require(obj, "ok")),
+            ok=_require_bool(obj, "ok"),
             root=str(_require(obj, "root")),
             failed=tuple(str(x) for x in _require(obj, "failed")),
             unrunnable=tuple(str(x) for x in _require(obj, "unrunnable")),
             sensors=tuple(SensorResult.from_json(s) for s in _require(obj, "sensors")),
+            vacuous=_opt_bool(obj, "vacuous", False),
         )
 
     @property

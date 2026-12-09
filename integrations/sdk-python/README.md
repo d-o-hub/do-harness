@@ -47,6 +47,12 @@ except VerifyFailed as exc:
     for sensor in report.failed_sensors:
         print(sensor.name, sensor.exit_code)
 
+# A changed-file selection that matched no sensor exits 0 without running
+# anything: `ok` is true and `vacuous` is true — a pass over zero checks, which
+# is not evidence. The flag is absent in ordinary runs and reported as False.
+if result.vacuous:
+    raise SystemExit("nothing ran: the gate is vacuous")
+
 # Evidence freshness (status).
 status = client.status(signal_set="verification")  # green -> StatusResult
 # red/stale/missing raise StatusNotGreen; use .result.state/.result.reason

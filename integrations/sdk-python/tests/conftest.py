@@ -23,6 +23,7 @@ from .fixtures_json import (
     TASK_LIST,
     VERIFY_FAIL,
     VERIFY_OK,
+    VERIFY_VACUOUS,
     VERSION,
 )
 
@@ -45,6 +46,12 @@ if scenario == "empty":
 if scenario == "usage-error":
     print("error: unknown signal set 'nope'", file=sys.stderr)
     sys.exit(2)
+if scenario == "verify-vacuous":
+    print('@VERIFY_VACUOUS@')
+    sys.exit(0)
+if scenario == "malformed-verdict":
+    print(json.dumps({"ok": "false", "root": "/repo", "failed": [], "unrunnable": [], "sensors": []}))
+    sys.exit(0)
 if scenario == "verify-fail":
     print('@VERIFY_FAIL@')
     sys.exit(1)
@@ -106,6 +113,7 @@ else:
 _STUB_PAYLOADS = {
     "@VERIFY_OK@": VERIFY_OK,
     "@VERIFY_FAIL@": VERIFY_FAIL,
+    "@VERIFY_VACUOUS@": VERIFY_VACUOUS,
     "@STATUS_GREEN@": STATUS_GREEN,
     "@STATUS_RED@": STATUS_RED,
     "@EXPLAIN@": EXPLAIN,

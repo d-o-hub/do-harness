@@ -24,6 +24,17 @@ VERIFY_OK = {
     ],
 }
 
+VERIFY_VACUOUS = {
+    # A changed-file selection that matched no sensor: `ok` is true because
+    # nothing failed, and `vacuous` is what says so.
+    "ok": True,
+    "root": "/repo",
+    "failed": [],
+    "unrunnable": [],
+    "vacuous": True,
+    "sensors": [],
+}
+
 VERIFY_FAIL = {
     "ok": False,
     "root": "/repo",
