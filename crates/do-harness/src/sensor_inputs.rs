@@ -6,10 +6,16 @@
 //! later runs compare it to decide whether the recorded pass still
 //! describes the same inputs.
 //!
+//! A tracked symlink is an input like any other: it is identified by its
+//! target and, when that target is a regular file inside the repository, by the
+//! target's content, so a retargeted link or an edited target changes the
+//! identity.
+//!
 //! Every uncertainty yields `None`, which means "run": an empty declaration,
-//! git unavailable, a non-UTF8 or missing path, a symlink, an unreadable
-//! file, or an input set matching nothing at all. The cache is never allowed
-//! to turn missing information into a reused pass. Commands that read the
+//! git unavailable, a non-UTF8 or missing path, a dangling symlink or one
+//! escaping the repository, an unreadable file, or an input set matching
+//! nothing at all. The cache is never allowed to turn missing information into
+//! a reused pass. Commands that read the
 //! environment, network, generated outputs, or history cannot declare a
 //! complete input set and must stay undeclared.
 
@@ -244,20 +250,38 @@ fn compile(patterns: &[String]) -> Option<GlobSet> {
 fn entry(root: &Path, path: &str, kind: &str) -> Option<Entry> {
     let full = root.join(path);
     let metadata = std::fs::symlink_metadata(&full).ok()?;
-    if kind == "source" && metadata.file_type().is_symlink() {
-        let target = full.canonicalize().ok()?;
+    // Every kind, not only `source`: a declared input that resolves through a
+    // tracked symlink used to fall through to the regular-file check below,
+    // which a symlink fails, so `?` collapsed the whole sensor digest to the
+    // "inputs unknown" state (#758).
+    if metadata.file_type().is_symlink() {
+        let link_target = std::fs::read_link(&full).ok()?;
+        let link_target = link_target.to_str()?.to_owned();
         let canonical_root = root.canonicalize().ok()?;
-        let relative = target.strip_prefix(&canonical_root).ok()?.to_str()?;
-        let content = if target.is_dir() {
-            // Git records the link itself. The target tree's tracked and
-            // nonignored files already enter the source manifest separately.
-            "directory".to_owned()
-        } else {
-            crate::fingerprint::content_hash(&target)?
+        let payload = match full.canonicalize() {
+            Ok(target) if target.starts_with(&canonical_root) => {
+                let relative = target.strip_prefix(&canonical_root).ok()?.to_str()?;
+                let content = if target.is_dir() {
+                    // Git records the link itself. The target tree's tracked and
+                    // nonignored files already enter the source manifest separately.
+                    "directory".to_owned()
+                } else {
+                    crate::fingerprint::content_hash(&target)?
+                };
+                serde_json::json!({ "target": relative, "content": content })
+            }
+            // A link resolving outside the repository can change without any
+            // repository path changing, so its identity cannot be observed.
+            Ok(_) => return None,
+            // A dangling link has no content to hide, and the recorded target
+            // *is* its whole identity: it changes when the link is retargeted,
+            // and it acquires content (and a new digest) the moment the target
+            // appears. Returning `None` here would instead make every run of
+            // the sensor permanently unconfirmable, which is the defect in
+            // #758 — an entry-level condition collapsing a sensor-wide digest.
+            Err(_) => serde_json::json!({ "target": link_target, "content": "dangling" }),
         };
-        let digest = crate::fingerprint::hash_canonical(&serde_json::json!({
-            "target": relative, "content": content,
-        }));
+        let digest = crate::fingerprint::hash_canonical(&payload);
         return Some((
             kind.to_owned(),
             path.to_owned(),

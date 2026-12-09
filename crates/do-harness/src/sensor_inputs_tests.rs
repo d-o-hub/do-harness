@@ -112,6 +112,79 @@ fn new_commit_changes_identity() {
     assert_ne!(digest(root, &spec, None).as_deref(), Some(before.as_str()));
 }
 
+/// A declared input glob that matches a tracked symlink still yields an
+/// identity: the link is hashed by its target and that target's content.
+///
+/// Regression (#758): `entry` rejected every nonregular kind before its symlink
+/// branch, which only the `source` caller reached. A declared `inputs` glob
+/// (kind `input`) that matched any symlink therefore returned `None` for that
+/// entry, and `?` collapsed the whole sensor digest to `None` — the "inputs
+/// unknown" state — so `status` reported `stale (inputs_changed_or_unknown)`
+/// on every run, including a no-op on a clean tree.
+#[test]
+fn symlinked_declared_input_is_identified_by_its_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("a.json"), "{\"a\":1}\n").unwrap();
+    std::fs::create_dir(root.join("skills")).unwrap();
+    std::fs::write(root.join("skills/SKILL.md"), "x\n").unwrap();
+    git(root, &["init", "-q"]);
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-qm", "base"]);
+
+    let probe = spec(&["*.json"]);
+    let before = digest(root, &probe, None).expect("regular input");
+
+    #[cfg(unix)]
+    {
+        // A tracked symlink to a file the same glob matches.
+        std::os::unix::fs::symlink("a.json", root.join("b.json")).unwrap();
+        git(root, &["add", "b.json"]);
+        git(root, &["commit", "-qm", "symlink"]);
+
+        let after = digest(root, &probe, None)
+            .expect("a symlinked match must still identify the sensor (#758)");
+        assert_ne!(after, before, "the added link changes the input set");
+        assert_eq!(
+            digest(root, &probe, None).as_deref(),
+            Some(after.as_str()),
+            "the identity is stable across runs"
+        );
+
+        // Retargeting the link changes the identity.
+        std::fs::remove_file(root.join("b.json")).unwrap();
+        std::fs::write(root.join("c.json"), "{\"c\":1}\n").unwrap();
+        std::os::unix::fs::symlink("c.json", root.join("b.json")).unwrap();
+        assert_ne!(
+            digest(root, &probe, None).as_deref(),
+            Some(after.as_str()),
+            "retargeting the link changes the identity"
+        );
+
+        // A dangling link is identified by its recorded target, and becomes
+        // content-bearing (a new digest) when that target appears.
+        std::os::unix::fs::symlink("later.txt", root.join("d.json")).unwrap();
+        git(root, &["add", "d.json"]);
+        git(root, &["commit", "-qm", "dangling"]);
+        let dangling = digest(root, &probe, None).expect("a dangling link is still an identity");
+        std::fs::write(root.join("later.txt"), "later\n").unwrap();
+        assert_ne!(
+            digest(root, &probe, None).as_deref(),
+            Some(dangling.as_str()),
+            "the target appearing changes the identity"
+        );
+
+        // A tracked symlink to a directory is identified by its target too.
+        std::os::unix::fs::symlink("skills", root.join("linkdir")).unwrap();
+        git(root, &["add", "linkdir"]);
+        git(root, &["commit", "-qm", "dir symlink"]);
+        assert!(
+            digest(root, &spec(&["linkdir"]), None).is_some(),
+            "a directory symlink input is identified, not unknown"
+        );
+    }
+}
+
 /// Uncertainty is never a reuse: no declaration, no git repository, no
 /// match, and a symlinked match all yield `None`.
 #[test]
@@ -134,10 +207,14 @@ fn uncertainty_yields_none() {
 
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(root.join("input.txt"), root.join("link.txt")).unwrap();
+        // A link whose target escapes the repository cannot be observed.
+        let outside = tempfile::tempdir().unwrap();
+        let external = outside.path().join("external.txt");
+        std::fs::write(&external, "x\n").unwrap();
+        std::os::unix::fs::symlink(&external, root.join("link.txt")).unwrap();
         assert!(
             digest(root, &spec(&["link.txt"]), None).is_none(),
-            "symlink match"
+            "symlink escaping the repository"
         );
     }
 }

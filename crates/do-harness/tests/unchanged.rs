@@ -117,6 +117,47 @@ fn input_changes_force_a_fresh_run() {
     assert_ran(&value, 0);
 }
 
+/// A tracked symlink matching a declared input is an input, not an unknown:
+/// the pass is recorded with an identity, reuse applies to an unchanged tree,
+/// and retargeting the link forces a fresh run.
+///
+/// Regression (#758): one matched symlink made the recorded digest `None`,
+/// which is the "inputs unknown" state — reuse never applied, and `status`
+/// reported `stale (inputs_changed_or_unknown)` for every run, including a
+/// no-op on a clean tree.
+#[cfg(unix)]
+#[test]
+fn symlinked_input_keeps_the_recorded_identity() {
+    let config = probe_config(
+        "name = \"probe\"\nargv = [\"sh\", \"-c\", \"printf hit >> runs.log\"]\ninputs = [\"*.json\"]\n",
+    );
+    let (_dir, root) = fixture(&config);
+    std::fs::write(root.join("a.json"), "{\"a\":1}\n").unwrap();
+    std::os::unix::fs::symlink("a.json", root.join("b.json")).unwrap();
+    git(&root, &["add", "a.json", "b.json"]);
+    git(&root, &["commit", "-qm", "test: tracked symlink input"]);
+
+    // A recorded pass with a symlinked input is reusable evidence, which is
+    // only possible when the recorded identity is present.
+    verify_code(&root, &["--record"], 0);
+    assert_eq!(log(&root), "hit");
+    let (value, _) = verify_code(&root, &["--record", "--unchanged=skip"], 0);
+    assert_reused(&value, 0);
+    assert_eq!(
+        log(&root),
+        "hit",
+        "the symlinked input is provably unchanged"
+    );
+
+    // Retargeting the link is a change to the input set.
+    std::fs::write(root.join("c.json"), "{\"c\":1}\n").unwrap();
+    std::fs::remove_file(root.join("b.json")).unwrap();
+    std::os::unix::fs::symlink("c.json", root.join("b.json")).unwrap();
+    let (value, _) = verify_code(&root, &["--record", "--unchanged=skip"], 0);
+    assert_ran(&value, 0);
+    assert_eq!(log(&root), "hithit");
+}
+
 /// The complete sensor spec and the raw config bytes are part of the
 /// identity: an `argv` or `inputs` edit invalidates the recorded pass.
 #[test]

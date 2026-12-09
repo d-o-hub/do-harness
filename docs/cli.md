@@ -224,9 +224,12 @@ a later run reuses the recorded beat only when that identity is identical and
 the beat is still the latest sensor beat in the same scope (`branch:<name>`,
 `task:<id>`, or `global`, so one branch or task can never reuse another's
 beat — a later failed or warned beat always shadows the recorded pass).
-Missing declarations, unreadable or symlinked matches, changes during
-execution, and any git failure force a fresh run — the cache never turns
-missing information into a pass. Commands that read the environment, network,
+Missing declarations, unreadable matches and matches that resolve outside the
+repository, changes during execution, and any git failure force a fresh run —
+the cache never turns missing information into a pass. A tracked symlink is not
+such a gap: a contained link is identified by its target and that target's
+content, and a dangling link by its recorded target, so an input set containing
+links still has an identity to reuse (and retargeting a link changes it). Commands that read the environment, network,
 generated outputs, or history cannot declare a complete input set and must
 stay undeclared; the built-in pack therefore ships no cached sensors.
 
