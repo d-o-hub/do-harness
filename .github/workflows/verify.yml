@@ -565,6 +565,21 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
           key: windows
+      # taiki-e/install-action unpacks release archives with `unzip`. On
+      # 2026-12-09 this job failed three times in a row with `main.sh: line 215:
+      # unzip: command not found` after the action's own "bash startup failure"
+      # retry (actions/partner-runner-images#169), so the tool install never ran
+      # and the portable sensor suite below could not use cargo-deny/cargo-audit.
+      # `choco` is on every windows-latest image; its bin directory is added to
+      # PATH for the following steps.
+      - name: Ensure unzip for the tool install
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip -y --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+          unzip -v >/dev/null || { echo "unzip is still missing" >&2; exit 1; }
       # taiki-e/install-action@v2
       - uses: taiki-e/install-action@ba47c86ac325773530516bb756137ac718732518
         with:
