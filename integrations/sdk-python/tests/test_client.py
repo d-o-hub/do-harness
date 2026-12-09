@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+import shutil
+import subprocess  # nosec B404 -- argv-array git fixture, no shell
 from pathlib import Path
 
 import pytest
@@ -243,7 +244,11 @@ def test_real_cli_reports_a_vacuous_selection(tmp_path) -> None:
         '[[sensors]]\nname = "api"\nargv = ["true"]\nwhen-changed = ["src/api/**"]\n',
         encoding="utf-8",
     )
-    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    git_binary = shutil.which("git")
+    assert git_binary, "git is required for the real-binary sample"
+    subprocess.run(  # nosec B603  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+        [git_binary, "init", "-q"], cwd=root, check=True
+    )
     result = HarnessClient(binary=binary, root=str(root)).verify(
         signal_set="verification", changed=True
     )

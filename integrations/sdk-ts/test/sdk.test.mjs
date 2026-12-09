@@ -390,13 +390,15 @@ test("an ordinary verify run reports vacuous=false", () => {
 });
 
 test("a malformed verify envelope never becomes a passing result", () => {
-  const base = () => ({
-    ok: true,
-    root: "/repo",
-    failed: [],
-    unrunnable: [],
-    sensors: [],
-  });
+  const base = () => {
+    return {
+      ok: true,
+      root: "/repo",
+      failed: [],
+      unrunnable: [],
+      sensors: [],
+    };
+  };
   const cases = {
     "ok as a string": { ...base(), ok: "false" },
     "ok as a number": { ...base(), ok: 1 },

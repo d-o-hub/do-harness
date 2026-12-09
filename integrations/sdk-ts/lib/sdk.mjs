@@ -62,7 +62,8 @@ function list(obj, key, parse) {
 // A verdict is a JSON boolean. `Boolean("false")` is true, so coercing a
 // string, number or null would turn a malformed document into a passing check.
 function strictBool(obj, key, fallback) {
-  if (!(key in Object(obj))) {
+  const present = obj !== null && typeof obj === "object" && key in obj;
+  if (!present) {
     if (fallback !== undefined) return fallback;
     throw new Error(`missing required field ${JSON.stringify(key)}`);
   }
