@@ -24,6 +24,15 @@ import * as F from "./fixtures.mjs";
 // which is how a Codacy gate once reported every `${…}` as a shell problem.
 const SHEBANG = ["#!", "/usr/bin/env node"].join("");
 
+// Returns a copy of `source` with `key` removed. Module scope keeps it a plain
+// test utility: nested inside a callback, one linter read it as a Qwik
+// component and reported the computed-key `delete` as a component-scope issue.
+function withoutKey(source, key) {
+  const doc = { ...source };
+  delete doc[key];
+  return doc;
+}
+
 const STUB_TEMPLATE = `
 import fs from "node:fs";
 const scenario = process.env.FAKE_SCENARIO ?? "ok";
@@ -402,11 +411,6 @@ test("a malformed verify envelope never becomes a passing result", () => {
     unrunnable: [],
     sensors: [],
   };
-  const without = (key) => {
-    const doc = { ...base };
-    delete doc[key];
-    return doc;
-  };
   const cases = {
     "ok as a string": { ...base, ok: "false" },
     "ok as a number": { ...base, ok: 1 },
@@ -424,9 +428,9 @@ test("a malformed verify envelope never becomes a passing result", () => {
         },
       ],
     },
-    "missing sensors": without("sensors"),
-    "missing failed": without("failed"),
-    "missing unrunnable": without("unrunnable"),
+    "missing sensors": withoutKey(base, "sensors"),
+    "missing failed": withoutKey(base, "failed"),
+    "missing unrunnable": withoutKey(base, "unrunnable"),
     "sensors not an array": { ...base, sensors: "none" },
   };
   for (const [name, doc] of Object.entries(cases)) {
