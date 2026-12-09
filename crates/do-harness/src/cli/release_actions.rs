@@ -32,7 +32,8 @@ pub enum NotesAction {
         /// Composed output file.
         #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
         out: PathBuf,
-        /// Curated header (default: `docs/releases/<tag>.md`, else the template).
+        /// Curated header (default: `docs/releases/<tag>.md`, then
+        /// `.github/release-notes-template.md`, then the embedded template).
         #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
         curated: Option<PathBuf>,
         /// Consumer Impact Matrix section, heading included.
@@ -55,7 +56,9 @@ pub enum NotesAction {
         format: Format,
     },
     /// Write the curated-header stub for one release, byte-identical to the
-    /// template; an existing file is never overwritten.
+    /// template: the repository's `.github/release-notes-template.md` when it
+    /// exists, otherwise the copy embedded in the binary. An existing file is
+    /// never overwritten.
     Seed {
         /// Release tag (e.g. `v1.2.3`).
         #[arg(value_name = "TAG")]

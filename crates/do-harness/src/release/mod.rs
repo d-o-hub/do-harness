@@ -115,8 +115,9 @@ pub fn self_test(root: &Path, format: Format) -> Result<()> {
     // `seed` controls: byte-identical, never overwriting, refusing a bad tag.
     let stub = work.path().join("stub.md");
     notes::seed(root, "v0.1.3", Some(&stub))?;
-    let template = root.join(".github").join("release-notes-template.md");
-    if std::fs::read(&stub)? != std::fs::read(&template)? {
+    // Byte-identical to the template `seed` used: the repository's own file, or
+    // the embedded copy when the checkout carries none.
+    if std::fs::read_to_string(&stub)? != notes::template(root)?.into_owned() {
         bail!("self-test: the seeded stub is not byte-identical to the template");
     }
     std::fs::write(
