@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 use super::tokens::{SessionUsage, TokenOpts, TokenReport, Usage, iso};
@@ -113,16 +113,18 @@ pub fn select(store: &Path, opts: &TokenOpts, directory: Option<&str>) -> Result
     }
     sessions.sort_by(|a, b| b.updated.cmp(&a.updated).then_with(|| a.id.cmp(&b.id)));
     let limit = opts.limit.unwrap_or(if opts.all { 20 } else { 1 });
+    let mut found = std::collections::BTreeSet::new();
     let selected: Vec<SessionUsage> = sessions
         .into_iter()
         .filter(|session| {
             if !opts.sessions.is_empty() {
-                return opts.sessions.iter().any(|wanted| wanted == &session.id);
+                let wanted = opts.sessions.iter().any(|wanted| wanted == &session.id);
+                if wanted {
+                    found.insert(session.id.clone());
+                }
+                return wanted;
             }
-            if opts.all && directory.is_some() {
-                return session.directory.as_deref() == directory;
-            }
-            true
+            super::tokens::matches_directory(session.directory.as_deref(), directory)
         })
         .take(if opts.sessions.is_empty() {
             limit
@@ -130,6 +132,10 @@ pub fn select(store: &Path, opts: &TokenOpts, directory: Option<&str>) -> Result
             usize::MAX
         })
         .collect();
+    let missing = super::tokens::missing_sessions(&opts.sessions, &found);
+    if !missing.is_empty() {
+        bail!("requested session(s) not found: {}", missing.join(", "));
+    }
     let mut totals = Usage::default();
     for session in &selected {
         totals.input += session.usage.input;

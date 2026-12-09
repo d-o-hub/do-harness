@@ -4268,7 +4268,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Restrict to one session id (repeatable)",
+          "help": "Restrict to these session ids (repeatable). Explicit ids work across directories and bypass the limit; every one must exist, or the run fails naming the missing id and writes no event",
           "index": null
         },
         {
@@ -4316,7 +4316,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Filter sessions by directory instead of the current one",
+          "help": "Directory to scope the session selection to (default: the current directory). The scope is applied before the newest implicit session is chosen and before the limit, so another project's session is never attributed to this one",
           "index": null
         },
         {

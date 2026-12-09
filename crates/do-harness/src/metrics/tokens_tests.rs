@@ -89,18 +89,144 @@ async fn all_sessions_respect_the_limit() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn an_unknown_session_id_selects_nothing() {
+async fn an_unknown_session_id_is_named_and_fails() {
     let dir = tempfile::tempdir().unwrap();
     let db = scratch_opencode_db(dir.path()).await;
     let conn = do_harness_db::connect_read_only(&db).await.unwrap();
-    let report = select(
+    let error = select(
         &conn,
         &opts(db, vec!["ses_x".to_owned()], false, None),
         None,
     )
     .await
+    .expect_err("a requested session that does not exist must fail");
+    let message = error.to_string();
+    assert!(
+        message.contains("requested session(s) not found: ses_x"),
+        "the diagnostic names the missing id: {message}"
+    );
+}
+
+/// Two directories where the newest session is outside the requested one.
+async fn scratch_two_directory_db(dir: &Path) -> PathBuf {
+    let db = dir.join("opencode.db");
+    let conn = do_harness_db::connect(&db).await.unwrap();
+    conn.execute(
+        "CREATE TABLE session_v2 (id TEXT, title TEXT, directory TEXT, model TEXT, agent TEXT, \
+         tokens_input INTEGER, tokens_output INTEGER, tokens_reasoning INTEGER, \
+         tokens_cache_read INTEGER, tokens_cache_write INTEGER, \
+         time_created INTEGER, time_updated INTEGER)",
+        do_harness_db::params::Params::None,
+    )
+    .await
     .unwrap();
-    assert!(report.sessions.is_empty());
+    for (id, directory, tokens, updated) in [
+        ("ses_a", "/work/a", 100, 1_000),
+        ("ses_b", "/work/b", 200, 5_000),
+    ] {
+        conn.execute(
+            &format!(
+                "INSERT INTO session_v2 VALUES ('{id}', 't', '{directory}', 'm', 'a', {tokens}, 10, 5, 1, 2, 1000, {updated})"
+            ),
+            do_harness_db::params::Params::None,
+        )
+        .await
+        .unwrap();
+    }
+    drop(conn);
+    db
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_directory_scopes_the_implicit_selection_without_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = scratch_two_directory_db(dir.path()).await;
+    let conn = do_harness_db::connect_read_only(&db).await.unwrap();
+    let report = select(&conn, &opts(db, vec![], false, None), Some("/work/a"))
+        .await
+        .unwrap();
+    assert_eq!(
+        report.sessions.len(),
+        1,
+        "the implicit selection stays inside the directory"
+    );
+    assert_eq!(
+        report.sessions[0].id, "ses_a",
+        "the newest session globally lives in another directory and must not win"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn all_with_a_directory_limits_within_that_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = scratch_two_directory_db(dir.path()).await;
+    let conn = do_harness_db::connect_read_only(&db).await.unwrap();
+    let report = select(
+        &conn,
+        &opts(db.clone(), vec![], true, Some(1)),
+        Some("/work/b"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.sessions.len(), 1);
+    assert_eq!(report.sessions[0].id, "ses_b");
+
+    let none = select(&conn, &opts(db, vec![], true, None), Some("/work/empty"))
+        .await
+        .unwrap();
+    assert!(
+        none.sessions.is_empty(),
+        "a directory with no sessions selects nothing; run() turns that into the diagnostic"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn duplicate_ids_are_counted_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = scratch_opencode_db(dir.path()).await;
+    let conn = do_harness_db::connect_read_only(&db).await.unwrap();
+    let report = select(
+        &conn,
+        &opts(
+            db,
+            vec!["ses_a".to_owned(), "ses_a".to_owned()],
+            false,
+            None,
+        ),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.sessions.len(), 1);
+    assert_eq!(report.totals.total, 110, "the total is not double counted");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_missing_explicit_id_writes_no_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = scratch_opencode_db(dir.path()).await;
+    let root = dir.path().join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    let mut options = opts(
+        db,
+        vec!["ses_a".to_owned(), "ses_missing".to_owned()],
+        false,
+        None,
+    );
+    options.report_only = false;
+    let error = run(&root, &options, crate::report::Format::Json)
+        .await
+        .expect_err("a partial selection must fail before any event is written");
+    assert!(
+        error
+            .to_string()
+            .contains("requested session(s) not found: ses_missing"),
+        "{error}"
+    );
+    assert!(
+        !root.join(".agents").join("events").exists(),
+        "no partial event is persisted"
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]
