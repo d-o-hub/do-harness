@@ -263,7 +263,7 @@ the codebase. The elements below are the contract every pack renders:
 | --- | --- |
 | Command | `argv` is a program followed by arguments, executed without a shell. Path-looking arguments resolve against the workspace root; a missing path fails the sensor instead of recording a pass. |
 | Working directory | Every sensor runs with `cwd` set to the workspace root (the `--root` directory), never the sensor's own directory or a subdirectory. |
-| Timeout | `timeout` is seconds per attempt (default 3600). `timeout = 0` requires `timeout-justification` and means unbounded; prefer a finite value. |
+| Timeout | `timeout` is seconds per attempt (default 600). `timeout = 0` requires `timeout-justification` and means unbounded; prefer a finite value. A compile-heavy check declares its own budget instead of inheriting the default. |
 | Required vs advisory | The default `severity = "error"` is required. `severity = "warn"` and `kind = "project-check"` are advisory; `fix` is printed as remediation when they fail. `verify --strict` promotes advisory failures except in the `feedback` loop. |
 | Bounded diagnostics | `max-output-bytes` defaults to 1 MiB and is capped at 16 MiB. The report retains a bounded tail, and a timeout terminates the process group rather than leaving children running. |
 | Applicable inputs | `when-changed` globs choose the sensors for the current change. `inputs`, `coverage-inputs`, and `environment-inputs` declare additional evidence inputs; an input that cannot be resolved fails closed. |
