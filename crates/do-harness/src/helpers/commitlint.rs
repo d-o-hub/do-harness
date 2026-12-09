@@ -177,9 +177,11 @@ fn lint_window(root: &Path, count: usize, range: Option<&str>) -> Result<(), Hel
                 break;
             }
         }
-        // Only exclude a base that is genuinely elsewhere: when the base ref
-        // IS the current tip, `HEAD --not <base>` is empty and the window
-        // would silently lint nothing.
+        // A branch that adds no commit adds no subject: `HEAD --not <base>` is
+        // empty, and linting the base's own tip instead made the invariant
+        // unmeetable. A squash-merged PR title carrying an uppercase word (the
+        // PR title is not a commit until the merge) then failed every branch cut
+        // from that tip - including the commit that would have fixed it.
         let same_tip = match (base_ref, head.as_ref()) {
             (Some(base), Ok(base_out)) if base_out.status.success() => git_command(root)
                 .args(["rev-parse", base])
@@ -187,7 +189,11 @@ fn lint_window(root: &Path, count: usize, range: Option<&str>) -> Result<(), Hel
                 .is_ok_and(|out| out.status.success() && out.stdout == base_out.stdout),
             _ => false,
         };
-        if let (Some(base), false) = (base_ref, same_tip) {
+        if let (Some(base), true) = (base_ref, same_tip) {
+            println!("check-commitlint OK: no commits on top of {base} to lint");
+            return Ok(());
+        }
+        if let Some(base) = base_ref {
             (
                 vec![
                     "log",
@@ -308,3 +314,7 @@ pub fn run(
 
     lint_window(root, count, range)
 }
+
+#[cfg(test)]
+#[path = "commitlint_tests.rs"]
+mod tests;
