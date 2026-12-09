@@ -16,7 +16,10 @@
 //! - a clean worktree of a local-only branch (no remote branch, no pull
 //!   request) is redundant but is only removed with `--unmerged-checkouts`.
 //!
-//! Default is a dry run; `--apply` acts only on proven-landed evidence.
+//! Default is a dry run and it writes nothing — not the checkouts and not the
+//! worktree registry: a stale entry is reported as `skip` and only `--apply`
+//! runs `git worktree prune`, so the report always describes the state the
+//! caller inspected.
 
 use std::path::Path;
 
@@ -83,7 +86,7 @@ pub fn run(root: &Path, options: &WorktreeOptions) -> Result<()> {
             verdicts.push(skip(
                 &path,
                 entry,
-                "missing directory; run: git worktree prune",
+                "missing directory; --apply prunes the stale registry entry",
             ));
             continue;
         }
@@ -105,12 +108,16 @@ pub fn run(root: &Path, options: &WorktreeOptions) -> Result<()> {
             None => verdicts.push(kept_unmerged(root, &path, entry, options)),
         }
     }
+    // `git worktree prune` mutates the registry, so it belongs to the apply leg
+    // only: a dry run that deregistered the entries it reports makes the report
+    // describe a state the caller never saw, which is what issue #751 measured.
     let applied = if options.apply {
-        apply(root, &mut verdicts)
+        let all_ok = apply(root, &mut verdicts);
+        discover::git(root, &["worktree", "prune"])?;
+        all_ok
     } else {
         false
     };
-    discover::git(root, &["worktree", "prune"])?;
     report(&verdicts, options, applied)?;
     Ok(())
 }
