@@ -22,6 +22,13 @@ exclude_paths:
   # adapter sources under lib/ remain analyzed.
   - "integrations/deepseek-harness/conformance/**"
   - "integrations/deepseek-harness/test/conformance.test.mjs"
+  # The TypeScript SDK suite embeds its fake CLI — shebang included — inside a
+  # template literal, because the SDK tests must never need a real binary. The
+  # analyzer reads that embedded `#!/usr/bin/env node` program as a shell script
+  # and reports its JavaScript `${…}` interpolation as a serialisation problem
+  # ("wrap with $(...)"), which is a language misread, not a defect: the file is
+  # executed by `node --test` (27 cases) and gated by the sdk-ts-test sensor. The
+  # shipped parser under lib/ stays analyzed.
   # The fresh-context decision corpus is frozen pre-implementation review
   # material: its flawed variants deliberately contain the planted defects the
   # experiment measures, so static findings there are oracle fixtures, not
