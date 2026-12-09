@@ -3,12 +3,20 @@
 export const SDK_VERSION: string;
 /** Envelope contract revision this SDK parses; couples to the CLI release. */
 export const SCHEMA_VERSION: number;
+/**
+ * Default cap on captured output, in bytes, applied to stdout and to stderr
+ * separately. Larger than Node's 1 MiB `spawnSync` default so ordinary
+ * verification reports and task exports fit.
+ */
+export const DEFAULT_MAX_BUFFER: number;
 
 export class HarnessError extends Error {
   exitCode: number | null;
   stderr: string;
   result: unknown;
   argv: string[] | null;
+  /** Byte limit that was exceeded; set on `OutputLimitError`, null elsewhere. */
+  limit: number | null;
   constructor(message: string, options?: HarnessErrorOptions);
 }
 
@@ -17,11 +25,14 @@ export interface HarnessErrorOptions {
   stderr?: string;
   result?: unknown;
   argv?: string[] | null;
+  limit?: number | null;
 }
 
 export class BinaryNotFoundError extends HarnessError {}
 export class ParseError extends HarnessError {}
 export class CliError extends HarnessError {}
+/** The child exceeded `maxBuffer` and was killed: any captured output is a fragment. */
+export class OutputLimitError extends HarnessError {}
 export class VerifyFailed extends CliError {}
 export class StatusNotGreen extends CliError {}
 
@@ -135,6 +146,12 @@ export interface HarnessClientOptions {
   binary?: string;
   /** Repository root passed as --root. */
   root?: string | null;
+  /**
+   * Bytes of stdout and of stderr to capture, per stream, before the child is
+   * killed and `OutputLimitError` is raised. Raise it for large task exports;
+   * defaults to `DEFAULT_MAX_BUFFER`.
+   */
+  maxBuffer?: number;
 }
 
 export interface VerifyOptions {

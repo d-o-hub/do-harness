@@ -8,7 +8,9 @@ JSON output, and parses it into typed models (TypeScript declarations in
 - **Fail closed.** A missing binary raises `BinaryNotFoundError`; output that
   is not the expected JSON document raises `ParseError`; a non-zero exit
   raises `CliError` (or `VerifyFailed` / `StatusNotGreen`, which carry the
-  parsed report in `.result`). No partial or silently-green results.
+  parsed report in `.result`). Output past the capture limit raises
+  `OutputLimitError` instead of being parsed as a fragment. No partial or
+  silently-green results.
 - **Zero runtime dependencies.** Node >= 18 only; tests use `node --test`.
 - **Version coupling.** The package version mirrors the CLI release it
   targets (`0.4.8` ↔ CLI `0.4.x`). The SDK parses the CLI's documented JSON
@@ -65,6 +67,24 @@ const snapshot = client.taskExport();
 const cli = client.assertSchemaCompatible();
 console.log(cli.version);
 ```
+
+### Bounded output
+
+Each `spawnSync` captures stdout and stderr up to `maxBuffer` bytes per stream.
+The default is `DEFAULT_MAX_BUFFER` (10 MiB); pass `maxBuffer` to raise it for
+expected large reports, or lower it to bound memory:
+
+<!-- example: id=sdk_ts_max_buffer classification=illustrative reason="raising the capture limit for a large export" -->
+```js
+const client = new HarnessClient({ maxBuffer: 32 * 1024 * 1024 });
+const snapshot = client.taskExport();
+```
+
+A run that exceeds the limit is killed mid-write, so its output is a fragment:
+the SDK discards it and raises `OutputLimitError` with `limit` (the configured
+byte cap), `argv` (the invocation) and the process `stderr` diagnostic. The
+executable being absent is reported separately as `BinaryNotFoundError`, so a
+large report is never mistaken for a missing CLI.
 
 ### LangChain
 

@@ -14,20 +14,61 @@ export const SDK_VERSION = JSON.parse(
 ).version;
 export const SCHEMA_VERSION = 1;
 
+// `spawnSync` buffers each stream up to `maxBuffer` bytes and kills the child
+// with ENOBUFS past it. Node's own default is 1 MiB, which is small enough that
+// a valid verification report or task export overflowed it and surfaced as a
+// missing executable. Ten mebibytes covers those documents; callers expecting
+// more pass a larger `maxBuffer` to the client.
+export const DEFAULT_MAX_BUFFER = 10 * 1024 * 1024;
+
 export class HarnessError extends Error {
-  constructor(message, { exitCode = null, stderr = "", result = null, argv = null } = {}) {
+  constructor(
+    message,
+    { exitCode = null, stderr = "", result = null, argv = null, limit = null } = {},
+  ) {
     super(message);
     this.name = new.target.name;
     this.exitCode = exitCode;
     this.stderr = stderr;
     this.result = result;
     this.argv = argv;
+    this.limit = limit;
   }
 }
 
 export class BinaryNotFoundError extends HarnessError {}
 export class ParseError extends HarnessError {}
 export class CliError extends HarnessError {}
+
+// The process ran but its stdout or stderr exceeded `limit` bytes, so the child
+// was killed mid-write and any output collected is a fragment: it is discarded
+// rather than parsed. `limit` and `argv` say what to raise and where.
+export class OutputLimitError extends HarnessError {}
+
+// Only a genuinely absent executable is a missing binary. Node reports both
+// ENOENT and ENOBUFS on `error`, so classifying on error presence alone turned
+// an oversized report into "binary not found" and sent callers reinstalling a
+// CLI that was running fine.
+function spawnError(error, argv, limit) {
+  const argvLine = argv.join(" ");
+  if (error.code === "ENOENT") {
+    return new BinaryNotFoundError(`do-harness binary not found: ${argv[0]}`, {
+      stderr: String(error),
+      argv,
+    });
+  }
+  if (error.code === "ENOBUFS") {
+    return new OutputLimitError(
+      `do-harness output exceeded the ${limit}-byte limit for \`${argvLine}\`; ` +
+        "raise the client's maxBuffer option to accept larger reports",
+      { stderr: String(error), argv, limit },
+    );
+  }
+  return new HarnessError(`do-harness could not be run: ${error.message}`, {
+    stderr: String(error),
+    argv,
+  });
+}
 
 // A `verify` run that reported failing sensors (exit 1); `result` is the
 // parsed VerifyResult.
@@ -192,9 +233,13 @@ export function parseCliVersion(obj) {
 // -- client ---------------------------------------------------------------
 
 export class HarnessClient {
-  constructor({ binary = undefined, root = null } = {}) {
+  constructor({ binary = undefined, root = null, maxBuffer = DEFAULT_MAX_BUFFER } = {}) {
+    if (!Number.isInteger(maxBuffer) || maxBuffer <= 0) {
+      throw new TypeError("maxBuffer must be a positive integer number of bytes");
+    }
     this.binary = binary ?? process.env.DO_HARNESS_BIN ?? "do-harness";
     this.root = root;
+    this.maxBuffer = maxBuffer;
   }
 
   _spawn(args) {
@@ -202,12 +247,14 @@ export class HarnessClient {
     if (this.root !== null) {
       argv.push("--root", this.root);
     }
-    const res = spawnSync(argv[0], argv.slice(1), { encoding: "utf8" });
+    const res = spawnSync(argv[0], argv.slice(1), {
+      encoding: "utf8",
+      // Bounds stdout and stderr separately, in bytes. Overflow kills the child,
+      // so a fragment never reaches the JSON parser below.
+      maxBuffer: this.maxBuffer,
+    });
     if (res.error) {
-      throw new BinaryNotFoundError(`do-harness binary not found: ${argv[0]}`, {
-        stderr: String(res.error),
-        argv,
-      });
+      throw spawnError(res.error, argv, this.maxBuffer);
     }
     let payload = null;
     const out = (res.stdout ?? "").trim();
