@@ -17,6 +17,24 @@ fn write_session(store: &Path, id: &str, input: i64, output: i64, cached: i64, u
     std::fs::write(dir.join("listing-summary.json"), body).unwrap();
 }
 
+fn write_session_in(
+    store: &Path,
+    id: &str,
+    input: i64,
+    output: i64,
+    cached: i64,
+    updated: i64,
+    cwd: &str,
+) {
+    let dir = store.join("unified").join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    let body = format!(
+        r#"{{"summary_version":1,"entry":{{"session_id":"{id}","session":{{"id":"{id}","title":"t-{id}","createdAt":1000,"updatedAt":{updated},"tokenUsage":{{"inputTokens":{input},"outputTokens":{output},"totalTokens":{},"cachedInputTokens":{cached}}},"status":{{"type":"idle"}}}},"metadata":{{"cwd":"{cwd}","active_model":"m","agent_name":"a"}}}}}}"#,
+        input + output
+    );
+    std::fs::write(dir.join("listing-summary.json"), body).unwrap();
+}
+
 fn opts(store: &Path, sessions: Vec<String>, all: bool, limit: Option<usize>) -> TokenOpts {
     TokenOpts {
         source: TokenSource::Vibe,
@@ -126,4 +144,42 @@ fn the_event_records_the_vibe_provenance_and_the_cache_warning() {
     );
     assert!(body.contains("compare total across CLIs"), "{body}");
     assert!(body.contains("\"source\": \"vibe\""), "{body}");
+}
+
+#[test]
+fn a_directory_scopes_the_implicit_selection_without_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path();
+    write_session_in(store, "ses_a", 100, 10, 1, 1_000, "/work/a");
+    write_session_in(store, "ses_b", 200, 20, 2, 5_000, "/work/b");
+    let report = select(store, &opts(store, vec![], false, None), Some("/work/a")).unwrap();
+    assert_eq!(report.sessions.len(), 1);
+    assert_eq!(
+        report.sessions[0].id, "ses_a",
+        "the globally newest session belongs to another directory and must not win"
+    );
+}
+
+#[test]
+fn an_unknown_session_id_is_named_and_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path();
+    write_session(store, "ses_a", 100, 10, 1, 1_000);
+    let error = select(
+        store,
+        &opts(
+            store,
+            vec!["ses_a".to_owned(), "ses_missing".to_owned()],
+            false,
+            None,
+        ),
+        None,
+    )
+    .expect_err("a requested session that does not exist must fail");
+    assert!(
+        error
+            .to_string()
+            .contains("requested session(s) not found: ses_missing"),
+        "{error}"
+    );
 }

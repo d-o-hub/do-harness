@@ -141,7 +141,9 @@ pub enum MetricsAction {
         /// or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`).
         #[arg(long, visible_alias = "db", value_name = "PATH", value_hint = clap::ValueHint::AnyPath)]
         store: Option<PathBuf>,
-        /// Restrict to one session id (repeatable).
+        /// Restrict to these session ids (repeatable). Explicit ids work across
+        /// directories and bypass the limit; every one must exist, or the run
+        /// fails naming the missing id and writes no event.
         #[arg(long = "session", value_name = "ID")]
         sessions: Vec<String>,
         /// Report every session in the directory, newest first.
@@ -150,7 +152,10 @@ pub enum MetricsAction {
         /// Cap the number of sessions (default 1, or 20 with --all).
         #[arg(long, value_name = "N")]
         limit: Option<usize>,
-        /// Filter sessions by directory instead of the current one.
+        /// Directory to scope the session selection to (default: the current
+        /// directory). The scope is applied before the newest implicit session
+        /// is chosen and before the limit, so another project's session is
+        /// never attributed to this one.
         #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
         directory: Option<String>,
         /// Event file path (default: the dated events directory).
