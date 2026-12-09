@@ -139,7 +139,12 @@ fn is_git_repo(root: &Path) -> bool {
 }
 
 /// Lints the history-window modes (`--count` / `--range`).
-fn lint_window(root: &Path, count: usize, range: Option<&str>) -> Result<(), HelperError> {
+fn lint_window(
+    root: &Path,
+    count: usize,
+    explicit_count: bool,
+    range: Option<&str>,
+) -> Result<(), HelperError> {
     let count_text = count.to_string();
     let (log_args, log_source) = if let Some(range) = range {
         (
@@ -177,9 +182,11 @@ fn lint_window(root: &Path, count: usize, range: Option<&str>) -> Result<(), Hel
                 break;
             }
         }
-        // Only exclude a base that is genuinely elsewhere: when the base ref
-        // IS the current tip, `HEAD --not <base>` is empty and the window
-        // would silently lint nothing.
+        // A branch that adds no commit adds no subject: `HEAD --not <base>` is
+        // empty, and linting the base's own tip instead made the invariant
+        // unmeetable. A squash-merged PR title carrying an uppercase word (the
+        // PR title is not a commit until the merge) then failed every branch cut
+        // from that tip - including the commit that would have fixed it.
         let same_tip = match (base_ref, head.as_ref()) {
             (Some(base), Ok(base_out)) if base_out.status.success() => git_command(root)
                 .args(["rev-parse", base])
@@ -187,7 +194,16 @@ fn lint_window(root: &Path, count: usize, range: Option<&str>) -> Result<(), Hel
                 .is_ok_and(|out| out.status.success() && out.stdout == base_out.stdout),
             _ => false,
         };
-        if let (Some(base), false) = (base_ref, same_tip) {
+        // An explicit `--count`/`DO_HARNESS_COMMITLINT_COUNT` asks for the last
+        // N commits by name, base tip included; only the default window means
+        // "what this branch added".
+        if let (Some(base), true, false) = (base_ref, same_tip, explicit_count) {
+            println!("check-commitlint OK: no commits on top of {base} to lint");
+            return Ok(());
+        }
+        // At the base tip `HEAD --not <base>` is empty, so an explicit window
+        // there has to name the last N commits directly.
+        if let Some(base) = base_ref.filter(|_| !same_tip) {
             (
                 vec![
                     "log",
@@ -286,6 +302,7 @@ pub fn run(
 
     // `--count <N>` overrides the env default of 1; an unparseable env value
     // is a usage error naming the raw value, exactly like the script.
+    let explicit_count = count.is_some() || std::env::var("DO_HARNESS_COMMITLINT_COUNT").is_ok();
     let count = match count {
         Some(n) => n,
         None => match std::env::var("DO_HARNESS_COMMITLINT_COUNT") {
@@ -306,5 +323,9 @@ pub fn run(
         )));
     }
 
-    lint_window(root, count, range)
+    lint_window(root, count, explicit_count, range)
 }
+
+#[cfg(test)]
+#[path = "commitlint_tests.rs"]
+mod tests;
