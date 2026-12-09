@@ -1897,7 +1897,7 @@ Compose, validate, and seed the GitHub Release body.
 | `--tag <TAG>` | yes | — | — | Release tag (e.g. `v1.2.3`) |
 | `--generated <FILE>` | yes | — | — | `GitHub`'s generated release notes for the range |
 | `--out <FILE>` | yes | — | — | Composed output file |
-| `--curated <FILE>` | no | — | — | Curated header (default: `docs/releases/<tag>.md`, else the template) |
+| `--curated <FILE>` | no | — | — | Curated header (default: `docs/releases/<tag>.md`, then `.github/release-notes-template.md`, then the embedded template) |
 | `--impact <FILE>` | no | — | — | Consumer Impact Matrix section, heading included |
 | `--artifacts <FILE>` | no | — | — | Artifact-version rows as a JSON array of `{ "name": ..., "version": ... }` |
 <!-- END GENERATED: cli-contract release notes compose -->

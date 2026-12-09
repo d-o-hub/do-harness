@@ -1561,7 +1561,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
             cand check 'Fail unless the release body carries the sections a reader needs'
-            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten'
             cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1569,7 +1569,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --tag 'Release tag (e.g. `v1.2.3`)'
             cand --generated '`GitHub`''s generated release notes for the range'
             cand --out 'Composed output file'
-            cand --curated 'Curated header (default: `docs/releases/<tag>.md`, else the template)'
+            cand --curated 'Curated header (default: `docs/releases/<tag>.md`, then `.github/release-notes-template.md`, then the embedded template)'
             cand --impact 'Consumer Impact Matrix section, heading included'
             cand --artifacts 'Artifact-version rows as a JSON array of `{ "name": ..., "version": ... }`'
             cand --root 'Workspace root override (default: walk up from cwd)'
@@ -1626,7 +1626,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;notes;help'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
             cand check 'Fail unless the release body carries the sections a reader needs'
-            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten'
             cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1647,7 +1647,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;help;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
             cand check 'Fail unless the release body carries the sections a reader needs'
-            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten'
             cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
         }
         &'do-harness;release;help;notes;compose'= {
@@ -2315,7 +2315,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
             cand check 'Fail unless the release body carries the sections a reader needs'
-            cand seed 'Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten'
+            cand seed 'Write the curated-header stub for one release, byte-identical to the template: the repository''s `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten'
             cand self-test 'Hermetic can-fail proofs: composition, regrouping, and every refusal'
         }
         &'do-harness;help;release;notes;compose'= {

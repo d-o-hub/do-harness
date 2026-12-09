@@ -262,6 +262,50 @@ fn a_body_without_the_artifacts_section_is_rejected() {
     assert!(format!("{err:#}").contains("## Artifacts"));
 }
 
+/// An adopting repository has no `.github/release-notes-template.md` and no
+/// `docs/releases/`: `compose` and `seed` must fall back to the template the
+/// binary carries instead of failing closed on a file the adopter never had.
+#[test]
+fn an_adopter_without_a_template_uses_the_embedded_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("adopter");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(dir.path().join("generated.md"), GENERATED).unwrap();
+    std::fs::write(dir.path().join("impact.md"), IMPACT).unwrap();
+    std::fs::write(dir.path().join("artifacts.json"), ARTIFACTS).unwrap();
+
+    // Composition falls back to the embedded copy and still passes the check.
+    let composed = dir.path().join("composed.md");
+    compose_full(&root, dir.path(), &composed);
+    let body = std::fs::read_to_string(&composed).unwrap();
+    assert!(body.starts_with(&substitute(EMBEDDED_TEMPLATE, "v0.1.3")));
+    check("v0.1.3", &composed).expect("the embedded template satisfies the check");
+
+    // A curated file for the tag still outranks it.
+    let dated = root.join("docs").join("releases").join("v0.1.3.md");
+    std::fs::create_dir_all(dated.parent().unwrap()).unwrap();
+    std::fs::write(&dated, "# Release {{TAG}}\n\nCustom header.\n").unwrap();
+    compose_full(&root, dir.path(), &composed);
+    assert!(
+        std::fs::read_to_string(&composed)
+            .unwrap()
+            .starts_with("# Release v0.1.3")
+    );
+
+    // Seeding never overwrites that file, and a fresh tag seeds the embedded
+    // copy byte for byte.
+    seed(&root, "v0.1.3", None).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&dated).unwrap(),
+        "# Release {{TAG}}\n\nCustom header.\n"
+    );
+    seed(&root, "v0.2.0", None).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join("docs").join("releases").join("v0.2.0.md")).unwrap(),
+        EMBEDDED_TEMPLATE
+    );
+}
+
 #[test]
 fn seed_is_byte_identical_never_overwrites_and_refuses_bad_tags() {
     let (dir, root) = scratch();

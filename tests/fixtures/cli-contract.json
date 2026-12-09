@@ -5250,7 +5250,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Curated header (default: `docs/releases/<tag>.md`, else the template)",
+          "help": "Curated header (default: `docs/releases/<tag>.md`, then `.github/release-notes-template.md`, then the embedded template)",
           "index": null
         },
         {
@@ -5354,7 +5354,7 @@
     },
     {
       "path": "release notes seed",
-      "about": "Write the curated-header stub for one release, byte-identical to the template; an existing file is never overwritten",
+      "about": "Write the curated-header stub for one release, byte-identical to the template: the repository's `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten",
       "usage": "do-harness release notes seed [OPTIONS] <TAG> [FILE]",
       "aliases": [],
       "args": [
