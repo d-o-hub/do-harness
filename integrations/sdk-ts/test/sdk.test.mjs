@@ -371,7 +371,10 @@ test("a report over the configured limit raises OutputLimitError, not a parse er
         assert.equal(err.limit, argLimit);
         assert.equal(err.result, null);
         assert.ok(err.argv.includes("verify"), "argv names the invocation");
-        assert.match(err.message, new RegExp(`${argLimit}-byte limit`));
+        assert.ok(
+          err.message.includes(`${argLimit}-byte limit`),
+          "the message names the limit",
+        );
         return true;
       },
     );
