@@ -1327,10 +1327,10 @@ usage error (`2`).
 | --- | --- | --- | --- | --- |
 | `--source <SOURCE>` | no | `opencode` | `opencode`, `vibe` | Which CLI's counters to read |
 | `--store <PATH>` | no | — | — | Session store: the `OpenCode` database (default `$XDG_DATA_HOME/opencode/opencode.db`) or the `Vibe` session logs directory (default `$VIBE_HOME/logs/session`) |
-| `--session <ID>` (repeatable) | no | — | — | Restrict to one session id (repeatable) |
+| `--session <ID>` (repeatable) | no | — | — | Restrict to these session ids (repeatable). Explicit ids work across directories and bypass the limit; every one must exist, or the run fails naming the missing id and writes no event |
 | `--all` | no | — | — | Report every session in the directory, newest first |
 | `--limit <N>` | no | — | — | Cap the number of sessions (default 1, or 20 with --all) |
-| `--directory <DIR>` | no | — | — | Filter sessions by directory instead of the current one |
+| `--directory <DIR>` | no | — | — | Directory to scope the session selection to (default: the current directory). The scope is applied before the newest implicit session is chosen and before the limit, so another project's session is never attributed to this one |
 | `--out <FILE>` | no | — | — | Event file path (default: the dated events directory) |
 | `--report` | no | — | — | Print the report only; write no event file |
 <!-- END GENERATED: cli-contract metrics tokens -->

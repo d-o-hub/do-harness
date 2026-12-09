@@ -36,6 +36,16 @@ subagent records its own session with its own counters, and the report
 aggregates nothing across a parent and its children, so sum only the sessions
 you mean.
 
+Selection has one rule on both sources. "Here" is the directory scope — the
+current directory, or `--directory` — and it is applied **before** the newest
+implicit session is chosen and before `--limit`, so a newer session from another
+repository is never attributed to this one; a directory with no sessions is a
+diagnostic, not a silent empty report. Explicit `--session` ids are usable
+across directories and bypass the limit, and every requested id must exist: one
+unknown id fails the run with `requested session(s) not found: <ids>` and writes
+no event, so a partial selection never lands as usage for the current project.
+Duplicate ids count once.
+
 The event records `input`, `output`, `reasoning`, `cache_read`, `cache_write`
 and `total` per session plus a summed total, and the `source` it came from.
 `total` is **input + output only**: `reasoning` is a subset of output, and

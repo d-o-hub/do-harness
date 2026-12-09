@@ -144,7 +144,9 @@ pub struct TokenOpts {
     pub all: bool,
     /// Cap the number of sessions (default 1, or 20 with `--all`).
     pub limit: Option<usize>,
-    /// Filter sessions by directory instead of the current directory.
+    /// Directory the implicit selection is scoped to (default: cwd). Applied
+    /// before the newest session is chosen and before the limit; explicit ids
+    /// ignore it.
     pub directory: Option<String>,
     /// Event file path (default: the dated events directory).
     pub out: Option<PathBuf>,
@@ -237,6 +239,31 @@ const SESSION_QUERY: &str = "SELECT id, title, directory, model, agent, \
 /// in Rust after the ordered read; no caller input ever reaches the SQL text.
 const MAX_SCANNED_ROWS: usize = 100_000;
 
+/// Requested session ids the selection never found, deduplicated and sorted.
+pub(super) fn missing_sessions(
+    requested: &[String],
+    found: &std::collections::BTreeSet<String>,
+) -> Vec<String> {
+    let mut missing: Vec<String> = requested
+        .iter()
+        .filter(|id| !found.contains(*id))
+        .cloned()
+        .collect();
+    missing.sort();
+    missing.dedup();
+    missing
+}
+
+/// The selection rule both readers share (issue #730).
+///
+/// An implicit selection is scoped to `directory` **before** the newest session
+/// is chosen or the limit applied, so another repository's newest session can
+/// never be attributed to this one. Explicit ids stay usable across
+/// directories, and every one of them has to be found.
+pub(super) fn matches_directory(session_directory: Option<&str>, directory: Option<&str>) -> bool {
+    directory.is_none_or(|wanted| session_directory == Some(wanted))
+}
+
 async fn select(
     conn: &do_harness_db::Connection,
     opts: &TokenOpts,
@@ -246,18 +273,19 @@ async fn select(
         .query(SESSION_QUERY, do_harness_db::params::Params::None)
         .await?;
     let mut sessions = Vec::new();
+    let mut found = std::collections::BTreeSet::new();
     let limit = opts.limit.unwrap_or(if opts.all { 20 } else { 1 });
     while let Some(row) = rows.next().await? {
         let id: String = row.get(0)?;
-        if !opts.sessions.is_empty() {
-            if !opts.sessions.iter().any(|wanted| wanted == &id) {
-                continue;
-            }
-        } else if opts.all && directory.is_some() {
+        if opts.sessions.is_empty() {
             let row_dir: Option<String> = row.get(2)?;
-            if row_dir.as_deref() != directory {
+            if !matches_directory(row_dir.as_deref(), directory) {
                 continue;
             }
+        } else if opts.sessions.iter().any(|wanted| wanted == &id) {
+            found.insert(id.clone());
+        } else {
+            continue;
         }
         sessions.push(row_usage(&row)?);
         if opts.sessions.is_empty() && sessions.len() >= limit {
@@ -266,6 +294,13 @@ async fn select(
         if sessions.len() >= MAX_SCANNED_ROWS {
             break;
         }
+    }
+    let missing = missing_sessions(&opts.sessions, &found);
+    if !missing.is_empty() {
+        return Err(anyhow::anyhow!(
+            "requested session(s) not found: {}",
+            missing.join(", ")
+        ));
     }
     let mut totals = Usage::default();
     for session in &sessions {
