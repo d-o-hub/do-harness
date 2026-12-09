@@ -25,6 +25,9 @@ def verify_result_to_dict(result: VerifyResult) -> dict[str, Any]:
         "root": result.root,
         "failed": list(result.failed),
         "unrunnable": list(result.unrunnable),
+        # An empty selection passes `ok` without running anything; the flag is
+        # what tells a LangChain caller the difference.
+        "vacuous": result.vacuous,
         "sensors": [
             {
                 "name": s.name,

@@ -56,6 +56,12 @@ export interface VerifyResult {
   failed: string[];
   unrunnable: string[];
   sensors: SensorResult[];
+  /**
+   * True when the CLI ran zero sensors, e.g. a changed-file selection that
+   * matched nothing. `ok` then means "nothing failed", not "the checks passed";
+   * absent in ordinary runs and reported as false here.
+   */
+  vacuous: boolean;
 }
 
 export interface EvidenceState {

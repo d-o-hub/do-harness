@@ -86,6 +86,26 @@ def test_verify_result_to_dict_round_trip() -> None:
     assert dumped["ok"] is False
     assert dumped["failed"] == ["fails"]
     assert dumped["sensors"][0]["execution"] == "ran"
+    # An ordinary run is not vacuous, and the observation says so explicitly.
+    assert dumped["vacuous"] is False
+
+
+def test_vacuous_selection_reaches_the_observation() -> None:
+    from do_harness_sdk.models import VerifyResult
+
+    dumped = verify_result_to_dict(
+        VerifyResult(
+            ok=True,
+            root="/r",
+            failed=(),
+            unrunnable=(),
+            sensors=(),
+            vacuous=True,
+        )
+    )
+    assert dumped["ok"] is True
+    assert dumped["vacuous"] is True
+    assert dumped["sensors"] == []
 
 
 def test_missing_langchain_raises(monkeypatch) -> None:

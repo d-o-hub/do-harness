@@ -40,11 +40,19 @@ const client = new HarnessClient(); // or { root: "/path/to/repo" }
 try {
   const result = client.verify({ signalSet: "verification", strict: true });
   console.log(result.ok, result.failed);
+  // A changed-file selection that matched no sensor exits 0 having run
+  // nothing: `ok` is true and `vacuous` is true — a pass over zero checks,
+  // which is not evidence. Absent in ordinary runs, reported as false.
+  if (result.vacuous) {
+    throw new Error("nothing ran: the gate is vacuous");
+  }
 } catch (err) {
   if (err instanceof VerifyFailed) {
     for (const sensor of err.result.sensors) {
       if (!sensor.ok) console.log(sensor.name, sensor.exitCode);
     }
+  } else {
+    throw err;
   }
 }
 

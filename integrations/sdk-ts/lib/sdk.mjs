@@ -100,13 +100,41 @@ function list(obj, key, parse) {
   return value.map(parse);
 }
 
+// A verdict is a JSON boolean. `Boolean("false")` is true, so coercing a
+// string, number or null would turn a malformed document into a passing check.
+function strictBool(obj, key, fallback) {
+  const present = obj !== null && typeof obj === "object" && key in obj;
+  if (!present) {
+    if (fallback !== undefined) return fallback;
+    throw new Error(`missing required field ${JSON.stringify(key)}`);
+  }
+  const value = obj[key];
+  if (value === null && fallback !== undefined) return fallback;
+  if (typeof value !== "boolean") {
+    throw new Error(
+      `field ${JSON.stringify(key)} must be a boolean, got ${value === null ? "null" : typeof value}`,
+    );
+  }
+  return value;
+}
+
+// Required arrays stay required: defaulting an absent `sensors`/`failed` list to
+// [] would report a complete verification that the document never described.
+function requiredList(obj, key, parse) {
+  const value = required(obj, key);
+  if (!Array.isArray(value)) {
+    throw new Error(`field ${JSON.stringify(key)} must be an array`);
+  }
+  return value.map(parse);
+}
+
 // -- models ---------------------------------------------------------------
 
 export function parseSensorResult(obj) {
   const details = optional(obj, "details", {});
   return {
     name: String(required(obj, "name")),
-    ok: Boolean(required(obj, "ok")),
+    ok: strictBool(obj, "ok"),
     exitCode: optional(obj, "exit_code"),
     durationMs: optional(obj, "duration_ms"),
     severity: String(optional(obj, "severity", "error")),
@@ -121,12 +149,28 @@ export function parseSensorResult(obj) {
 
 export function parseVerifyResult(obj) {
   return {
-    ok: Boolean(required(obj, "ok")),
+    ok: strictBool(obj, "ok"),
     root: String(required(obj, "root")),
-    failed: list(obj, "failed", String),
-    unrunnable: list(obj, "unrunnable", String),
-    sensors: list(obj, "sensors", parseSensorResult),
+    failed: requiredList(obj, "failed", String),
+    unrunnable: requiredList(obj, "unrunnable", String),
+    sensors: requiredList(obj, "sensors", parseSensorResult),
+    // Present and true when the CLI ran zero sensors (empty changed-file
+    // selection): `ok` then means "nothing failed", not "the checks passed".
+    vacuous: strictBool(obj, "vacuous", false),
   };
+}
+
+// Malformed envelopes surface through the SDK's documented parse error, never a
+// bare TypeError and never a coerced result.
+function parseOrRaise(kind, payload, parse) {
+  try {
+    return parse(payload);
+  } catch (err) {
+    if (err instanceof HarnessError) throw err;
+    throw new ParseError(`${kind} document is missing fields or malformed: ${err.message}`, {
+      result: payload,
+    });
+  }
 }
 
 export function parseStatusResult(obj) {
@@ -297,13 +341,13 @@ export class HarnessClient {
     if (options.jobs !== undefined) args.push("--jobs", String(options.jobs));
     if (options.extra) args.push(...options.extra);
     try {
-      return parseVerifyResult(this._spawn(args));
+      return parseOrRaise("verify", this._spawn(args), parseVerifyResult);
     } catch (err) {
       if (err instanceof CliError && err.exitCode === 1 && err.result && typeof err.result === "object") {
         throw new VerifyFailed("verify reported failing sensors", {
           exitCode: err.exitCode,
           stderr: err.stderr,
-          result: parseVerifyResult(err.result),
+          result: parseOrRaise("verify", err.result, parseVerifyResult),
           argv: err.argv,
         });
       }

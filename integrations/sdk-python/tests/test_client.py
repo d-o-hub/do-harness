@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess  # nosec B404 -- argv-array git fixture, no shell
+from pathlib import Path
 
 import pytest
 
@@ -217,3 +221,38 @@ def test_extra_args_appended(client: HarnessClient, spy_file) -> None:
 
 def test_schema_version_constant() -> None:
     assert SCHEMA_VERSION == 1
+
+
+def test_a_malformed_envelope_becomes_a_parse_error(fake_harness) -> None:
+    """A string verdict must never reach the caller as a Boolean pass."""
+    client = HarnessClient(binary=str(fake_harness))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("FAKE_SCENARIO", "malformed-verdict")
+        with pytest.raises(ParseError, match="verify document is missing fields or malformed"):
+            client.verify(signal_set="verification")
+
+
+def test_real_cli_reports_a_vacuous_selection(tmp_path) -> None:
+    """Real-CLI sample: an empty changed-file selection is a vacuous pass."""
+    binary = os.environ.get("DO_HARNESS_BIN")
+    if not binary or not Path(binary).exists():
+        pytest.skip("set DO_HARNESS_BIN to a built CLI to run the real-binary sample")
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "do-harness.toml").write_text(
+        '[signal-sets]\nverification = ["api"]\n\n'
+        '[[sensors]]\nname = "api"\nargv = ["git", "--version"]\n'
+        'when-changed = ["src/api/**"]\n',
+        encoding="utf-8",
+    )
+    git_binary = shutil.which("git")
+    assert git_binary, "git is required for the real-binary sample"
+    subprocess.run(  # nosec B603  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+        [git_binary, "init", "-q"], cwd=root, check=True
+    )
+    result = HarnessClient(binary=binary, root=str(root)).verify(
+        signal_set="verification", changed=True
+    )
+    assert result.ok is True
+    assert result.vacuous is True
+    assert result.sensors == ()
