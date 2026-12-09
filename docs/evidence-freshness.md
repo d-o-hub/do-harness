@@ -26,9 +26,12 @@ every shared library or network result; incomplete declarations cannot safely
 authorize unchanged-input reuse.
 
 Harness state, ignored build outputs and untracked declared output artifacts
-are excluded. Contained source symlinks include their target identity;
-escaped, missing, unreadable or ambiguous inputs are unknown. Declared-input
-reuse retains its stricter no-symlink rule.
+are excluded. A symlink includes its target identity whether it is a source path
+or a declared-input match: a contained link is named by its relative target and
+that target's content, and an escaping or dangling link by the link text with an
+`unresolved` content marker, so a link never makes the identity unknown.
+Missing, unreadable or ambiguous inputs are unknown, and unknown means the
+sensor runs.
 
 ## Gates and concurrency
 
