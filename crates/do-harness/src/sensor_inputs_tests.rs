@@ -132,9 +132,11 @@ fn symlinked_declared_input_is_identified_by_its_target() {
     git(root, &["add", "-A"]);
     git(root, &["commit", "-qm", "base"]);
 
+    // The probe and its pre-link identity are only read by the unix-only cases
+    // below, so neither may be bound on a platform whose clippy run forbids
+    // unused variables.
+    #[cfg(unix)]
     let probe = spec(&["*.json"]);
-    // `before` is only read by the unix-only cases below, so it must not be
-    // bound on a platform whose clippy run forbids unused variables.
     #[cfg(unix)]
     let before = digest(root, &probe, None).expect("regular input");
 
