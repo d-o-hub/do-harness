@@ -7,11 +7,14 @@
 //! describes the same inputs.
 //!
 //! Every uncertainty yields `None`, which means "run": an empty declaration,
-//! git unavailable, a non-UTF8 or missing path, a symlink, an unreadable
-//! file, or an input set matching nothing at all. The cache is never allowed
-//! to turn missing information into a reused pass. Commands that read the
-//! environment, network, generated outputs, or history cannot declare a
-//! complete input set and must stay undeclared.
+//! git unavailable, a non-UTF8 or missing path, an unreadable file, a nonregular
+//! entry that is not a symlink, or an input set matching nothing at all. A
+//! symlink is not uncertainty: it is fingerprinted by its target and the
+//! target's content (see `symlink_entry`), so one tracked link cannot make a
+//! sensor's identity permanently unknown. The cache is never allowed to turn
+//! missing information into a reused pass. Commands that read the environment,
+//! network, generated outputs, or history cannot declare a complete input set
+//! and must stay undeclared.
 
 use std::path::Path;
 
@@ -240,30 +243,12 @@ fn compile(patterns: &[String]) -> Option<GlobSet> {
 }
 
 /// Hashes one matched file; `None` when it is not a regular readable file
-/// (missing, unreadable, a symlink, or another nonregular kind).
+/// (missing, unreadable, or a nonregular kind that is not a symlink).
 fn entry(root: &Path, path: &str, kind: &str) -> Option<Entry> {
     let full = root.join(path);
     let metadata = std::fs::symlink_metadata(&full).ok()?;
-    if kind == "source" && metadata.file_type().is_symlink() {
-        let target = full.canonicalize().ok()?;
-        let canonical_root = root.canonicalize().ok()?;
-        let relative = target.strip_prefix(&canonical_root).ok()?.to_str()?;
-        let content = if target.is_dir() {
-            // Git records the link itself. The target tree's tracked and
-            // nonignored files already enter the source manifest separately.
-            "directory".to_owned()
-        } else {
-            crate::fingerprint::content_hash(&target)?
-        };
-        let digest = crate::fingerprint::hash_canonical(&serde_json::json!({
-            "target": relative, "content": content,
-        }));
-        return Some((
-            kind.to_owned(),
-            path.to_owned(),
-            digest,
-            file_mode(&metadata),
-        ));
+    if metadata.file_type().is_symlink() {
+        return Some(symlink_entry(root, path, kind, &full, &metadata));
     }
     if !metadata.file_type().is_file() {
         return None;
@@ -281,6 +266,54 @@ fn entry(root: &Path, path: &str, kind: &str) -> Option<Entry> {
         crate::fingerprint::content_hash(&full)?,
         file_mode(&metadata),
     ))
+}
+
+/// Describes a symlink by what a sensor reads through it.
+///
+/// Returning "unknown" here nulled the identity of the whole sensor, so a
+/// declared pattern that matched one tracked symlink made `status` report
+/// `stale (inputs_changed_or_unknown)` on every run, including a clean tree
+/// (#758). The entry therefore always resolves: an in-repository target is
+/// named by its relative path, an outside or dangling one by the link text git
+/// records, and the content is the target's digest, `directory` for a directory
+/// (its tracked files enter the manifest separately), or `unresolved` when the
+/// target cannot be read - a value the provenance record shows, not a silent
+/// "inputs unknown".
+fn symlink_entry(
+    root: &Path,
+    path: &str,
+    kind: &str,
+    full: &Path,
+    metadata: &std::fs::Metadata,
+) -> Entry {
+    let link_text = std::fs::read_link(full).map_or_else(
+        |_| String::new(),
+        |target| target.to_string_lossy().into_owned(),
+    );
+    let canonical_root = root.canonicalize();
+    let target = full.canonicalize().ok();
+    let relative = target
+        .as_ref()
+        .zip(canonical_root.as_ref().ok())
+        .and_then(|(resolved, base)| resolved.strip_prefix(base).ok())
+        .and_then(Path::to_str)
+        .map(str::to_owned);
+    let content = match target.as_ref() {
+        Some(resolved) if resolved.is_dir() => "directory".to_owned(),
+        Some(resolved) => {
+            crate::fingerprint::content_hash(resolved).unwrap_or_else(|| "unresolved".to_owned())
+        }
+        None => "unresolved".to_owned(),
+    };
+    let digest = crate::fingerprint::hash_canonical(&serde_json::json!({
+        "target": relative.unwrap_or(link_text), "content": content,
+    }));
+    (
+        kind.to_owned(),
+        path.to_owned(),
+        digest,
+        file_mode(metadata),
+    )
 }
 
 /// Permission bits of a file. Unix hashes the full mode; other platforms
