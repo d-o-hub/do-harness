@@ -390,21 +390,24 @@ test("an ordinary verify run reports vacuous=false", () => {
 });
 
 test("a malformed verify envelope never becomes a passing result", () => {
-  const base = () => {
-    return {
-      ok: true,
-      root: "/repo",
-      failed: [],
-      unrunnable: [],
-      sensors: [],
-    };
+  const base = {
+    ok: true,
+    root: "/repo",
+    failed: [],
+    unrunnable: [],
+    sensors: [],
+  };
+  const without = (key) => {
+    const doc = { ...base };
+    delete doc[key];
+    return doc;
   };
   const cases = {
-    "ok as a string": { ...base(), ok: "false" },
-    "ok as a number": { ...base(), ok: 1 },
-    "ok as null": { ...base(), ok: null },
+    "ok as a string": { ...base, ok: "false" },
+    "ok as a number": { ...base, ok: 1 },
+    "ok as null": { ...base, ok: null },
     "sensor ok as a string": {
-      ...base(),
+      ...base,
       sensors: [
         {
           name: "probe",
@@ -416,22 +419,10 @@ test("a malformed verify envelope never becomes a passing result", () => {
         },
       ],
     },
-    "missing sensors": (() => {
-      const doc = base();
-      delete doc.sensors;
-      return doc;
-    })(),
-    "missing failed": (() => {
-      const doc = base();
-      delete doc.failed;
-      return doc;
-    })(),
-    "missing unrunnable": (() => {
-      const doc = base();
-      delete doc.unrunnable;
-      return doc;
-    })(),
-    "sensors not an array": { ...base(), sensors: "none" },
+    "missing sensors": without("sensors"),
+    "missing failed": without("failed"),
+    "missing unrunnable": without("unrunnable"),
+    "sensors not an array": { ...base, sensors: "none" },
   };
   for (const [name, doc] of Object.entries(cases)) {
     assert.throws(
