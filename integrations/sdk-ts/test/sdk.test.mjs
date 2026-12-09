@@ -8,7 +8,9 @@ import { join } from "node:path";
 import {
   BinaryNotFoundError,
   CliError,
+  DEFAULT_MAX_BUFFER,
   HarnessClient,
+  OutputLimitError,
   ParseError,
   SDK_VERSION,
   SCHEMA_VERSION,
@@ -65,6 +67,18 @@ if (scenario === "verify-fail") {
 if (scenario === "status-red") {
   print(@STATUS_RED@);
   process.exit(1);
+}
+if (scenario === "oversized-verify") {
+  const big = structuredClone(${JSON.stringify(F.VERIFY_OK)});
+  big.additive = "x".repeat(1500000);
+  // writeSync, not print: piped writes are asynchronous, and the immediate
+  // process.exit below would drop the tail of a 1.5 MB document.
+  fs.writeSync(1, JSON.stringify(big) + "\\n");
+  process.exit(0);
+}
+if (scenario === "oversized-stderr") {
+  fs.writeSync(2, "x".repeat(1500000));
+  process.exit(2);
 }
 if (scenario === "exit2-with-report") {
   print(${JSON.stringify(F.VERIFY_FAIL)});
@@ -337,6 +351,45 @@ test("root flag is passed", () => {
 
 test("missing binary raises BinaryNotFoundError", () => {
   assert.throws(() => new HarnessClient({ binary: "/nonexistent/do-harness" }).version(), BinaryNotFoundError);
+});
+
+test("a report past Node's 1 MiB default parses under the SDK default", () => {
+  assert.ok(DEFAULT_MAX_BUFFER > 1024 * 1024);
+  // A truncated document cannot parse, so reaching the model proves the whole
+  // 1.5 MB report arrived.
+  const result = withScenario("oversized-verify", () => client().verify());
+  assert.equal(result.ok, true);
+});
+
+test("a report over the configured limit raises OutputLimitError, not a parse error", () => {
+  withScenario("oversized-verify", () => {
+    const argLimit = 64 * 1024;
+    assert.throws(
+      () => client({ maxBuffer: argLimit }).verify(),
+      (err) => {
+        assert.ok(err instanceof OutputLimitError, `got ${err.name}`);
+        assert.equal(err.limit, argLimit);
+        assert.equal(err.result, null);
+        assert.ok(err.argv.includes("verify"), "argv names the invocation");
+        assert.ok(
+          err.message.includes(`${argLimit}-byte limit`),
+          "the message names the limit",
+        );
+        return true;
+      },
+    );
+  });
+});
+
+test("overflowing stderr raises OutputLimitError too", () => {
+  withScenario("oversized-stderr", () => {
+    assert.throws(() => client({ maxBuffer: 64 * 1024 }).status(), OutputLimitError);
+  });
+});
+
+test("maxBuffer must be a positive whole number of bytes", () => {
+  assert.throws(() => client({ maxBuffer: 0 }), TypeError);
+  assert.throws(() => client({ maxBuffer: 1.5 }), TypeError);
 });
 
 test("unparseable output raises ParseError", () => {
