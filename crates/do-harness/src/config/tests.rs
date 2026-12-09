@@ -481,3 +481,5 @@ async fn parses_contract_version_alongside_schema_version() {
     assert_eq!(cfg.schema_version, 1);
     assert_eq!(cfg.contract_version.as_deref(), Some("0.1.0"));
 }
+
+mod sensor_deadlines;
