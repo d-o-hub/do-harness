@@ -190,3 +190,63 @@ fn registry_entries_still_parse_after_the_pass() {
     let (_dir, root) = scratch_repo();
     assert!(discover::registry(&root).is_ok());
 }
+
+/// Registered worktree paths, in registry order.
+fn registry_paths(root: &Path) -> Vec<String> {
+    let output = Command::new("git")
+        .args([
+            "-C",
+            root.to_str().unwrap(),
+            "worktree",
+            "list",
+            "--porcelain",
+        ])
+        .output()
+        .expect("git worktree list runs");
+    assert!(output.status.success(), "git worktree list failed");
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree ").map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn a_dry_run_leaves_the_worktree_registry_untouched() {
+    let (_dir, root) = scratch_repo();
+    let wt = root.parent().unwrap().join("wt-prunable");
+    git(
+        &root,
+        &["worktree", "add", wt.to_str().unwrap(), "-b", "prunable"],
+    );
+    std::fs::remove_dir_all(&wt).unwrap();
+    let before = registry_paths(&root);
+    assert!(
+        before.iter().any(|path| path.ends_with("wt-prunable")),
+        "the fixture registers a prunable worktree"
+    );
+    run(&root, &options("main", false, false)).unwrap();
+    assert_eq!(
+        before,
+        registry_paths(&root),
+        "a dry run reports the stale entry and writes nothing; issue #751 measured it \
+         deregistering the worktree while advising `git worktree prune`"
+    );
+}
+
+#[test]
+fn an_apply_run_clears_the_stale_registry_entry() {
+    let (_dir, root) = scratch_repo();
+    let wt = root.parent().unwrap().join("wt-stale");
+    git(
+        &root,
+        &["worktree", "add", wt.to_str().unwrap(), "-b", "stale"],
+    );
+    std::fs::remove_dir_all(&wt).unwrap();
+    run(&root, &options("main", true, false)).unwrap();
+    assert!(
+        !registry_paths(&root)
+            .iter()
+            .any(|path| path.ends_with("wt-stale")),
+        "an apply pass clears the entry it reported as stale"
+    );
+}
