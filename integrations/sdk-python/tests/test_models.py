@@ -18,6 +18,7 @@ from do_harness_sdk.models import (
 
 from .fixtures_json import (
     ERRORS,
+    VERIFY_VACUOUS,
     EXPLAIN,
     STATUS_GREEN,
     TASK_EXPORT,
@@ -84,3 +85,39 @@ def test_cli_version_parses() -> None:
     assert info.version == "0.4.8"
     assert info.commit == "4f31a1a"
     assert info.sdk_schema_version == 1
+
+
+def test_vacuous_selection_is_preserved() -> None:
+    """An empty selection passes without running a sensor; dropping the flag lies."""
+    result = VerifyResult.from_json(VERIFY_VACUOUS)
+    assert result.ok is True
+    assert result.vacuous is True
+    assert result.sensors == ()
+
+
+def test_vacuous_defaults_to_false_for_ordinary_runs() -> None:
+    assert VerifyResult.from_json(VERIFY_OK).vacuous is False
+
+
+@pytest.mark.parametrize(
+    ("name", "document"),
+    [
+        ("ok as a string", {**VERIFY_OK, "ok": "false"}),
+        ("ok as a number", {**VERIFY_OK, "ok": 1}),
+        ("ok as null", {**VERIFY_OK, "ok": None}),
+        ("vacuous as a string", {**VERIFY_OK, "vacuous": "true"}),
+        ("missing failed", {k: v for k, v in VERIFY_OK.items() if k != "failed"}),
+        ("missing unrunnable", {k: v for k, v in VERIFY_OK.items() if k != "unrunnable"}),
+        ("missing sensors", {k: v for k, v in VERIFY_OK.items() if k != "sensors"}),
+        (
+            "sensor ok as a string",
+            {
+                **VERIFY_OK,
+                "sensors": [{**VERIFY_OK["sensors"][0], "ok": "false"}],
+            },
+        ),
+    ],
+)
+def test_a_malformed_verdict_is_refused(name: str, document: dict) -> None:
+    with pytest.raises((TypeError, KeyError)):
+        VerifyResult.from_json(document)

@@ -21,6 +21,17 @@ export const VERIFY_OK = {
   ],
 };
 
+export const VERIFY_VACUOUS = {
+  ok: true,
+  root: "/repo",
+  failed: [],
+  unrunnable: [],
+  // The real CLI emits this when a changed-file selection matches no sensor:
+  // `ok` is true because nothing failed, and `vacuous` is what says so.
+  vacuous: true,
+  sensors: [],
+};
+
 export const VERIFY_FAIL = {
   ok: false,
   root: "/repo",
