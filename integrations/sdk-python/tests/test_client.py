@@ -241,7 +241,8 @@ def test_real_cli_reports_a_vacuous_selection(tmp_path) -> None:
     root.mkdir()
     (root / "do-harness.toml").write_text(
         '[signal-sets]\nverification = ["api"]\n\n'
-        '[[sensors]]\nname = "api"\nargv = ["true"]\nwhen-changed = ["src/api/**"]\n',
+        '[[sensors]]\nname = "api"\nargv = ["git", "--version"]\n'
+        'when-changed = ["src/api/**"]\n',
         encoding="utf-8",
     )
     git_binary = shutil.which("git")

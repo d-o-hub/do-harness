@@ -19,7 +19,12 @@ import {
 
 import * as F from "./fixtures.mjs";
 
-const STUB_TEMPLATE = `#!/usr/bin/env node
+// The stub's shebang is assembled, not written: a source line that starts with
+// `#!` makes language detection read this JavaScript file as a shell script,
+// which is how a Codacy gate once reported every `${…}` as a shell problem.
+const SHEBANG = ["#!", "/usr/bin/env node"].join("");
+
+const STUB_TEMPLATE = `
 import fs from "node:fs";
 const scenario = process.env.FAKE_SCENARIO ?? "ok";
 const spy = process.env.FAKE_SPY_FILE;
@@ -114,7 +119,7 @@ function buildStub() {
   }
   const dir = mkdtempSync(join(tmpdir(), "dh-sdk-"));
   const stubPath = join(dir, "fake-do-harness");
-  writeFileSync(stubPath, script);
+  writeFileSync(stubPath, `${SHEBANG}\n${script}`);
   chmodSync(stubPath, 0o755);
   return stubPath;
 }
@@ -449,7 +454,8 @@ test("real CLI: an empty changed-file selection is a vacuous pass", (t) => {
   const root = mkdtempSync(join(tmpdir(), "dh-real-"));
   writeFileSync(
     join(root, "do-harness.toml"),
-    '[signal-sets]\nverification = ["api"]\n\n[[sensors]]\nname = "api"\nargv = ["true"]\nwhen-changed = ["src/api/**"]\n',
+    '[signal-sets]\nverification = ["api"]\n\n[[sensors]]\nname = "api"\n' +
+      'argv = ["git", "--version"]\nwhen-changed = ["src/api/**"]\n',
   );
   execFileSync("git", ["init", "-q"], { cwd: root });
   const result = new HarnessClient({ binary, root }).verify({
