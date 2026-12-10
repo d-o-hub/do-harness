@@ -75,6 +75,37 @@ fn rust_edit_selects_only_rust_sensor() {
     assert_eq!(sensor_names(&report), vec!["rs-check".to_owned()]);
 }
 
+/// A sensor the selection dropped is named in the text report and counted in
+/// the footer. Skipped sensors used to appear only in the JSON artifact, so a
+/// green text run over a partial selection read exactly like a full pass —
+/// the omission a fast gate must never hide.
+#[test]
+fn text_report_names_selection_skips() {
+    let (_dir, root) = fixture_repo();
+    std::fs::write(root.join("README.md"), "# docs\n\nmore\n").unwrap();
+
+    let (code, stdout, stderr) = run(harness(&root)
+        .arg("verify")
+        .arg("--set")
+        .arg("all")
+        .arg("--changed"));
+    assert_eq!(code, Some(0), "stdout:\n{stdout}\nstderr:\n{stderr}");
+    assert!(
+        stdout.contains("SKIP  rs-check"),
+        "the skipped sensor must be named: {stdout}"
+    );
+    assert!(
+        stdout.contains("1 skipped by change selection"),
+        "the footer must count the skip: {stdout}"
+    );
+    assert!(
+        !stdout
+            .lines()
+            .any(|line| line.trim() == "All sensors passed."),
+        "a partial selection is not an unqualified pass: {stdout}"
+    );
+}
+
 /// A docs-only edit skips the unrelated implementation sensor.
 #[test]
 fn docs_only_edit_skips_rust_sensor() {

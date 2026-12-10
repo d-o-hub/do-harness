@@ -323,6 +323,19 @@ pub fn print_report(
             }
         }
     }
+    // A sensor the change selection dropped is *not* a sensor that passed: the
+    // run proves only what it executed. Name every skip so a green footer over
+    // a partial run is readable by the operator who has to trust it.
+    if let Some(selection) = &report.selection {
+        for skipped in &selection.skipped {
+            let line = format!("SKIP  {}  (not selected: {})", skipped.name, skipped.reason);
+            if format == Format::Json {
+                eprintln!("{line}");
+            } else {
+                println!("{line}");
+            }
+        }
+    }
     footer::print(report, format, quiet, scenarios);
     if format == Format::Json {
         footer::emit_json(report, scenarios)?;

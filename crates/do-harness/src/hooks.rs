@@ -222,7 +222,10 @@ pub fn install(
     )?;
     write_hook_checked(
         &hooks_dir.join("pre-push"),
-        &script_body(&only_args(pre_push)),
+        &script_body(
+            &only_args(pre_push),
+            crate::hook_script::pre_push_range_selection(repo_root),
+        ),
         force,
         pre_commit_config,
     )?;
