@@ -1,6 +1,6 @@
 schema-version = 1
 language = "rust"
-contract_version = "0.2.2"
+contract_version = "0.2.3"
 
 [hooks]
 pre-commit = ["fmt", "loc"]
@@ -45,11 +45,13 @@ when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-to
 
 [[sensors]]
 name = "check"
+timeout = 900
 argv = ["cargo", "check", "--workspace"]
 when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml"]
 
 [[sensors]]
 name = "clippy"
+timeout = 1200
 argv = ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]
 when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".clippy.toml", ".cargo/config.toml"]
 
@@ -59,16 +61,19 @@ when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-to
 # output as RED"). nextest fails the run when it executes zero tests, and the
 # scaffold ships a unit test, so a workspace with a real suite never trips it.
 name = "test"
+timeout = 1200
 argv = ["bash", "scripts/check-test.sh"]
 when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".config/nextest.toml", ".cargo/config.toml", "scripts/check-test.sh"]
 
 [[sensors]]
 name = "doctest"
+timeout = 900
 argv = ["cargo", "test", "--doc", "--workspace"]
 when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml"]
 
 [[sensors]]
 name = "coverage"
+timeout = 1200
 argv = ["bash", "scripts/check-coverage.sh"]
 severity = "warn"
 when-changed = ["**/*.rs", "Cargo.toml", "**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".config/nextest.toml", "scripts/check-coverage.sh"]
@@ -133,6 +138,7 @@ when-changed = [
 
 [[sensors]]
 name = "deps"
+timeout = 300
 argv = ["do-harness", "helpers", "deps"]
 when-changed = ["Cargo.toml", "Cargo.lock", "crates/**/Cargo.toml", "deny.toml", "scripts/check-deps.sh", "scripts/check-package-contract.sh", "scripts/*.py", "scripts/lib.sh"]
 
@@ -276,11 +282,13 @@ when-changed = ["README.md", "docs/adoption.md", "Cargo.toml", "scripts/check-do
 
 [[sensors]]
 name = "check-agt"
+timeout = 900
 argv = ["cargo", "test", "-p", "guardian-proxy", "--features", "agt-governance"]
 when-changed = ["crates/guardian-proxy/**", "Cargo.toml", "Cargo.lock"]
 
 [[sensors]]
 name = "check-mcp"
+timeout = 900
 argv = ["cargo", "test", "-p", "guardian-proxy", "--features", "mcp-surface"]
 when-changed = ["crates/guardian-proxy/**", "Cargo.toml", "Cargo.lock"]
 
@@ -305,6 +313,7 @@ when-changed = ["plans/*-epic.md", "plans/invariants.json", "crates/guardian-pro
 
 [[sensors]]
 name = "audit"
+timeout = 300
 argv = ["do-harness", "helpers", "audit"]
 when-changed = ["Cargo.toml", "Cargo.lock", ".cargo/audit.toml", "scripts/check-audit.sh", "scripts/lib.sh"]
 
@@ -396,6 +405,7 @@ when-changed = [".github/release-notes-template.md", ".github/release.yml", ".gi
 # on every push to main, so a classifier regression decides the wrong version
 # silently; this entry pins the rules and the fail-closed guards around them.
 name = "release-manager"
+timeout = 300
 argv = ["bash", "scripts/release-manager.sh", "--self-test"]
 when-changed = ["Cargo.toml", "integrations/npm/**", ".github/workflows/auto-release.yml", ".github/workflows/release.yml", "docs/releasing.md", "scripts/release-manager.sh", "scripts/lib.sh"]
 
@@ -407,6 +417,7 @@ when-changed = ["Cargo.toml", "integrations/npm/**", ".github/workflows/auto-rel
 # it fakes cargo on `PATH`. It needs a checkout, cargo, and a worktree, so it
 # must not gate every pull request.
 name = "release-manager-e2e"
+timeout = 600
 argv = ["bash", "scripts/release-manager.sh", "--e2e"]
 when-changed = ["Cargo.toml", "integrations/npm/**", "man/do-harness.1", "docs/releasing.md", "scripts/release-manager.sh", "scripts/lib.sh"]
 
@@ -416,6 +427,7 @@ when-changed = ["Cargo.toml", "integrations/npm/**", "man/do-harness.1", "docs/r
 # publishes an out-of-order (recovery) version, so the self-test pins that rule
 # and the registry-status handling without a token or a registry.
 name = "publish-npm"
+timeout = 300
 argv = ["bash", "scripts/publish-npm.sh", "--self-test"]
 when-changed = ["scripts/publish-npm.sh", "integrations/npm/**", "scripts/lib.sh"]
 
@@ -425,6 +437,7 @@ when-changed = ["scripts/publish-npm.sh", "integrations/npm/**", "scripts/lib.sh
 # supplied facts, and the `verify-published` job in release.yml supplies them from
 # the network, so the same policy runs in CI and by hand.
 name = "verify-published"
+timeout = 180
 argv = ["bash", "scripts/verify-published.sh", "--self-test"]
 when-changed = ["Cargo.toml", "crates/db/Cargo.toml", "docs/releasing.md", ".github/workflows/release.yml", "scripts/verify-published.sh", "scripts/lib.sh"]
 
@@ -463,6 +476,7 @@ when-changed = ["crates/guardian-proxy/**", "Cargo.toml", "Cargo.lock", "scripts
 # Unused-dependency pruning sensor using cargo-machete. Exact-pin policy: pins stay exact;
 # this sensor verifies no unused dependencies exist across workspace manifests. Kept out of fast-loop hooks.
 name = "machete"
+timeout = 180
 argv = ["bash", "scripts/check-machete.sh"]
 when-changed = ["**/Cargo.toml", "Cargo.lock", "scripts/check-machete.sh", "scripts/lib.sh"]
 
@@ -615,11 +629,13 @@ when-changed = [
 # sensors are included in the verification set and selected by `--changed`
 # when the SDK trees change.
 name = "sdk-python-test"
+timeout = 300
 argv = ["python3", "-m", "pytest", "-q", "integrations/sdk-python/tests"]
 when-changed = ["integrations/sdk-python/**"]
 
 [[sensors]]
 name = "sdk-ts-test"
+timeout = 300
 argv = ["bash", "-c", "cd integrations/sdk-ts && npm test"]
 when-changed = ["integrations/sdk-ts/**"]
 
@@ -628,6 +644,7 @@ when-changed = ["integrations/sdk-ts/**"]
 # builds the Python sdist+wheel and runs `npm pack --dry-run`. Publishing to
 # PyPI/npm needs registry credentials and stays out of the repository.
 name = "sdk-pack"
+timeout = 300
 argv = ["bash", "scripts/check-sdk-pack.sh"]
 when-changed = ["integrations/sdk-python/**", "integrations/sdk-ts/**", "scripts/check-sdk-pack.sh", "scripts/lib.sh", "do-harness.toml"]
 
@@ -639,6 +656,7 @@ when-changed = ["integrations/sdk-python/**", "integrations/sdk-ts/**", "scripts
 # safe in CI. The capability itself is the native `do-harness
 # design-review` subcommand, portable to any repository.
 name = "fresh-context-review"
+timeout = 900
 argv = ["cargo", "test", "-p", "do-harness", "--test", "design_review", "--test", "design_review_outcomes", "--test", "design_review_bridge"]
 when-changed = ["crates/do-harness/src/design_review/**", "crates/do-harness/tests/design_review.rs", "crates/do-harness/tests/design_review_outcomes.rs", "crates/do-harness/tests/design_review_bridge.rs", "crates/do-harness/tests/support/design_review.rs", "crates/do-harness/tests/fixtures/design-review/**", "do-harness.toml"]
 

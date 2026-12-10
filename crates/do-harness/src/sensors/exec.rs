@@ -233,12 +233,16 @@ pub(crate) fn run_sensor_attempt(
     let redactor = crate::redaction::Redactor::from_environment(&spec.redact_env);
     let captured = super::process::capture(child, spec, cancel, start, &redactor);
     let diagnostic = match captured.details.reason {
-        Some(crate::report::FailureReason::Timeout) => format!(
-            "sensor '{}' timed out after {}s",
-            spec.name,
-            spec.timeout
-                .unwrap_or(crate::config::DEFAULT_SENSOR_TIMEOUT_SECS)
-        ),
+        Some(crate::report::FailureReason::Timeout) => match spec.timeout {
+            Some(declared) => format!("sensor '{}' timed out after {declared}s", spec.name),
+            // Name the default explicitly: the budget is inherited, and the
+            // reader needs to know the fix is `timeout = <secs>` in the sensor.
+            None => format!(
+                "sensor '{}' timed out after {}s (the default budget; declare                  `timeout = <secs>` on the sensor to change it)",
+                spec.name,
+                crate::config::DEFAULT_SENSOR_TIMEOUT_SECS
+            ),
+        },
         Some(crate::report::FailureReason::Cancelled) => format!(
             "sensor '{}' cancelled: fail-fast stopped this run",
             spec.name

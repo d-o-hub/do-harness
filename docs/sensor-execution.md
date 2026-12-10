@@ -19,12 +19,21 @@ contract.
 
 ## Runtime policy
 
-Every attempt defaults to a one-hour timeout, deliberately above normal long
-checks. Existing positive `timeout` values retain their seconds. `timeout = 0`
+Every attempt defaults to a ten-minute timeout, which keeps a sensor blocked on
+a dead registry or a stalled tool from holding the run: an hour per sensor was
+effectively no deadline, and a run printed nothing while it waited. A check that
+legitimately needs longer - a cold `clippy` or the whole test suite - declares
+its own `timeout` in `do-harness.toml`. Existing positive `timeout` values
+retain their seconds. `timeout = 0`
 is an explicit unlimited opt-out and requires a nonempty
 `timeout-justification`; missing justification is a migration/usage error.
 Retries retain their configured finite count, with the timeout applying to
 each attempt. Fail-fast cancellation stops further retries immediately.
+
+While a run is in flight, `verify` prints `RUN  <sensor>` on stderr as each
+sensor is spawned, so a stalled check is visible immediately instead of after
+the run; verdicts keep their stream (stdout in text mode, stderr beside the JSON
+payload).
 
 Before spawning, `verify` resolves the path-looking arguments in the sensor's
 `argv` (the program itself is skipped, because a missing executable already

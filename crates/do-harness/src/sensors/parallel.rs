@@ -97,6 +97,17 @@ fn cancelled_result(spec: &SensorSpec) -> SensorResult {
     }
 }
 
+/// Prints the sensor that is about to run.
+///
+/// Verdicts are printed from the finished report, so a run whose first slow
+/// sensor never returns produced no output at all: the pre-push hook sat silent
+/// for hours because nothing said which sensor was in flight (#767). One line
+/// on stderr per spawn makes that visible immediately and keeps stdout's text
+/// report - or its single JSON object - unchanged.
+fn announce(spec: &SensorSpec) {
+    eprintln!("RUN  {}", spec.name);
+}
+
 /// Runs one chunk of specs on scoped worker threads.
 ///
 /// Each worker checks the shared cancel flag before spawning: with
@@ -128,6 +139,7 @@ fn run_chunk(
                             super::sensor_quarantined(item.spec, opts.scope_key.as_deref())
                         }
                         Verdict::Run => {
+                            announce(item.spec);
                             let result = run_sensor(item.spec, root, cancel, &opts.baselines, env);
                             if opts.fail_fast && !result.ok && !result.allow_failure {
                                 cancel.store(true, Ordering::SeqCst);
@@ -175,7 +187,10 @@ fn run_sequential(
             Verdict::Reused(beat_id) => super::sensor_reused(spec, beat_id),
             Verdict::Blocked => sensor_blocked(spec, opts.scope_key.as_deref()),
             Verdict::Quarantined => super::sensor_quarantined(spec, opts.scope_key.as_deref()),
-            Verdict::Run => run_sensor(spec, root, cancel, &opts.baselines, env),
+            Verdict::Run => {
+                announce(spec);
+                run_sensor(spec, root, cancel, &opts.baselines, env)
+            }
         };
         let hard_failed = !result.ok && !result.allow_failure;
         results.push(result);

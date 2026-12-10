@@ -143,7 +143,14 @@ pub use sensor::{SensorSeverity, SensorSpec};
 /// Language pack identifiers accepted in `Config.language`.
 pub const SUPPORTED_LANGUAGES: &[&str] = &["rust", "generic", "web", "node", "python", "go"];
 
-pub(crate) const DEFAULT_SENSOR_TIMEOUT_SECS: u64 = 3600;
+/// Deadline for a sensor that declares no `timeout`, in seconds.
+///
+/// An hour was effectively "no deadline": a sensor blocked on a dead network
+/// held the run for 60 minutes with nothing printed (#767). Ten minutes covers
+/// the heaviest check in this workspace (`test` finishes in minutes) while
+/// keeping a stalled sensor visible; a sensor that genuinely needs longer
+/// declares its own `timeout` in `do-harness.toml`.
+pub(crate) const DEFAULT_SENSOR_TIMEOUT_SECS: u64 = 600;
 pub(crate) const DEFAULT_OUTPUT_BYTES: usize = 1024 * 1024;
 pub(crate) const MIN_OUTPUT_BYTES: usize = 1024;
 pub(crate) const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
