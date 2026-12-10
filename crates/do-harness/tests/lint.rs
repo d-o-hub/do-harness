@@ -165,6 +165,43 @@ fn a_skill_no_sensor_names_is_a_warning_only() {
     assert!(stdout.contains("skill-without-sensor"), "{stdout}");
 }
 
+/// A sensor whose `when-changed` covers the skills tree reads every skill, so
+/// the coverage signal must honour the glob instead of demanding that each
+/// skill be spelled out by name (#790).
+#[test]
+fn a_covering_glob_counts_as_sensor_coverage() {
+    let (_dir, root) = fixture();
+    std::fs::write(
+        root.join("do-harness.toml"),
+        r#"
+[signal-sets]
+all = ["tree-watcher"]
+
+[[sensors]]
+name = "tree-watcher"
+argv = ["true"]
+when-changed = [".agents/skills/**"]
+"#,
+    )
+    .unwrap();
+    write_skill(&root, "advisory");
+    std::fs::write(root.join("AGENTS.md"), "# Contract\n").unwrap();
+    let (code, stdout, stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert!(!stdout.contains("skill-without-sensor"), "{stdout}");
+}
+
+/// Without such a watcher the warning keeps its signal.
+#[test]
+fn an_unwatched_skills_tree_still_warns() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "advisory");
+    std::fs::write(root.join("AGENTS.md"), "# Contract\n").unwrap();
+    let (code, stdout, _stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(0), "{stdout}");
+    assert!(stdout.contains("skill-without-sensor"), "{stdout}");
+}
+
 #[test]
 fn a_duplicate_instruction_is_reported_once() {
     let (_dir, root) = fixture();

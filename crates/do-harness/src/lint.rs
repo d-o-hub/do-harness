@@ -357,6 +357,7 @@ fn uncovered_skills(root: &Path, cfg: &config::Config, diagnostics: &mut Vec<Dia
         return;
     };
     let mut haystack = String::new();
+    let mut watchers: Vec<globset::GlobMatcher> = Vec::new();
     for sensor in cfg.effective_sensors() {
         haystack.push_str(&sensor.name);
         haystack.push('\n');
@@ -364,6 +365,15 @@ fn uncovered_skills(root: &Path, cfg: &config::Config, diagnostics: &mut Vec<Dia
         haystack.push('\n');
         haystack.push_str(&sensor.when_changed.join(" "));
         haystack.push('\n');
+        for pattern in &sensor.when_changed {
+            let Ok(glob) = globset::GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+            else {
+                continue;
+            };
+            watchers.push(glob.compile_matcher());
+        }
     }
     for entry in entries.flatten() {
         if !entry.path().is_dir() {
@@ -382,13 +392,18 @@ fn uncovered_skills(root: &Path, cfg: &config::Config, diagnostics: &mut Vec<Dia
             ));
             continue;
         }
-        if !haystack.contains(&name) {
+        // A sensor that watches the whole tree reads every skill without
+        // naming one, so a matching `when-changed` glob is coverage too: only a
+        // text haystack made `.agents/skills/**` count for nothing (#790).
+        let directory = Path::new(SKILLS_ROOT).join(&name);
+        let contract = directory.join("SKILL.md");
+        let watched = watchers
+            .iter()
+            .any(|matcher| matcher.is_match(&directory) || matcher.is_match(&contract));
+        if !watched && !haystack.contains(&name) {
             diagnostics.push(Diagnostic::warning(
                 "skill-without-sensor",
-                Path::new(".agents/skills")
-                    .join(&name)
-                    .join("SKILL.md")
-                    .as_path(),
+                contract.as_path(),
                 0,
                 "no configured sensor names this skill or its directory".to_owned(),
             ));
