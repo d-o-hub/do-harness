@@ -64,6 +64,71 @@ fn a_broken_skill_reference_is_an_error() {
     assert!(stdout.contains("AGENTS.md:3"), "{stdout}");
 }
 
+/// A guide may describe the tree with a glob; the claim is about matching
+/// files, so testing the pattern as a literal path reported every such guide as
+/// broken (#782).
+#[test]
+fn a_skill_glob_is_expanded_not_tested_literally() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "harness-sensor");
+    std::fs::write(
+        root.join("AGENTS.md"),
+        "# Contract\n\n```json\n{ \"files.watcherInclude\": [\".agents/skills/**/SKILL.md\"] }\n```\n\n`chokidar.watch('.agents/skills/*/SKILL.md')`\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert!(!stdout.contains("broken-skill-reference"), "{stdout}");
+}
+
+/// Expanding a glob must not turn into an exemption: a shape that matches
+/// nothing is a claim the tree does not satisfy.
+#[test]
+fn a_glob_matching_nothing_is_still_broken() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "harness-sensor");
+    std::fs::write(
+        root.join("AGENTS.md"),
+        "# Contract\n\nWatch `.agents/skills/ghost*/SKILL.md`.\n",
+    )
+    .unwrap();
+    let (code, stdout, _stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(1), "{stdout}");
+    assert!(stdout.contains("broken-skill-reference"), "{stdout}");
+    assert!(stdout.contains("matches no file"), "{stdout}");
+}
+
+/// The canonical skills root is the container of the skill directories, not a
+/// skill: it resolves against the skills it holds.
+#[test]
+fn the_canonical_skills_root_is_a_container_not_a_skill() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "harness-sensor");
+    std::fs::write(
+        root.join("AGENTS.md"),
+        "# Contract\n\nSkills live under `.agents/skills/`.\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert!(!stdout.contains("skill-without-contract"), "{stdout}");
+}
+
+/// A container with no skill contract under it is a real defect, not a
+/// reference to excuse.
+#[test]
+fn an_empty_skills_root_fails_its_contract() {
+    let (_dir, root) = fixture();
+    std::fs::write(
+        root.join("AGENTS.md"),
+        "# Contract\n\nSkills live under `.agents/skills/`.\n",
+    )
+    .unwrap();
+    let (code, stdout, _stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(1), "{stdout}");
+    assert!(stdout.contains("skill-without-contract"), "{stdout}");
+}
+
 #[test]
 fn json_reports_structured_diagnostics() {
     let (_dir, root) = fixture();
