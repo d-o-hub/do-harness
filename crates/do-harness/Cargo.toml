@@ -46,7 +46,7 @@ serde_json.workspace = true
 serde_norway.workspace = true
 toml.workspace = true
 tempfile.workspace = true
-do-harness-db = { path = "../db", version = "0.10.0" }
-do-harness-types = { path = "../types", version = "0.10.0" }
+do-harness-db = { path = "../db", version = "0.10.1" }
+do-harness-types = { path = "../types", version = "0.10.1" }
 
 [dev-dependencies]
