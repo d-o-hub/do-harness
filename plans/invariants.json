@@ -510,8 +510,8 @@
     "category": "portability",
     "inventory": [
       {
-        "scope": "shell-routed sensors in do-harness.toml at the baseline commit",
-        "count": 39
+        "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
+        "count": 35
       },
       {
         "scope": "ported in this decision",
@@ -528,8 +528,8 @@
           },
           {
             "sensor": "docs-sync",
-            "native_target": "native docs sync subcommand (docs.py family; #684 first candidate)",
-            "status": "planned"
+            "native_target": "do-harness docs sync (#684, ported)",
+            "status": "native"
           },
           {
             "sensor": "docs-pins",
@@ -573,7 +573,8 @@
           },
           {
             "sensor": "release-notes",
-            "native_target": "do-harness release notes compose/check/seed/self-test (#680, ported)"
+            "native_target": "do-harness release notes compose/check/seed/self-test (#680, ported)",
+            "status": "native"
           },
           {
             "sensor": "release-manager",
