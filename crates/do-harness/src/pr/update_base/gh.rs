@@ -70,19 +70,24 @@ pub fn repo_identity(root: &Path) -> Result<RepoIdentity> {
     )
 }
 
-/// Reads the PR author's login (empty when the API omits it).
+/// Reads the PR author (an empty login when the API omits it).
+///
+/// The whole author object is returned, not just the login: `is_bot` is
+/// `GitHub`'s own App/bot classification and the only signal that identifies an
+/// App whose slug carries no `[bot]` suffix, such as `app/github-actions`
+/// (#781).
 ///
 /// # Errors
 ///
 /// Returns an error when `gh` fails.
-pub fn pr_author(root: &Path, number: u64) -> Result<String> {
+pub fn pr_author(root: &Path, number: u64) -> Result<super::super::gh::CommentAuthor> {
     let number_arg = number.to_string();
     let view: AuthorView = crate::gh::json(
         root,
         &["pr", "view", &number_arg, "--json", "author"],
         &format!("pr view {number}"),
     )?;
-    Ok(view.author.map(|author| author.login).unwrap_or_default())
+    Ok(view.author.unwrap_or_default())
 }
 
 /// Lists open pull requests with their head branches.

@@ -244,7 +244,7 @@ pub struct Comment {
 }
 
 /// Author of a `GitHub` comment, review, or pull request.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct CommentAuthor {
     pub login: String,
     /// `GitHub`'s own App/bot classification, as `gh pr list --json author`
