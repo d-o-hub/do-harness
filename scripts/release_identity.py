@@ -316,7 +316,10 @@ def require_main(sha: str, refs: GitRefs, api: GithubApi) -> None:
     if head is None:
         raise FactsError("refs/heads/main does not resolve")
     if head != sha:
-        raise Refusal(f"main advanced to {head}; the candidate {sha} is no longer current")
+        raise Refusal(
+            f"main advanced to {head}; the candidate {sha} is no longer current - "
+            "the newer commit has dispatched its own candidate, so this run needs no action"
+        )
     if not api.green_main_push(sha):
         raise Refusal(f"{sha} has no successful {VERIFY_WORKFLOW} push run on main")
 
