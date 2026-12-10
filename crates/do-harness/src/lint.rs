@@ -175,12 +175,74 @@ fn collect_guides(dir: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+/// The directory every skill reference resolves inside.
+const SKILLS_ROOT: &str = ".agents/skills";
+
+/// Whether a reference is a glob pattern rather than a literal path.
+///
+/// A guide that describes the layout (`.../skills/*/SKILL.md`) makes a claim
+/// about files, not about a path that must exist literally; testing the pattern
+/// as a path reported every such guide as broken (#782).
+fn is_glob(pattern: &str) -> bool {
+    pattern.contains(glob_character)
+}
+
+/// The characters a guide may use to describe a tree shape.
+fn glob_character(character: char) -> bool {
+    matches!(character, '*' | '?' | '[' | ']' | '{' | '}')
+}
+
+/// Whether `pattern` matches at least one file under `root`.
+///
+/// The walk starts at the pattern's literal prefix, so expanding a glob cannot
+/// make the lint read the whole tree, and it is bounded so a pathological guide
+/// cannot stall the command. An empty expansion is *not* an exemption: the guide
+/// claimed a shape exists, so nothing matching is a broken reference.
+fn glob_matches_any(root: &Path, pattern: &str) -> bool {
+    const MAX_VISITS: usize = 20_000;
+    let Ok(glob) = globset::GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
+    else {
+        return false;
+    };
+    let matcher = glob.compile_matcher();
+    let prefix = pattern.split(glob_character).next().unwrap_or_default();
+    let base = prefix
+        .rsplit_once('/')
+        .map_or(Path::new("."), |(dir, _)| Path::new(dir));
+    let mut visits = 0usize;
+    let mut pending = vec![root.join(base)];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visits += 1;
+            if visits > MAX_VISITS {
+                return false;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            if matcher.is_match(relative) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Reports skill references whose target does not exist.
 ///
-/// Two spellings are recognised: a markdown link to `.agents/skills/<name>`
-/// (with or without `SKILL.md`), and the `skill://<name>` URI the runtime uses.
-/// A reference to a skill-directory file other than `SKILL.md` must exist at
-/// that exact path.
+/// Three spellings are recognised: a markdown link to `.agents/skills/<name>`
+/// (with or without `SKILL.md`), a glob pattern over that tree, and the
+/// `skill://<name>` URI the runtime uses. A reference to a skill directory must
+/// carry `SKILL.md`, but the canonical root itself is a container, not a skill:
+/// it is valid whenever it holds at least one skill contract (#782).
 fn broken_skill_references(
     text: &str,
     root: &Path,
@@ -190,7 +252,30 @@ fn broken_skill_references(
     for (index, line) in text.lines().enumerate() {
         let line_no = index + 1;
         for reference in skill_references(line) {
-            let target = root.join(&reference);
+            let reference = reference.trim_end_matches('/');
+            if is_glob(reference) {
+                if !glob_matches_any(root, reference) {
+                    diagnostics.push(Diagnostic::error(
+                        "broken-skill-reference",
+                        relative,
+                        line_no,
+                        format!("references the glob {reference}, which matches no file"),
+                    ));
+                }
+                continue;
+            }
+            let target = root.join(reference);
+            if reference == SKILLS_ROOT {
+                if !glob_matches_any(root, &format!("{SKILLS_ROOT}/*/SKILL.md")) {
+                    diagnostics.push(Diagnostic::error(
+                        "skill-without-contract",
+                        relative,
+                        line_no,
+                        format!("{reference} holds no <skill>/SKILL.md"),
+                    ));
+                }
+                continue;
+            }
             if !target.exists() {
                 diagnostics.push(Diagnostic::error(
                     "broken-skill-reference",
