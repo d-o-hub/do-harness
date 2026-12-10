@@ -30,6 +30,11 @@ is an explicit unlimited opt-out and requires a nonempty
 Retries retain their configured finite count, with the timeout applying to
 each attempt. Fail-fast cancellation stops further retries immediately.
 
+While a run is in flight, `verify` prints `RUN  <sensor>` on stderr as each
+sensor is spawned, so a stalled check is visible immediately instead of after
+the run; verdicts keep their stream (stdout in text mode, stderr beside the JSON
+payload).
+
 Before spawning, `verify` resolves the path-looking arguments in the sensor's
 `argv` (the program itself is skipped, because a missing executable already
 fails loudly). A missing script or data file fails the sensor as `not_run`
