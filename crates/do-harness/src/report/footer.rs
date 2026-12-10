@@ -22,15 +22,24 @@ pub(super) fn print(
     } else if report.ok {
         // A reused run is green but produced no fresh observations, so the
         // unconditional pass footer is replaced by an explicit reuse count.
+        // Sensors the change selection dropped get the same treatment: their
+        // absence is the one thing a green footer would otherwise hide.
         let reused = report
             .sensors
             .iter()
             .filter(|sensor| sensor.execution == Execution::Reused)
             .count();
-        let footer = if reused == 0 {
-            "All sensors passed.".to_owned()
-        } else {
-            format!("All sensors passed ({reused} reused from unchanged inputs).")
+        let skipped = report
+            .selection
+            .as_ref()
+            .map_or(0, |selection| selection.skipped.len());
+        let footer = match (reused, skipped) {
+            (0, 0) => "All sensors passed.".to_owned(),
+            (0, n) => format!("All sensors passed ({n} skipped by change selection)."),
+            (r, 0) => format!("All sensors passed ({r} reused from unchanged inputs)."),
+            (r, n) => format!(
+                "All sensors passed ({r} reused from unchanged inputs, {n} skipped by change selection)."
+            ),
         };
         if !quiet {
             if format == Format::Json {

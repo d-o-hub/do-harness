@@ -173,9 +173,10 @@ pub async fn hook(
                 ),
                 (
                     "pre-push",
-                    crate::hook_script::script_body(&crate::hook_script::only_args(
-                        &cfg.hooks.pre_push,
-                    )),
+                    crate::hook_script::script_body(
+                        &crate::hook_script::only_args(&cfg.hooks.pre_push),
+                        crate::hook_script::pre_push_range_selection(root),
+                    ),
                 ),
                 ("commit-msg", crate::hook_script::commit_msg_body()),
             ];

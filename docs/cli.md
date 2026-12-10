@@ -243,7 +243,10 @@ relevant untracked files — never mtimes, and never harness-owned
 `.do-harness/` state), the policy fingerprint (raw config bytes, harness
 version, set, full sensor definitions including `when-changed`, plus the
 blessed findings baseline and coverage-inputs digests), and the
-change-aware `skipped` sensors with reasons. Sensors that declare
+change-aware `skipped` sensors with reasons, and the text report names each one
+(`SKIP  <sensor>  (not selected: <reason>)`) with the count in the pass footer —
+a green footer over a partial selection is readable as such, never as an
+unqualified pass. Sensors that declare
 `artifacts = ["glob", ...]` get every match SHA-256 digested into the sensor
 record (a declared glob that matches nothing degrades the sensor to `warn`);
 sensors that print a `COVERAGE: <json>` marker get the manifest aggregated
@@ -1186,6 +1189,24 @@ so a freshly generated workspace runs every configured sensor on commit as well
 as on push. Name the sensors explicitly to get a fast loop on commit and the
 full suite on push — `pre-commit = ["fmt", "loc"]` with an empty `pre-push`
 list is that arrangement.
+
+The `pre-push` hook can additionally narrow itself to the commits being pushed:
+
+<!-- example: id=cli_hook_pre_push_selection classification=illustrative reason="Opt-in git key that lets the pre-push hook select by pushed range" -->
+```bash
+git config do-harness.pre-push-selection range   # opt in, per clone
+```
+
+With it set, `hook install` renders a body that reads the refs git passes the
+hook on stdin, takes the remote sha as the range base and runs
+`verify --since <base>`, so a docs-only push no longer compiles and runs the
+whole suite. The key is deliberately **git configuration, not `do-harness.toml`**:
+it changes what a local gate runs, it is per clone, and a CI checkout keeps the
+full suite. The gate falls back to the full suite whenever the range is not
+unambiguous — a new ref (all-zero remote sha), two different bases, or a
+terminal on stdin — because a gate that guesses its own scope is worse than a
+slow one. Unset it with
+`git config --unset do-harness.pre-push-selection`.
 
 #### `hook install`
 <!-- BEGIN GENERATED: cli-contract hook install -->
