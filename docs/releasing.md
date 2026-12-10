@@ -378,6 +378,36 @@ this run as its target. `receipt` reads that status; without it, `auto-release`
 keeps the next derivation held and `plans/release-reliability.md` records the
 missing step.
 
+### A candidate that `main` has moved past
+
+A candidate release is tagged only while its commit is still the tip of `main`.
+When another pull request merges during the ~40 minutes a build takes, the
+`tag-candidate` job stops with:
+
+```
+release_identity: main advanced to <head>;
+the candidate <sha> is no longer current
+```
+
+That is the pipeline working, not a broken build: every artifact the run
+produced describes the superseded commit, and `docs/releasing.md` derives the
+release from the *tagged* commit, so tagging it would publish a release that
+the changelog does not describe. The job fails on purpose — nothing is tagged,
+nothing is published.
+
+**Recovery is automatic.** Every push to `main` re-derives the next version and
+dispatches its own candidate; the merge that superseded this run already did.
+Do not re-run the failed workflow, and never create or move the tag by hand
+against an older commit: a hand-made tag publishes artifacts that no verify run
+on the current tip vouches for. The run's warning annotation says the same
+(`Superseded candidate`), and searching the log for `no longer current` is the
+quickest way to tell this case apart from a genuine preflight or build failure.
+
+The practical rule: keep `main` quiet for the length of the build. If a merge
+has to land, expect the in-flight candidate to be discarded and let the new tip
+run instead — the release is derived, so the next candidate is always the right
+one.
+
 ### Preflight hermeticity: the payload is a commit, not a workspace
 
 The preflight asserts the payload is clean twice, and both gates are needed:

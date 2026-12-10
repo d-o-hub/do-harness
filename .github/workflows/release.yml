@@ -692,7 +692,21 @@ jobs:
             echo "mode is $MODE: a tag is created only for a candidate, so nothing is written here"
             exit 0
           fi
-          python3 scripts/release_identity.py require-main --repo "$REPO" --sha "$RELEASE_SHA"
+          if ! refusal="$(python3 scripts/release_identity.py require-main --repo "$REPO" --sha "$RELEASE_SHA" 2>&1)"; then
+            printf '%s\n' "$refusal" >&2
+            # A candidate superseded mid-build is a scheduling outcome, not a
+            # defect: every artifact this run produced is valid and the merge
+            # that moved main dispatched its own candidate. Only that refusal
+            # gets the annotation; any other one is a real refusal and keeps
+            # the plain red run (docs/releasing.md, "A candidate that main has
+            # moved past").
+            case "$refusal" in
+              *"no longer current"*)
+                echo "::warning title=Superseded candidate::main moved past ${RELEASE_SHA} during this build; the newer commit dispatched its own candidate, so this run needs no action - do not re-run it and do not re-point the tag" ;;
+            esac
+            exit 1
+          fi
+          printf '%s\n' "$refusal"
           response="$(gh api --method POST "repos/${REPO}/git/refs" \
             -f "ref=refs/tags/${RELEASE_TAG}" -f "sha=${RELEASE_SHA}")"
           printf '%s\n' "$response"

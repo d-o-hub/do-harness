@@ -316,6 +316,32 @@ class ReleaseIdentity(unittest.TestCase):
         self.assertEqual(facts["release_sha"], self.facts.main)
         self.assertEqual(facts["release_tag"], "v1.2.3")
 
+    def test_a_superseded_candidate_names_the_recovery(self):
+        """A candidate `main` moved past is a scheduling outcome, not a defect.
+
+        The refusal has to say so: an operator reading a red `tag-candidate`
+        otherwise re-runs the stale candidate or re-points the tag by hand
+        (#765).
+        """
+        with self.assertRaises(ri.Refusal) as caught:
+            ri.require_main("0" * 40, self.facts.refs(), Api(green=[self.facts.main]))
+        message = str(caught.exception)
+        self.assertIn("no longer current", message)
+        self.assertIn("needs no action", message)
+
+    def test_require_main_passes_for_the_current_green_tip(self):
+        ri.require_main(self.facts.main, self.facts.refs(), Api(green=[self.facts.main]))
+
+    def test_the_workflow_annotates_the_superseded_refusal(self):
+        """The annotation must match the message the script emits.
+
+        If the refusal text changes and this pattern does not, the warning
+        silently stops firing and the red run reads as a build failure again.
+        """
+        workflow = RELEASE.read_text(encoding="utf-8")
+        self.assertIn('*"no longer current"*', workflow)
+        self.assertIn("Superseded candidate", workflow)
+
     def test_candidate_refuses_a_moved_main(self):
         with self.assertRaises(ri.Refusal):
             self.resolve(Api(green=[self.facts.main]), candidate_sha="0" * 40, tag="v1.2.3")
