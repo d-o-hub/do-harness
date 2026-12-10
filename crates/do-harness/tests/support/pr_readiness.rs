@@ -311,6 +311,7 @@ if [ "$1" = "api" ]; then
             # query ships the placeholders verbatim and resolves nothing, so
             # emulate that failure and let the flag regress loudly.
             after_val=""
+            thread_val=""
             for arg in "$@"; do
                 if [ "$arg" = "-f" ]; then
                     printf '%s' '{{"data":{{"repository":null}},"errors":[{{"message":"Could not resolve to a Repository with the name {{owner}}/{{repo}}."}}]}}'
@@ -318,8 +319,25 @@ if [ "$1" = "api" ]; then
                 fi
                 case "$arg" in
                     after=*) after_val="${{arg#after=}}" ;;
+                    thread=*) thread_val="${{arg#thread=}}" ;;
                 esac
             done
+            # A thread's replies are read by node id once the outer page says it
+            # has more than 100 comments (#732). The request is recorded so a
+            # one-page thread can be proved to need no follow-up call.
+            if [ -n "$thread_val" ]; then
+                printf '%s\n' "$thread_val" >> "$MOCK_DIR/thread_requests.txt"
+                if [ -n "$after_val" ] && [ -f "$MOCK_DIR/fail_replies_${{thread_val}}" ]; then
+                    echo "HTTP 500: GraphQL reply page failure" >&2
+                    exit 1
+                fi
+                if [ -n "$after_val" ] && [ -f "$MOCK_DIR/replies_${{thread_val}}_${{after_val}}.json" ]; then
+                    cat "$MOCK_DIR/replies_${{thread_val}}_${{after_val}}.json"
+                else
+                    printf '%s' '{{"data":{{"node":{{"comments":{{"pageInfo":{{"hasNextPage":false,"endCursor":null}},"nodes":[]}}}}}}}}'
+                fi
+                exit 0
+            fi
             if [ -n "$after_val" ] && [ -f "$MOCK_DIR/graphql_$after_val.json" ]; then
                 cat "$MOCK_DIR/graphql_$after_val.json"
             elif [ -n "$after_val" ] && [ -f "$MOCK_DIR/fail_graphql_page2" ]; then
