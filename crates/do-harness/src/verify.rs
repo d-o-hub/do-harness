@@ -96,12 +96,17 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
     // A binary compiled from another commit reports a verdict about another
     // tree, and mtime cannot see branch identity (a checkout leaves every source
     // older than the last build). Say so before any sensor runs, on the hook
-    // path as well as the manual one.
-    if let Some(warning) = crate::binary::build_stamp_warning(
-        crate::version::VersionInfo::current().commit,
-        crate::binary::head_commit(root).as_deref(),
-    ) {
-        eprintln!("warning: {warning}");
+    // path as well as the manual one. The comparison is reserved for a harness
+    // source checkout: a release binary's build commit can never equal a
+    // consumer workspace's HEAD, so there the warning would fire on every run
+    // with unactionable rebuild advice (#810).
+    if crate::binary::is_harness_source_tree(root) {
+        if let Some(warning) = crate::binary::build_stamp_warning(
+            crate::version::VersionInfo::current().commit,
+            crate::binary::head_commit(root).as_deref(),
+        ) {
+            eprintln!("warning: {warning}");
+        }
     }
 
     // Simulate is a pre-flight, not a run: nothing below this point may write
