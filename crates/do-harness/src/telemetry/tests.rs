@@ -13,6 +13,7 @@ async fn record_verify_persists_beats_and_signatures() {
         failed: vec!["fail".to_owned()],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "fail".to_owned(),
@@ -71,6 +72,7 @@ async fn record_verify_skips_signatures_when_all_pass() {
         failed: vec![],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "fmt".to_owned(),
@@ -128,6 +130,7 @@ async fn record_verify_skips_blocked_sensor_signature() {
         failed: vec!["halted".to_owned()],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "halted".to_owned(),
@@ -226,6 +229,7 @@ async fn record_verify_resets_strikes_on_pass() {
         failed: vec![],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "fmt".to_owned(),
@@ -303,6 +307,7 @@ async fn record_verify_scopes_to_task() {
         failed: vec!["check".to_owned()],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "check".to_owned(),
@@ -370,6 +375,7 @@ async fn record_verify_scopes_to_branch() {
         failed: Vec::new(),
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "fmt".to_owned(),

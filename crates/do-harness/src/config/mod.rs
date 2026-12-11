@@ -80,6 +80,19 @@ pub struct Config {
     /// Pull-request governance: who a sweep may merge (#519).
     #[serde(default)]
     pub pr: crate::pr::author_policy::PrConfig,
+    /// Glob patterns (`generated-paths`) matching repository-relative paths
+    /// that are generated artifacts (build outputs, generated docs, lock
+    /// files). When `verify --changed` selects no sensor and every changed
+    /// path matches one of these patterns, the run reports the distinct
+    /// `EMPTY (generated)` verdict instead of VACUOUS: the empty selection is
+    /// intentional configuration, not a coverage gap (#811). Patterns use the
+    /// same glob dialect as `when-changed`.
+    #[serde(
+        default,
+        rename = "generated-paths",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub generated_paths: Vec<String>,
 }
 
 /// A mechanical repair declared by project policy.
@@ -380,6 +393,7 @@ pub fn rust_default() -> Config {
         jobs: None,
         repairs: Vec::new(),
         pr: crate::pr::author_policy::PrConfig::default(),
+        generated_paths: Vec::new(),
     }
 }
 

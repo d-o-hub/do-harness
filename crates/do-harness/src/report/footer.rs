@@ -13,7 +13,14 @@ pub(super) fn print(
     scenarios: &[crate::scenarios::ScenarioResult],
 ) {
     if report.vacuous {
-        let footer = "VACUOUS: no sensors selected; this run is not verification evidence.";
+        let footer = match report.empty_reason.as_deref() {
+            Some(crate::applicability::GENERATED_REASON) => {
+                "EMPTY (generated): every changed path is a declared generated artifact; \
+                 no sensor selects it by configuration, so this run is intentionally \
+                 without sensors and is not verification evidence."
+            }
+            _ => "VACUOUS: no sensors selected; this run is not verification evidence.",
+        };
         if format == Format::Json {
             eprintln!("{footer}");
         } else {

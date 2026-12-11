@@ -237,6 +237,7 @@ pub fn verify_selection<'a>(
             sensors: results,
             signal_set,
             vacuous: selection.specs.is_empty(),
+            empty_reason: empty_selection_reason(cfg, selection),
             selection: selection_report(selection),
         });
     }
@@ -250,6 +251,7 @@ pub fn verify_selection<'a>(
             sensors: vec![],
             signal_set,
             vacuous: selection.specs.is_empty(),
+            empty_reason: empty_selection_reason(cfg, selection),
             selection: selection_report(selection),
         });
     }
@@ -288,8 +290,18 @@ pub fn verify_selection<'a>(
         sensors: results,
         signal_set,
         vacuous: false,
+        empty_reason: None,
         selection: selection_report(selection),
     })
+}
+
+/// Why a change-filtered selection that picked no sensor is intentional, when
+/// it is: every changed path is a declared generated artifact. Only an
+/// intentionally empty run carries a reason; a plain coverage gap stays
+/// `None` (plain VACUOUS).
+fn empty_selection_reason(cfg: &Config, selection: &ResolvedSelection<'_>) -> Option<String> {
+    crate::applicability::generated_empty_reason(&cfg.generated_paths, &selection.changes)
+        .map(str::to_owned)
 }
 
 /// Selection input for the report; `None` when no change filtering ran.

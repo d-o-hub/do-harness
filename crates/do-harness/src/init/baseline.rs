@@ -125,6 +125,7 @@ mod tests {
             schema_version: crate::config::CONFIG_SCHEMA_VERSION,
             contract_version: None,
             pr: crate::pr::author_policy::PrConfig::default(),
+            generated_paths: Vec::new(),
             language: Some("generic".to_owned()),
             hooks: crate::config::HooksConfig::default(),
             env: std::collections::BTreeMap::new(),

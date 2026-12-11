@@ -178,6 +178,13 @@ pub struct VerifyReport {
     /// verification evidence.
     #[serde(default, skip_serializing_if = "is_false")]
     pub vacuous: bool,
+    /// Why the empty selection is intentional, when it is (`"generated"`:
+    /// every changed path matches a `generated-paths` glob, so no sensor can
+    /// select it by configuration; #811). Absent means the empty selection is
+    /// a coverage gap and the run is plain VACUOUS. Either way `vacuous`
+    /// stays true: an empty run is never verification evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_reason: Option<String>,
     /// Development signal set selected via `--set`; absent for full runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal_set: Option<String>,
@@ -430,6 +437,7 @@ mod tests {
             failed: vec!["check".to_owned()],
             unrunnable: vec![],
             vacuous: false,
+            empty_reason: None,
             sensors: vec![SensorResult {
                 fix: None,
                 name: "check".to_owned(),

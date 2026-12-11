@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
-use crate::changes::{ChangeKind, ChangedFile};
+use crate::changes::{ChangeKind, ChangeSelection, ChangedFile, SelectionMode};
 use crate::config::Config;
 use std::path::Path;
 

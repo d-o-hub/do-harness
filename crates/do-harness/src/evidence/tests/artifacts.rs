@@ -39,6 +39,7 @@ fn artifacts_and_coverage_are_recorded() {
         failed: vec![],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         signal_set: None,
         selection: None,
         sensors: vec![crate::report::SensorResult {
@@ -125,6 +126,7 @@ fn missing_declared_artifact_records_warn() {
         failed: vec![],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         signal_set: None,
         selection: None,
         sensors: vec![crate::report::SensorResult {
