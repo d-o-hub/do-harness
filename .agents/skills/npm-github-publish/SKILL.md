@@ -72,12 +72,34 @@ Keep build and publish responsibilities separate:
    version that already exists. Do not use `npm whoami` to test OIDC: npm's
    documentation states that `whoami` does not reflect OIDC authentication,
    which is exchanged only during `npm publish` or `npm stage publish`.
+   A 404 from that probe is *not* authoritative: the public packument lags a
+   publish (npm's own notice: "Your package is being processed and may take a
+   few minutes to become available"), so the publish that follows can answer
+   `E409 … Cannot publish over previously staged version`. That is the earlier
+   write being accepted, so treat it as published and continue — do not fail
+   the run and do not bump the version.
 5. Keep a `--dry-run` assembly path that extracts the same release artifacts
    and rewrites staged versions. Run the exact-version registry probe in both
    live and dry-run modes: skip versions already on npm, then run
    `npm publish --dry-run` for each unpublished package. This preserves
    publish-time access/registry checks; `npm pack --dry-run` may supplement
-   payload inspection but is not a substitute. Verify all package manifests
+   payload inspection but is not a substitute.
+6. **Stage a README and a LICENSE into every package, including platform
+   packages.** npm documents `README` and `LICENSE`/`LICENCE` among the files
+   "always included, regardless of settings", which cuts both ways: the `files`
+   allowlist never excludes them, and npm only includes one that exists in the
+   package root. A package assembled from a manifest plus a binary therefore
+   ships neither, and the registry serves `ERROR: No README data found!` while
+   the MIT declaration carries no licence text. Gate the stage on both files so
+   an incomplete payload cannot be uploaded.
+7. Retry a `npm publish` that failed for a reason the payload cannot influence,
+   and never drop provenance to get past one:
+   `TLOG_CREATE_ENTRY_ERROR … (500) unexpected result from transparency log`
+   (Sigstore Rekor), `E500`/`E502`/`E503`/`E504`, and connection resets are
+   transient — npm/cli#10078 tracks the transparency-log race and its documented
+   recovery is to resend the publish. A permission denial (`OIDC permission
+   denied`) and a staged-version conflict are *not* transient: the first needs
+   its grant fixed, the second is already published. Verify all package manifests
    and binaries before a tag release.
 
 Example job shape:
@@ -305,6 +327,21 @@ positive fix ever passed:
 - **Never rename one reference.** Changing only the platform manifest, only the
   meta `optionalDependencies`, or only the runtime map produces a wrapper that
   silently resolves nothing on that platform.
+- **A package npm assembles is a package whose README and LICENSE you must
+  assemble too.** The registry served `ERROR: No README data found!` for all
+  five platform packages and shipped their `"license": "MIT"` with no licence
+  text, while the meta package — whose stage happens to copy both — looked
+  correct. `files` is not the cause and editing it is not the fix: npm includes
+  a README/LICENSE only when the package root holds one.
+- **Do not answer a transparency-log failure by disabling provenance.** A
+  `TLOG_CREATE_ENTRY_ERROR` is a resend, not a downgrade: the same release
+  proved it can pass on a later attempt, and turning provenance off trades the
+  supply-chain statement for a workaround of a transient upstream fault.
+- **A just-published version can be invisible to the registry probe.** The
+  exact-version `GET` answered 404 for a version the registry had already
+  claimed, so the retry republished it and the run died `E409 Cannot publish
+  over previously staged version`. Treat that answer as published; a probe 404
+  is a candidate for publishing, not proof of it.
 - **Never unpublish live siblings to make a rename possible.** Immutable
   versions cannot be reused, and the four published platform packages are
   depended on by the meta package.
