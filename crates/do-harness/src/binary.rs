@@ -123,6 +123,19 @@ fn search_path(path: Option<OsString>, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+/// Whether `root` is a do-harness source checkout.
+///
+/// The build-stamp comparison is only meaningful when the binary verifies the
+/// sources it was built from: a released binary's build commit is the harness
+/// release commit, which will essentially never equal a consumer repository's
+/// `HEAD`, so warning there fires on every run for every binary user and
+/// trains them to ignore warnings (#810). The comparison is therefore gated
+/// on the tree under test carrying the harness sources.
+#[must_use]
+pub fn is_harness_source_tree(root: &Path) -> bool {
+    root.join("crates/do-harness/Cargo.toml").is_file()
+}
+
 /// The commit the tree under test is on, or `None` when git cannot answer.
 ///
 /// Full 40-character form, compared against the short stamp the build carries,
@@ -155,6 +168,11 @@ pub fn head_commit(root: &Path) -> Option<String> {
 /// built outside a checkout legitimately has no stamp, and a repository with no
 /// commits has no HEAD. Guessing there would train operators to ignore the
 /// line that matters.
+///
+/// Callers must gate this on [`is_harness_source_tree`]: for a consumer
+/// workspace the build stamp names the harness release commit and can never
+/// match the consumer's `HEAD`, so the rebuild hint would be unactionable
+/// noise (#810).
 #[must_use]
 pub fn build_stamp_warning(build: Option<&str>, head: Option<&str>) -> Option<String> {
     let (build, head) = (build?, head?);
@@ -318,6 +336,36 @@ mod tests {
 
         let cargo_bin = PathBuf::from("/home/user/.cargo/bin/do-harness");
         assert!(!BinSource::Path(cargo_bin).is_in_target_dir());
+    }
+
+    #[test]
+    fn a_consumer_workspace_is_not_a_harness_source_tree() {
+        let (temp, root) = fake_repo();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+        assert!(!is_harness_source_tree(&root));
+
+        // A release binary's build commit names the harness release, which
+        // can never equal a consumer's HEAD: the warning itself still fires
+        // when consulted, but the source-tree gate suppresses it (#810).
+        assert!(
+            build_stamp_warning(
+                Some("2d47643"),
+                Some("8b959e8c8c3196a33668e190d8bf4b748714d0ef")
+            )
+            .is_some()
+        );
+        drop(temp);
+    }
+
+    #[test]
+    fn a_harness_source_checkout_is_detected() {
+        let (temp, root) = fake_repo();
+        std::fs::create_dir_all(root.join("crates/do-harness")).unwrap();
+        std::fs::write(root.join("crates/do-harness/Cargo.toml"), "[package]\n").unwrap();
+        std::fs::write(root.join("Cargo.toml"), "[workspace]\n").unwrap();
+        assert!(is_harness_source_tree(&root));
+        drop(temp);
     }
 
     #[test]
