@@ -262,6 +262,48 @@ check_publish_script_oidc() {
   ok "publish-npm.sh ignores the setup-node placeholder so the OIDC branch stays reachable"
 }
 
+# Every published package must carry a README and a LICENSE. npm includes those
+# files automatically only when the staged package root holds one -- its
+# package.json docs list them among the files "always included, regardless of
+# settings" -- and the platform packages are assembled from a manifest plus a
+# binary, so the staging copy is the only thing that puts them in the tarball.
+# Without it the registry served "ERROR: No README data found!" for all five
+# platform packages and their MIT declaration shipped no licence text, while the
+# meta package looked correct and hid the gap.
+check_payload_docs() {
+  local root="$1" publisher="$1/scripts/publish-npm.sh"
+  [[ -f "$publisher" ]] || { fail "missing $publisher"; return 1; }
+  local rc=0 readme license stage_block f
+  readme="$(grep -m1 '^PLATFORM_PAYLOAD_README=' "$publisher" |
+    sed -E 's/.*NPM_DIR\/([^"]+)".*/\1/')"
+  license="$(grep -m1 '^PAYLOAD_LICENSE=' "$publisher" |
+    sed -E 's/.*NPM_DIR\/([^"]+)".*/\1/')"
+  if [[ -z "$readme" || -z "$license" ]]; then
+    fail "publisher does not declare PLATFORM_PAYLOAD_README and PAYLOAD_LICENSE"
+    return 1
+  fi
+  for f in "$readme" "$license"; do
+    if [[ -f "$root/integrations/npm/$f" ]]; then
+      ok "platform payload source exists: integrations/npm/$f"
+    else
+      fail "missing platform payload source: integrations/npm/$f"
+      rc=1
+    fi
+  done
+  # The stage must place both in the package root and gate on them before the
+  # publish, so a package that lost one cannot be uploaded.
+  stage_block="$(sed -n '/^for entry in /,/^done$/p' "$publisher")"
+  for f in PLATFORM_PAYLOAD_README PAYLOAD_LICENSE require_payload_docs; do
+    if grep -qF "$f" <<<"$stage_block"; then
+      ok "platform stage references $f"
+    else
+      fail "the platform stage does not reference $f"
+      rc=1
+    fi
+  done
+  return "$rc"
+}
+
 run_checks() {
   local root="$1" rc=0
   check_publisher_order "$root" || rc=1
@@ -271,6 +313,7 @@ run_checks() {
   check_platform_map "$root" || rc=1
   check_docs_order "$root" || rc=1
   check_publish_workflow_auth "$root" || rc=1
+  check_payload_docs "$root" || rc=1
   return "$rc"
 }
 
@@ -290,13 +333,20 @@ UNAVAILABLE_PKGS=(
 if [[ "${NODE_AUTH_TOKEN:-}" == "$NODE_AUTH_TOKEN_PLACEHOLDER" ]]; then
     export NODE_AUTH_TOKEN=""
 fi
+PLATFORM_PAYLOAD_README="$NPM_DIR/platforms/README.md"
+PAYLOAD_LICENSE="$NPM_DIR/LICENSE"
 for entry in "${TARGETS[@]}"; do
     if is_unavailable "$pkg"; then
         continue
     fi
+    cp "$PLATFORM_PAYLOAD_README" "$stage/README.md"
+    cp -L "$PAYLOAD_LICENSE" "$stage/LICENSE"
+    require_payload_docs "$stage"
 done
 publish_dir "$stage" "do-harness"
 SH
+  printf '# platform binary\n' > "$dir/integrations/npm/platforms/README.md"
+  printf 'MIT\n' > "$dir/integrations/npm/LICENSE"
   printf '{\n  "name": "do-harness-linux-x64",\n  "version": "0.1.1"\n}\n' \
     > "$dir/integrations/npm/platforms/linux-x64/package.json"
   printf '{"optionalDependencies": {"do-harness-linux-x64": "0.1.1"}}\n' \
@@ -557,6 +607,34 @@ PY
     rc=1
   else
     printf 'bad-placeholder-uncleared: OK: an uncleared placeholder is rejected\n'
+  fi
+
+  # Mutation 14: a platform stage that forgets the LICENSE must be rejected —
+  # the exact defect that shipped MIT declarations with no licence text.
+  write_fixture "$tmp/no-license"
+  python3 - "$tmp/no-license/scripts/publish-npm.sh" <<'PY'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+s = s.replace('    cp -L "$PAYLOAD_LICENSE" "$stage/LICENSE"\n', '')
+p.write_text(s)
+PY
+  if check_payload_docs "$tmp/no-license" >/dev/null 2>&1; then
+    printf 'bad-payload-license: FAIL: a stage without the LICENSE was accepted\n'
+    rc=1
+  else
+    printf 'bad-payload-license: OK: a stage without the LICENSE is rejected\n'
+  fi
+
+  # Mutation 15: deleting the shared payload README must be rejected, or the
+  # copy step fails only at release time.
+  write_fixture "$tmp/no-readme"
+  rm -f "$tmp/no-readme/integrations/npm/platforms/README.md"
+  if check_payload_docs "$tmp/no-readme" >/dev/null 2>&1; then
+    printf 'bad-payload-readme: FAIL: a missing payload README was accepted\n'
+    rc=1
+  else
+    printf 'bad-payload-readme: OK: a missing payload README is rejected\n'
   fi
 
   return "$rc"

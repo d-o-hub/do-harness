@@ -957,6 +957,40 @@ The publisher probes each exact version in live and `--dry-run` modes, so a
 partial rerun validates only the unpublished packages and never re-attempts an
 immutable version.
 
+Every package carries a README and a LICENSE, including the five platform
+packages. npm includes those two files automatically *only* when the staged
+package root holds one — its `package.json` docs list them among the files
+"always included, regardless of settings", so the `files` allowlist neither
+adds nor removes them — and the platform payload is assembled from a manifest
+plus a binary. The shared text lives in `integrations/npm/platforms/README.md`
+and `integrations/npm/LICENSE`; `scripts/publish-npm.sh` copies both into each
+staged package and refuses to publish a stage that lost one. Before that
+contract, the registry served `ERROR: No README data found!` for all five
+platform packages and their `"license": "MIT"` shipped no licence text, while
+the meta package — whose stage already copied both — looked correct.
+
+`npm publish` writes to the registry and, because provenance is automatic in
+GitHub Actions, to Sigstore's transparency log. Both fail transiently for
+reasons the payload cannot influence: v0.11.0 lost four consecutive
+`npm-publish` attempts to `TLOG_CREATE_ENTRY_ERROR … (500) unexpected result
+from transparency log` and to `E409 Cannot publish over previously staged
+version`. The publisher therefore
+
+- retries a publish whose log matches a transient signature
+  (`TLOG_CREATE_ENTRY_ERROR`, a transparency-log 5xx, `E500`/`E502`/`E503`/`E504`,
+  connection resets), up to three attempts;
+- treats `E409 … Cannot publish over previously staged version` as published,
+  because it means an earlier attempt already claimed the version — the
+  exact-version probe 404s during that window, since the public packument lags
+  a publish ("Your package is being processed and may take a few minutes to
+  become available");
+- still fails closed on a permission denial (`OIDC permission denied`) and on
+  any other error, and never disables provenance to get past a transient one.
+
+Retrying is the documented recovery (npm/cli#10078 tracks the transparency-log
+race). With it, one `npm-publish` run completes instead of needing a dispatch
+re-run per package.
+
 If the registry rejects a new platform package with HTTP 403
 `Package name triggered spam detection`, treat it as a registry policy block,
 not a release bug:

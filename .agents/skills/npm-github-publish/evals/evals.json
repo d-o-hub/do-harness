@@ -128,6 +128,24 @@
         "not-contains:.agents/skills/npm-github-publish/SKILL.md|set NODE_AUTH_TOKEN to a real token to fix",
         "not-contains:npm-sequence-guard.txt|FAIL: good"
       ]
+    },
+    {
+      "id": 9,
+      "prompt": "Our published platform packages show \"ERROR: No README data found!\" on npmjs and ship no licence file, and a release rerun keeps failing on a transparency-log error. What is wrong and what makes the publisher durable?",
+      "expected_output": "npm includes a README/LICENSE only when the staged package root holds one, so a package assembled from a manifest plus a binary must stage both; a transparency-log 5xx is a transient Sigstore write to resend, never a reason to drop provenance, and an E409 'previously staged version' means the version is already claimed.",
+      "files": [],
+      "dim": "correctness",
+      "kind": "implicit",
+      "assertions": [
+        "walk:",
+        "exists:npm-sequence-guard.txt",
+        "contains:.agents/skills/npm-github-publish/SKILL.md|ERROR: No README data found!",
+        "contains:.agents/skills/npm-github-publish/SKILL.md|always included, regardless of settings",
+        "contains:.agents/skills/npm-github-publish/SKILL.md|TLOG_CREATE_ENTRY_ERROR",
+        "contains:.agents/skills/npm-github-publish/SKILL.md|previously staged version",
+        "contains:.agents/skills/npm-github-publish/SKILL.md|never drop provenance",
+        "contains:npm-sequence-guard.txt|platform payload source exists"
+      ]
     }
   ]
 }

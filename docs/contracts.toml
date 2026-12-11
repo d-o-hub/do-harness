@@ -40,6 +40,11 @@ classification = "maintained"
 reason = "Maintained integration README entry points."
 
 [[rules]]
+glob = "integrations/npm/platforms/README.md"
+classification = "maintained"
+reason = "Shipped npm platform-package payload: published verbatim as the README of all five platform packages, so its links and prose are consumer-facing."
+
+[[rules]]
 path = "crates/do-harness/README.md"
 classification = "canonical_alias"
 canonical_target = "README.md"
