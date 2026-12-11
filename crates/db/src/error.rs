@@ -144,8 +144,15 @@ pub enum DbError {
     IntConversion(#[from] std::num::TryFromIntError),
     /// The state database was written by a newer harness; this binary's
     /// migration catalog does not cover it (downgrade guard).
+    ///
+    /// The advice never suggests a global upgrade: a consumer can pin this
+    /// binary by repo version (`.do-harness-version` enforced in CI), and
+    /// `npm install -g do-harness@latest` would break that pin while the
+    /// consumer's own pin check still reports green (#809). The newer build
+    /// is run against the workspace instead, or the exact pinned version is
+    /// reinstalled.
     #[error(
-        "state database has migration {applied}, newer than this binary knows (max {known_max}): this do-harness v{} is older than the state database; upgrade the binary (npm install -g do-harness@latest, cargo install do-harness) or set DO_HARNESS_BIN to the newer build, then re-run",
+        "state database has migration {applied}, newer than this binary knows (max {known_max}): this do-harness v{} is older than the state database, which a newer build migrated; a global upgrade can break a repo version pin (.do-harness-version), so run the newer build against this workspace instead (set DO_HARNESS_BIN to it) or reinstall exactly the pinned version, then re-run",
         env!("CARGO_PKG_VERSION")
     )]
     FutureDatabase {
@@ -368,6 +375,28 @@ mod tests {
             task_id: Some(SAMPLE_TASK_ID),
         };
         assert!(mismatch.to_string().contains("task:2"));
+    }
+
+    /// The downgrade guard names the pin conflict instead of advising a
+    /// global upgrade: a consumer pinning the binary by repo version
+    /// (`.do-harness-version`) would have that pin broken by
+    /// `npm install -g do-harness@latest` while its pin check stays green
+    /// (#809).
+    #[test]
+    fn future_database_names_the_pin_conflict_not_a_global_upgrade() {
+        let error = DbError::FutureDatabase {
+            applied: 24,
+            known_max: 23,
+        };
+        let message = error.to_string();
+        assert!(message.contains("migration 24"), "{message}");
+        assert!(message.contains("max 23"), "{message}");
+        assert!(message.contains("DO_HARNESS_BIN"), "{message}");
+        assert!(message.contains("version pin"), "{message}");
+        assert!(
+            !message.contains("npm install -g"),
+            "the error must not advise a global upgrade past a pin: {message}"
+        );
     }
 
     /// `SQLITE_BUSY` and `SQLITE_LOCKED` (and extended codes) are classified as transient.
