@@ -30,6 +30,16 @@ pub(crate) fn run(root: &Path, action: &DocsAction) -> Result<(), CliError> {
                 CliError::Usage(anyhow::anyhow!(message))
             }
         }),
+        DocsAction::Pins { contracts, format } => {
+            crate::docs_pins::run(root, contracts.as_deref(), *format).map_err(|err| match err {
+                crate::docs_pins::PinsError::Violation(message) => {
+                    CliError::Verify(anyhow::anyhow!(message))
+                }
+                crate::docs_pins::PinsError::Usage(message) => {
+                    CliError::Usage(anyhow::anyhow!(message))
+                }
+            })
+        }
         DocsAction::Links { contracts, mode } => {
             crate::docs_links::run(root, contracts.as_deref(), *mode).map_err(|err| match err {
                 crate::docs_links::LinksError::Violation(message) => {

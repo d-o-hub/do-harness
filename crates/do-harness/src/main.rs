@@ -40,6 +40,7 @@ mod docs_dispatch;
 mod docs_examples;
 mod docs_generation;
 mod docs_links;
+mod docs_pins;
 mod doctor;
 mod dora;
 mod errors;

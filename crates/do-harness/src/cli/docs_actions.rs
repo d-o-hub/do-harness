@@ -28,4 +28,13 @@ pub enum DocsAction {
     },
     /// Verify every documented example against its fixture contract.
     Examples,
+    /// Check that every documented install pin matches the workspace version.
+    Pins {
+        /// Policy file (default: `docs/contracts.toml`).
+        #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+        contracts: Option<std::path::PathBuf>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = crate::report::Format::Text)]
+        format: crate::report::Format,
+    },
 }
