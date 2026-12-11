@@ -149,3 +149,9 @@ reason = "Evidence serialization affects the documented JSON output and agent lo
 glob = "crates/do-harness/src/**"
 sections = []
 reason = "Catch-all: unmapped Rust source may affect documented behavior; manual raw review is required."
+
+# Documents that carry adopter-facing install instructions: every `--version v…`
+# pin in them must equal the workspace version (`do-harness docs pins`).
+# Historical verification transcripts are deliberately absent.
+[pins]
+files = ["README.md", "docs/adoption.md"]

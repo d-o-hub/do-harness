@@ -276,9 +276,9 @@ when-changed = ["**/*.md", "docs/contracts.toml", "crates/do-harness/src/docs_li
 # that did not happen. `docs/releasing.md` is excluded by the script: its old
 # pins are a historical transcript, not an install instruction.
 name = "docs-pins"
-argv = ["bash", "scripts/check-docs-pins.sh"]
+argv = ["do-harness", "docs", "pins"]
 fix = "run scripts/release-manager.sh prepare <version>, or update the pinned --version in the snippet"
-when-changed = ["README.md", "docs/adoption.md", "Cargo.toml", "scripts/check-docs-pins.sh"]
+when-changed = ["README.md", "docs/adoption.md", "docs/contracts.toml", "Cargo.toml", "crates/do-harness/src/docs_pins/**"]
 
 [[sensors]]
 name = "check-agt"

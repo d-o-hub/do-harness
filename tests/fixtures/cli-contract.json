@@ -5434,7 +5434,8 @@
       "subcommands": [
         "sync",
         "links",
-        "examples"
+        "examples",
+        "pins"
       ],
       "invocable": false
     },
@@ -5533,6 +5534,53 @@
       "usage": "do-harness docs examples [OPTIONS]",
       "aliases": [],
       "args": [],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "docs pins",
+      "about": "Check that every documented install pin matches the workspace version",
+      "usage": "do-harness docs pins [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "contracts",
+          "kind": "option",
+          "short": null,
+          "long": "contracts",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Policy file (default: `docs/contracts.toml`)",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
       "subcommands": [],
       "invocable": true
     },

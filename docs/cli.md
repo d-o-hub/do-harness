@@ -1819,7 +1819,7 @@ unregistered `--worktree`.
 <!-- BEGIN GENERATED: cli-contract docs -->
 `do-harness docs [OPTIONS] <COMMAND>`
 
-Subcommands: `sync`, `links`, `examples`.
+Subcommands: `sync`, `links`, `examples`, `pins`.
 <!-- END GENERATED: cli-contract docs -->
 The generated documentation gate. The `docs-sync` sensor runs
 `do-harness docs sync --check`, so an adopter on any host measures the same
@@ -1904,6 +1904,24 @@ fixture runs in its own temporary directory with its own `HOME`, through the
 binary that is executing the check, so a documented `init` or `task add` can
 never touch the checkout it is verifying. A fixture declaring `platforms` runs
 only there and prints an announced skip elsewhere.
+
+#### `docs pins`
+<!-- BEGIN GENERATED: cli-contract docs pins -->
+`do-harness docs pins [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--contracts <FILE>` | no | — | — | Policy file (default: `docs/contracts.toml`) |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract docs pins -->
+Check that every documented install pin matches the workspace version.
+
+The policy is the `[pins]` table of `docs/contracts.toml`: each declared document
+is scanned for install snippets (`--version v…`), and every pin must equal
+`[workspace.package].version`. Prose and historical transcripts are not install
+instructions, which is why `docs/releasing.md` is absent from the policy rather
+than special-cased. A missing `[pins]` table, or one naming no readable
+document, is a usage error — a pin check that matches nothing cannot fail.
 
 #### `release notes`
 <!-- BEGIN GENERATED: cli-contract release notes -->
