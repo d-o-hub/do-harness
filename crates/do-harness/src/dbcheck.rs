@@ -74,7 +74,7 @@ impl DbHealth {
             DbHealth::Future { applied, known } => (
                 "FAIL",
                 format!(
-                    "newer than this binary ({applied} applied, max {known}); this do-harness v{} is older than the state database — upgrade it (npm install -g do-harness@latest, cargo install do-harness) or set DO_HARNESS_BIN to the newer build, then re-run",
+                    "newer than this binary ({applied} applied, max {known}); this do-harness v{} is older than the state database, which a newer build migrated — do not upgrade past a repo version pin (.do-harness-version); set DO_HARNESS_BIN to the newer build or reinstall exactly the pinned version, then re-run",
                     env!("CARGO_PKG_VERSION")
                 ),
             ),
@@ -196,8 +196,12 @@ mod tests {
         }
         let (mark, line) = health.render();
         assert_eq!(mark, "FAIL");
-        assert!(line.contains("upgrade"), "{line}");
+        assert!(line.contains("version pin"), "{line}");
         assert!(line.contains("DO_HARNESS_BIN"), "{line}");
+        assert!(
+            !line.contains("npm install -g"),
+            "the doctor line must not advise a global upgrade past a pin: {line}"
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]
