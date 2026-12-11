@@ -214,12 +214,18 @@ fn normalize_whitespace(text: &str) -> String {
 
 /// The binary under test, resolved the way this repository resolves it
 /// everywhere else (managed hooks, the pr-triage scripts): `DO_HARNESS_BIN`,
-/// then `PATH`, then `target/release`, then `target/debug`.
+/// then the workspace build (`target/release`, then `target/debug`), then
+/// `PATH`.
 ///
 /// The alternative — asking the process for its own executable path — is both a
 /// static-analysis finding and the wrong question: what the fixtures must
 /// re-enter is the binary this workspace builds and pins, and the sensor pins it
 /// with `DO_HARNESS_BIN` so the gate never runs an installed copy by accident.
+///
+/// `PATH` comes last for the same reason: an installed `do-harness` from an
+/// earlier release is exactly the stale grader the fixtures exist to catch, and
+/// preferring it made `docs examples` compare this workspace's version against a
+/// binary that predates it (#795).
 fn resolve_binary(root: &Path) -> Result<PathBuf, ExamplesError> {
     resolve_binary_with(root, std::env::var_os("DO_HARNESS_BIN").map(PathBuf::from))
 }
@@ -229,6 +235,17 @@ fn resolve_binary(root: &Path) -> Result<PathBuf, ExamplesError> {
 pub(super) fn resolve_binary_with(
     root: &Path,
     configured: Option<PathBuf>,
+) -> Result<PathBuf, ExamplesError> {
+    resolve_binary_from(root, configured, std::env::var_os("PATH"))
+}
+
+/// The same resolution with the search path injected, so the precedence between
+/// a workspace build and an installed copy is provable without touching the
+/// process environment.
+pub(super) fn resolve_binary_from(
+    root: &Path,
+    configured: Option<PathBuf>,
+    path_env: Option<std::ffi::OsString>,
 ) -> Result<PathBuf, ExamplesError> {
     if let Some(configured) = configured {
         if !configured.as_os_str().is_empty() {
@@ -248,7 +265,13 @@ pub(super) fn resolve_binary_with(
     } else {
         "do-harness"
     };
-    if let Some(path) = std::env::var_os("PATH") {
+    for profile in ["release", "debug"] {
+        let candidate = root.join("target").join(profile).join(name);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    if let Some(path) = path_env {
         for directory in std::env::split_paths(&path) {
             let candidate = directory.join(name);
             if candidate.is_file() {
@@ -256,14 +279,8 @@ pub(super) fn resolve_binary_with(
             }
         }
     }
-    for profile in ["release", "debug"] {
-        let candidate = root.join("target").join(profile).join(name);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-    }
     Err(ExamplesError::Usage(
-        "do-harness binary not found via DO_HARNESS_BIN, PATH, or target/{release,debug}; \
+        "do-harness binary not found via DO_HARNESS_BIN, target/{release,debug}, or PATH; \
          build it or set DO_HARNESS_BIN"
             .to_owned(),
     ))
