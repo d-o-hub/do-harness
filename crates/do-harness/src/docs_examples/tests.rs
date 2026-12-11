@@ -44,7 +44,7 @@ fn shell() -> (std::path::PathBuf, &'static str) {
 }
 
 use super::blocks;
-use super::command::resolve_binary_with;
+use super::command::{resolve_binary_from, resolve_binary_with};
 use super::manifest::{Fixture, Manifest};
 use super::marker::{self, Classification};
 use super::run;
@@ -309,6 +309,53 @@ fn a_workspace_relative_bin_is_anchored_at_the_project_root() {
         resolved.display()
     );
     assert_eq!(resolved, bin);
+}
+
+/// A workspace build outranks an installed copy on `PATH`: the installed binary
+/// may be an earlier release, and comparing this workspace's version against it
+/// is how `docs examples` failed on a correct tree (#795).
+#[test]
+fn the_workspace_build_outranks_a_binary_on_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let name = if cfg!(windows) {
+        "do-harness.exe"
+    } else {
+        "do-harness"
+    };
+    let workspace = root.join("target/release").join(name);
+    std::fs::create_dir_all(workspace.parent().unwrap()).unwrap();
+    std::fs::write(&workspace, b"#!/bin/sh\n").unwrap();
+    let installed_dir = root.join("installed");
+    std::fs::create_dir_all(&installed_dir).unwrap();
+    let installed = installed_dir.join(name);
+    std::fs::write(&installed, b"#!/bin/sh\n").unwrap();
+
+    let resolved = resolve_binary_from(root, None, Some(installed_dir.into_os_string())).unwrap();
+    assert_eq!(
+        resolved, workspace,
+        "the workspace build must win over an installed copy"
+    );
+}
+
+/// Without a workspace build the installed copy is still the answer, so an
+/// adopter who installed the CLI and vendored no sources keeps working.
+#[test]
+fn a_binary_on_path_is_used_when_the_workspace_has_no_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let name = if cfg!(windows) {
+        "do-harness.exe"
+    } else {
+        "do-harness"
+    };
+    let installed_dir = root.join("installed");
+    std::fs::create_dir_all(&installed_dir).unwrap();
+    let installed = installed_dir.join(name);
+    std::fs::write(&installed, b"#!/bin/sh\n").unwrap();
+
+    let resolved = resolve_binary_from(root, None, Some(installed_dir.into_os_string())).unwrap();
+    assert_eq!(resolved, installed);
 }
 
 #[test]
