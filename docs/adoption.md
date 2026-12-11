@@ -974,10 +974,13 @@ The harness enforces strict fail-closed contract rules across all supported pack
   then `<repo>/target/release/do-harness`. Set `DO_HARNESS_BIN` for custom
   locations (e.g. an npx-managed copy or a version manager shim).
 - `state database has migration N, newer than this binary knows (max M)`:
-  the `do-harness` on `PATH` is older than the workspace state. Upgrade it
-  (`npm install -g do-harness@latest`, `cargo install do-harness`) or point
-  `DO_HARNESS_BIN` at the newer build; `do-harness doctor` reports the same
-  skew before a hook blocks a commit.
+  the `do-harness` on `PATH` is older than the workspace state, which a newer
+  build migrated. A global upgrade (`npm install -g do-harness@latest`) can
+  break a repo version pin (`.do-harness-version`, enforced in CI) while the
+  pin check still reports green, so the error never suggests one: run the
+  newer build against this workspace instead (`DO_HARNESS_BIN=<path>`) or
+  reinstall exactly the pinned version (`install.sh --version <pin>`);
+  `do-harness doctor` reports the same skew before a hook blocks a commit.
 - `do-harness doctor --strict` fails when the binary lives under `target/` or
   a hook is missing and not delegated. A hook is delegated when its executable
   file is a pre-commit wrapper, when `.pre-commit-config.yaml` declares
