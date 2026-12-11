@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 35
+        "count": 34
       },
       {
         "scope": "ported in this decision",
@@ -533,8 +533,8 @@
           },
           {
             "sensor": "docs-pins",
-            "native_target": "native docs pins subcommand (docs.py family)",
-            "status": "planned"
+            "native_target": "do-harness docs pins (#684, ported)",
+            "status": "native"
           },
           {
             "sensor": "check-invariants",

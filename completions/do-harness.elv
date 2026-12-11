@@ -1674,6 +1674,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
             cand links 'Check that every maintained document''s local links and anchors resolve'
             cand examples 'Verify every documented example against its fixture contract'
+            cand pins 'Check that every documented install pin matches the workspace version'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;docs;sync'= {
@@ -1716,10 +1717,25 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;docs;pins'= {
+            cand --contracts 'Policy file (default: `docs/contracts.toml`)'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;docs;help'= {
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
             cand links 'Check that every maintained document''s local links and anchors resolve'
             cand examples 'Verify every documented example against its fixture contract'
+            cand pins 'Check that every documented install pin matches the workspace version'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;docs;help;sync'= {
@@ -1727,6 +1743,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;docs;help;links'= {
         }
         &'do-harness;docs;help;examples'= {
+        }
+        &'do-harness;docs;help;pins'= {
         }
         &'do-harness;docs;help;help'= {
         }
@@ -2330,12 +2348,15 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
             cand links 'Check that every maintained document''s local links and anchors resolve'
             cand examples 'Verify every documented example against its fixture contract'
+            cand pins 'Check that every documented install pin matches the workspace version'
         }
         &'do-harness;help;docs;sync'= {
         }
         &'do-harness;help;docs;links'= {
         }
         &'do-harness;help;docs;examples'= {
+        }
+        &'do-harness;help;docs;pins'= {
         }
         &'do-harness;help;compliance'= {
         }
