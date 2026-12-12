@@ -4,6 +4,7 @@
 //! only some fixtures are legitimately dead in the others.
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 pub mod bin;
+pub mod coverage;
 
 use std::path::Path;
 use std::process::Command;

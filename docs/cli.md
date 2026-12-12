@@ -334,19 +334,42 @@ line/branch proof from `cargo-llvm-cov nextest`.
   needs a nightly toolchain), so on the pinned stable channel the report carries
   none and the line-only verdict is the expected output; a report that does carry
   them gets the branch percentage printed beside the line one.
+- **Measured surface.** Test-only and vendored sources are excluded from the
+  percentage by default: `tests/`/`test/`, `fixtures/`, `vendor/`, `target/`,
+  `node_modules/`, `*_tests.rs`/`*_tests/` modules, and the cargo registry. Test
+  code executes itself, so counting it reports a percentage that does not
+  describe shipped behavior. `--ignore-filename-regex <re>` (or
+  `DO_HARNESS_COVERAGE_IGNORE`) replaces the default surface, and the verdict
+  prints `Coverage surface: <measured> file(s) measured, <excluded> of <total>
+  file(s) excluded by the ignore regex, <n> test(s) executed`, so the number is
+  auditable from the log alone.
+- **Executed-test guard.** `cargo llvm-cov nextest` exiting 0 proves only that
+  the command succeeded, so the count is read from the run's own `N tests run`
+  summary and compared with `--min-tests` (or `DO_HARNESS_COVERAGE_MIN_TESTS`,
+  default 1). An unreadable count, or a count below the minimum, fails closed
+  with a message naming the remedy — a run that compiles the targets and
+  executes nothing can never read as a verdict.
 - **Ratchet contract.** The verdict stays numeric for `verify --record --bless`:
   `FINDINGS: <deficit>` is the line-percentage deficit against `TARGET_PCT=70`,
   and `FINDINGS: 0` above target. A branch percentage never changes that number.
-- **Exit contract.** Below the target — or when the report carries no line counts
-  (`WARN … FINDINGS: 1`) — the script exits non-zero instead of passing silently.
-  The sensor ships with `severity = "warn"`, so a local run stays advisory while
-  `verify --strict` (the release preflight) promotes the failure and the 70%
-  threshold gates the tag.
+- **Exit contract.** Below the target, with an empty measured surface (zero line
+  records kept), with an unreadable executed-test count, or below the minimum
+  test count, the script prints `FINDINGS: 1` (or the line deficit) and exits
+  non-zero instead of passing silently. The sensor ships with
+  `severity = "warn"`, so a local run stays advisory while `verify --strict`
+  (the release preflight) promotes the failure and the 70% threshold gates the
+  tag.
+- **Self-test.** `check-coverage.sh --self-test` judges hermetic fixture reports:
+  the default exclusions, an overriding regex (both flag and env), the
+  zero-surface guard, the unreadable and below-minimum test counts, and the
+  threshold boundary. Removing a rule turns the self-test red, so a green
+  `--self-test` is a real proof rather than an inert one.
 - **Tool contract.** A missing `cargo-llvm-cov`/`cargo-nextest` exits 0 with a
   `SKIP:` line locally and fails closed when `CI=true` or
   `DO_HARNESS_REQUIRE_TOOLS=1`.
 - The script measures the workspace that contains it; pass `inventory <dir>` or
-  `llvm-cov <dir>` to point it at another workspace.
+  `llvm-cov <dir>` to point it at another workspace, and `measure <lcov.info>
+  <run-output>` to judge an existing report without executing the suite.
 - Test-LOC counts replace neither layer: the inventory answers *what behavior,
   where*, and the llvm-cov run is the coverage proof.
 

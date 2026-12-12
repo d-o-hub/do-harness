@@ -89,6 +89,16 @@ signals a first-class, runtime-neutral completion contract.
   figure includes ~20k lines of self-covering test code. Recommended: a
   `--ignore-filename-regex` for tests plus a PR/scheduled coverage run and a
   minimum-test-count guard. See `plans/archive/analysis-followups.md` (T1/T2/T7).
+- Coverage surface (2026-12-12, #804): `scripts/check-coverage.sh` now excludes
+  test-only and vendored rows (tests, fixtures, vendor, target, node_modules,
+  `*_tests` modules, cargo registry) from the percentage by default, with
+  `--ignore-filename-regex`/`DO_HARNESS_COVERAGE_IGNORE` replacing the surface;
+  reads the executed-test count from the run's own `N tests run` summary and
+  fails closed when it is unreadable or below `--min-tests` (default 1); fails
+  closed on a zero-line surface; prints the measured/excluded file and test
+  counts; and proves every rule with `--self-test`, which turns red when a rule
+  is removed. The PR-signal half (coverage on every pull request) stays open:
+  the sensor remains in the `scheduled`/`release` sets.
 
 - Committed-range selection benchmark (2026-11-05, #441): `scripts/benchmark-selection-range.py`
   times read-only `explain --set all` with and without `--since origin/main`
