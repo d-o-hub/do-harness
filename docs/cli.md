@@ -2711,7 +2711,7 @@ under any policy. The run records the policy it applied as `author_policy`.
 <!-- BEGIN GENERATED: cli-contract skills -->
 `do-harness skills [OPTIONS] <COMMAND>`
 
-Subcommands: `suggest`, `drift`, `refresh-validator`.
+Subcommands: `suggest`, `drift`, `docs`, `refresh-validator`.
 <!-- END GENERATED: cli-contract skills -->
 Progressive-disclosure skill selection and opt-in drift checks for shared
 skills.
@@ -2872,6 +2872,43 @@ a changed pin invalidates stale evidence instead of hiding behind it.
 validation, and status rules; `crates/do-harness/tests/skills_drift.rs` drives
 the real binary's exit codes, output determinism, and unmanaged-skill
 isolation.
+
+#### `skills docs`
+<!-- BEGIN GENERATED: cli-contract skills docs -->
+`do-harness skills docs [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--fix` | no | — | — | Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract skills docs -->
+Check that the skill guide and the skill tree still describe each other.
+
+`docs/skills.md` is how an adopter finds a skill at all, so three claims are
+re-derived from the tree on every run:
+
+1. the guide documents exactly the skills under `.agents/skills/` — a skill
+   with no row is reported as missing, a row naming a skill that is gone is
+   reported as stale, and both name the skill;
+2. every repository path the guide and the `README.md` `## Skills` section name
+   exists, and that section still points at the guide;
+3. an epic plan under `plans/` cites a lessons file by path rather than by an
+   ordinal (`harness heuristic 18`), and the `…/references/heuristics.md` file it
+   names exists.
+
+The canonical names come from the same frontmatter-only walk `skills suggest`
+and `skills drift` use, so the gates cannot disagree about what a skill is.
+
+`--fix` rebuilds the catalog table from those names: a kept row keeps its
+stated purpose, a new row carries an empty purpose cell for the author to fill,
+and a stale row is dropped, so one run converges back to green. Purposes are
+judgement; names are mechanical.
+
+The report is `FAIL: <message>` per finding — each one naming the skill, the
+path, or the plan line — and `skills docs OK: …` when the guide and the tree
+agree. Exit `0` for agreement, `1` for findings, and `2` on usage: an
+unreadable guide, an unreadable skill root, or an empty skill tree, which would
+make the comparison vacuous.
 
 #### `skills refresh-validator`
 <!-- BEGIN GENERATED: cli-contract skills refresh-validator -->

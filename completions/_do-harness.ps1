@@ -590,6 +590,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('suggest', 'suggest', [CompletionResultType]::ParameterValue, 'Rank skills by relevance to a query using metadata only')
             [CompletionResult]::new('drift', 'drift', [CompletionResultType]::ParameterValue, 'Check manifest-managed shared skills against their pinned digests')
+            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table')
             [CompletionResult]::new('refresh-validator', 'refresh-validator', [CompletionResultType]::ParameterValue, 'Replace only the installed skill-creator structure validator')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -625,6 +626,21 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
+        'do-harness;skills;docs' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--fix', '--fix', [CompletionResultType]::ParameterName, 'Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;skills;refresh-validator' {
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
@@ -641,6 +657,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;skills;help' {
             [CompletionResult]::new('suggest', 'suggest', [CompletionResultType]::ParameterValue, 'Rank skills by relevance to a query using metadata only')
             [CompletionResult]::new('drift', 'drift', [CompletionResultType]::ParameterValue, 'Check manifest-managed shared skills against their pinned digests')
+            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table')
             [CompletionResult]::new('refresh-validator', 'refresh-validator', [CompletionResultType]::ParameterValue, 'Replace only the installed skill-creator structure validator')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -649,6 +666,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;skills;help;drift' {
+            break
+        }
+        'do-harness;skills;help;docs' {
             break
         }
         'do-harness;skills;help;refresh-validator' {
@@ -2463,6 +2483,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;help;skills' {
             [CompletionResult]::new('suggest', 'suggest', [CompletionResultType]::ParameterValue, 'Rank skills by relevance to a query using metadata only')
             [CompletionResult]::new('drift', 'drift', [CompletionResultType]::ParameterValue, 'Check manifest-managed shared skills against their pinned digests')
+            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table')
             [CompletionResult]::new('refresh-validator', 'refresh-validator', [CompletionResultType]::ParameterValue, 'Replace only the installed skill-creator structure validator')
             break
         }
@@ -2470,6 +2491,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;skills;drift' {
+            break
+        }
+        'do-harness;help;skills;docs' {
             break
         }
         'do-harness;help;skills;refresh-validator' {

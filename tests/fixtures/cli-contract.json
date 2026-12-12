@@ -1910,6 +1910,7 @@
       "subcommands": [
         "suggest",
         "drift",
+        "docs",
         "refresh-validator"
       ],
       "invocable": false
@@ -1999,6 +2000,53 @@
           "default_values": [],
           "possible_values": [],
           "help": "Manifest to read; defaults to `.agents/skills-manifest.toml`",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "skills docs",
+      "about": "Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table",
+      "usage": "do-harness skills docs [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "fix",
+          "kind": "option",
+          "short": null,
+          "long": "fix",
+          "value_names": [
+            "FIX"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill",
           "index": null
         },
         {

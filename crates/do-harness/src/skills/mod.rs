@@ -15,6 +15,8 @@ use crate::report::Format;
 
 mod cache;
 pub mod catalog;
+pub mod docs;
+mod docs_fix;
 pub mod drift;
 pub mod suggest;
 mod tree;
@@ -41,6 +43,12 @@ pub fn run(root: &Path, action: SkillsAction) -> Result<(), CliError> {
             .map(|_| println!("Refreshed .agents/skills/skill-creator/scripts/quick_validate.py"))
             .map_err(CliError::Usage),
         SkillsAction::Drift { manifest, format } => drift::run(root, manifest.as_deref(), format),
+        SkillsAction::Docs { fix, format } => {
+            docs::run(root, fix, format).map_err(|error| match error {
+                docs::DocsError::Violation(message) => CliError::Verify(anyhow::anyhow!(message)),
+                docs::DocsError::Usage(message) => CliError::Usage(anyhow::anyhow!(message)),
+            })
+        }
     }
 }
 
