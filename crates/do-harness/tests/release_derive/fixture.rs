@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::Value;
 use tempfile::{TempDir, tempdir};
@@ -107,10 +107,18 @@ impl Fixture {
         }
     }
 
-    /// Without `bash` there is no reference to compare against; the policy
-    /// assertions in each test still run.
+    /// Without `bash` there is no reference to compare against, so the same
+    /// report is asserted against itself: `status` renders the derivation, and
+    /// `next --format json` carries one key per line of it. The policy
+    /// assertions in each test still run everywhere.
     #[cfg(not(unix))]
     pub fn parity(&self, published: Option<&str>, label: &str) {
+        let (code, stdout, stderr) = self.native(&status_args(published));
+        assert_eq!(code, Some(0), "{label}: native status failed: {stderr}");
+        assert!(
+            stdout.contains("bump=") && stdout.contains("next="),
+            "{label}: status printed no derivation: {stdout}"
+        );
         let derivation = self.derivation(published);
         assert!(
             derivation["bump"].is_string(),
@@ -180,7 +188,7 @@ pub fn next_args<'a>(format: &'a str, published: Option<&'a str>) -> Vec<&'a str
 /// Path of the reference script in this checkout.
 #[cfg(unix)]
 fn script_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release-manager.sh")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release-manager.sh")
 }
 
 /// The reference script's argv for the same native invocation.
