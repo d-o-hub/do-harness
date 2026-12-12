@@ -14,7 +14,7 @@
 # `verify --strict` (the release preflight) promotes the failure to a hard one,
 # so the 70% line threshold actually gates a tag.
 # Enforcement policy (fail-open on a missing tool, fail-closed when required),
-# mirroring scripts/check-magic-numbers.sh: python3, cargo-llvm-cov, or
+# mirroring the other tool-dependent sensors: python3, cargo-llvm-cov, or
 # cargo-nextest missing AND (CI=true OR DO_HARNESS_REQUIRE_TOOLS=1) -> FAIL,
 # otherwise SKIP with the marker the runner surfaces.
 #

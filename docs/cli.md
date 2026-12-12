@@ -1680,11 +1680,12 @@ the tool cannot make compile are refused with a reason.
 <!-- BEGIN GENERATED: cli-contract helpers -->
 `do-harness helpers [OPTIONS] <COMMAND>`
 
-Subcommands: `commitlint`, `deps`, `audit`.
+Subcommands: `commitlint`, `deps`, `audit`, `magic-numbers`.
 <!-- END GENERATED: cli-contract helpers -->
-Run the shipped helper sensors natively (commitlint/deps/audit). Pure-Rust
-subcommands; the POSIX shell scripts remain as thin delegating wrappers for
-backward compatibility.
+Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers).
+Pure-Rust subcommands; the commitlint/deps/audit POSIX shell scripts remain as
+thin delegating wrappers for backward compatibility, while magic-numbers had no
+wrapper contract to preserve and the script is gone.
 
 #### `helpers commitlint`
 <!-- BEGIN GENERATED: cli-contract helpers commitlint -->
@@ -1714,6 +1715,23 @@ Dependency-direction and cargo-deny gate (deps sensor).
 <!-- END GENERATED: cli-contract helpers audit -->
 RustSec advisory scan with retry and advisory-db cache recovery (audit
 sensor).
+
+#### `helpers magic-numbers`
+
+<!-- BEGIN GENERATED: cli-contract helpers magic-numbers -->
+`do-harness helpers magic-numbers [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--limit <N>` | no | — | — | Findings printed before the count; `0` prints every finding |
+<!-- END GENERATED: cli-contract helpers magic-numbers -->
+A numeric literal that carries meaning must be a named constant
+(magic-numbers sensor). The conventional values (`0`, `1`, `2` and their float
+forms) and `const`/`static` initializers are allowed; everything else is a
+finding. Findings are reported, not fixed, so a successful scan exits 0 and the
+blessed `FINDINGS:` ratchet in `plans/baselines.json` decides. `--limit 0`
+prints every finding, and a usage error exits 2 without a `FINDINGS:` line so a
+discovery failure never reads as a metric verdict.
 ### `maintenance`
 <!-- BEGIN GENERATED: cli-contract maintenance -->
 `do-harness maintenance [OPTIONS]`

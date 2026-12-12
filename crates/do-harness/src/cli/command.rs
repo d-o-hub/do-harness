@@ -213,7 +213,8 @@ pub enum Command {
     Loc(#[command(flatten)] super::actions::LocArgs),
     /// Extract a large top-level item into a sibling module.
     Split(#[command(flatten)] super::actions::SplitArgs),
-    /// Run the shipped helper sensors natively (commitlint/deps/audit).
+    /// Run the shipped helper sensors natively
+    /// (commitlint/deps/audit/magic-numbers).
     Helpers {
         #[command(subcommand)]
         action: HelpersAction,

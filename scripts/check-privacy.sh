@@ -8,7 +8,7 @@
 #   - AGENTS.md
 #
 # Enforcement policy (fail-open on a missing tool, fail-closed when required),
-# mirroring scripts/check-magic-numbers.sh:
+# mirroring scripts/check-coverage.sh:
 #   - python3 missing AND (CI=true OR DO_HARNESS_REQUIRE_TOOLS=1) -> FAIL.
 #   - python3 missing otherwise -> SKIP with the marker the runner surfaces.
 

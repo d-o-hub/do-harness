@@ -2,7 +2,7 @@
 # check-package-contract.sh — verifies package contents and publish constraints for workspace crates.
 #
 # Enforcement policy (fail-open on a missing tool, fail-closed when required),
-# mirroring scripts/check-magic-numbers.sh: cargo or python3 missing AND
+# mirroring scripts/check-coverage.sh: cargo or python3 missing AND
 # (CI=true OR DO_HARNESS_REQUIRE_TOOLS=1) -> FAIL, otherwise SKIP.
 
 set -euo pipefail

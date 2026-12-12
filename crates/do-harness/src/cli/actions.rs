@@ -422,6 +422,13 @@ pub enum HelpersAction {
         #[arg(last = true, value_name = "ARGS")]
         args: Vec<String>,
     },
+    /// Numeric literals that carry meaning must be named constants
+    /// (magic-numbers sensor).
+    MagicNumbers {
+        /// Findings printed before the count; `0` prints every finding.
+        #[arg(long, value_name = "N")]
+        limit: Option<usize>,
+    },
 }
 mod arg_groups;
 pub use arg_groups::*;
