@@ -1917,12 +1917,60 @@ the legacy entry point keeps working unchanged.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `notes`.
+Subcommands: `status`, `next`, `notes`.
 <!-- END GENERATED: cli-contract release -->
-Release tooling shipped with the binary. Today the notes half: deterministic
-composition of the GitHub Release body, offline and hermetic, while the calling
-workflow owns the `gh api` network I/O. A check that cannot fail is decoration,
-so `self-test` proves every refusal direction.
+Release tooling shipped with the binary: the derivation half (`status`, `next`)
+and the notes half (`notes`), both offline and hermetic. The derivation reads
+git history and the workspace manifest only — the published-tag list arrives as
+`--published`, so a caller that reads it from GitHub owns that network I/O and
+the command stays reproducible. A check that cannot fail is decoration, so
+`self-test` proves every refusal direction.
+
+#### `release status`
+<!-- BEGIN GENERATED: cli-contract release status -->
+`do-harness release status [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--ref <REV>` | no | `HEAD` | — | Revision to derive from |
+| `--published <TAG[,TAG]>` | no | — | — | Tags that have a published release, comma-separated. A basis tag missing from this list derives `bump=pending-release` and proposes no new version. Absent means "not told", which leaves the derivation as it was |
+<!-- END GENERATED: cli-contract release status -->
+Report the version the repository would release next, as `key=value` lines:
+`current`, `basis`, `commits`, `release_worthy`, `breaking`, `feature`, `fix`,
+`nonconventional`, `rename_unconfirmed`, `rename_path`, `bump`, and `next`.
+
+`basis` is the highest `vX.Y.Z` tag reachable from `--ref` (default `HEAD`), and
+only the commits since it are classified. `bump` is the policy outcome —
+`major`, `minor`, `patch`, `none`, `pending`, `pending-release`, or
+`held-rename` — and `next` is the version it proposes, which stays `current` for
+every outcome that proposes nothing. The policy itself, including the `0.y.z`
+and `0.0.x` rules, is in `docs/releasing.md` ("Cutting a release").
+
+`--published <tag[,tag]>` is the list of tags that have a published release. A
+basis tag missing from it derives `pending-release` and proposes no new version:
+the missing step is finishing that release, not a bump on top of it. The flag is
+deliberately an input — absent means "not told", which leaves the derivation
+alone, while present-but-empty is the fact "nothing has published".
+
+The run fails closed rather than reporting a plausible number: an unresolvable
+`--ref`, a workspace version that is missing, malformed, or behind the newest
+tag, and a git query that cannot walk the range all exit 1 with the reason.
+
+#### `release next`
+<!-- BEGIN GENERATED: cli-contract release next -->
+`do-harness release next [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--ref <REV>` | no | `HEAD` | — | Revision to derive from |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--published <TAG[,TAG]>` | no | — | — | Tags that have a published release, comma-separated |
+<!-- END GENERATED: cli-contract release next -->
+The same derivation as `status`, in `--format text` (the default) or
+`--format json`, for a caller that parses instead of reads. Every field of the
+text report is one JSON key; `commits` and `release_worthy` are numbers, the
+five flags are booleans, and `rename_path` is the empty string when no
+shipped-surface rename is waiting for confirmation.
 
 #### `docs links`
 <!-- BEGIN GENERATED: cli-contract docs links -->

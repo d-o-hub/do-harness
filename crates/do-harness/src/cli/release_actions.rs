@@ -9,6 +9,32 @@ use crate::report::Format;
 /// Available `release` actions.
 #[derive(Debug, Subcommand)]
 pub enum ReleaseAction {
+    /// Report the version, the newest reachable release tag, the commits since
+    /// it, and the bump the policy table derives.
+    Status {
+        /// Revision to derive from.
+        #[arg(long = "ref", value_name = "REV", default_value = "HEAD")]
+        reference: String,
+        /// Tags that have a published release, comma-separated. A basis tag
+        /// missing from this list derives `bump=pending-release` and proposes
+        /// no new version. Absent means "not told", which leaves the
+        /// derivation as it was.
+        #[arg(long, value_name = "TAG[,TAG]")]
+        published: Option<String>,
+    },
+    /// The same derivation as `status`, as `--format text` (the default) or
+    /// `--format json` for a caller that parses instead of reads.
+    Next {
+        /// Revision to derive from.
+        #[arg(long = "ref", value_name = "REV", default_value = "HEAD")]
+        reference: String,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Tags that have a published release, comma-separated.
+        #[arg(long, value_name = "TAG[,TAG]")]
+        published: Option<String>,
+    },
     /// Compose, validate, and seed the `GitHub` Release body.
     Notes {
         #[command(subcommand)]

@@ -223,6 +223,16 @@ version. The batch threshold controls when to open a proposal.
 | the same rename confirmed by a `Rename-Confirmed:` trailer or a `!`/`BREAKING CHANGE:` marker | breaking → major at >= 1.0, minor at 0.x |
 | an internal rename (tests, docs, plans, examples, scripts, vendor) | nothing on its own |
 
+The derivation is also shipped in the binary: `do-harness release status` reports
+the same facts as `key=value` lines and `do-harness release next --format json`
+as one JSON object, both reading only git and the workspace manifest, with
+`--published` as the same input the script takes. That is the surface adopters
+get — the policy above without the script. `scripts/release-manager.sh` remains
+the reference for `prepare` and `eligible`, which are not ported yet, and
+`crates/do-harness/tests/release_derive.rs` drives both implementations over one
+fixture repository and requires byte-identical output, so the two cannot drift
+apart while both exist.
+
 Under [SemVer 2.0.0 §4](https://semver.org/spec/v2.0.0.html), version zero is
 initial development. This project uses `0.(y+1).0` for features and breaking
 changes once it reaches `0.1.0`. The proposal flags breaking changes declared

@@ -5236,14 +5236,125 @@
     },
     {
       "path": "release",
-      "about": "Release tooling: compose, validate, and seed the `GitHub` Release body",
+      "about": "Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body",
       "usage": "do-harness release [OPTIONS] <COMMAND>",
       "aliases": [],
       "args": [],
       "subcommands": [
+        "status",
+        "next",
         "notes"
       ],
       "invocable": false
+    },
+    {
+      "path": "release status",
+      "about": "Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives",
+      "usage": "do-harness release status [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "reference",
+          "kind": "option",
+          "short": null,
+          "long": "ref",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "HEAD"
+          ],
+          "possible_values": [],
+          "help": "Revision to derive from",
+          "index": null
+        },
+        {
+          "id": "published",
+          "kind": "option",
+          "short": null,
+          "long": "published",
+          "value_names": [
+            "TAG[,TAG]"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Tags that have a published release, comma-separated. A basis tag missing from this list derives `bump=pending-release` and proposes no new version. Absent means \"not told\", which leaves the derivation as it was",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release next",
+      "about": "The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads",
+      "usage": "do-harness release next [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "reference",
+          "kind": "option",
+          "short": null,
+          "long": "ref",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "HEAD"
+          ],
+          "possible_values": [],
+          "help": "Revision to derive from",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "published",
+          "kind": "option",
+          "short": null,
+          "long": "published",
+          "value_names": [
+            "TAG[,TAG]"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Tags that have a published release, comma-separated",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
     },
     {
       "path": "release notes",

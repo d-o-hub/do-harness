@@ -64,7 +64,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
-            cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
+            cand release 'Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body'
             cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
             cand invariants 'Guard the architecture decision record (`plans/invariants.json`)'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
@@ -1581,8 +1581,39 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --help 'Print help'
             cand -V 'Print version'
             cand --version 'Print version'
+            cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
+            cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
             cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;status'= {
+            cand --ref 'Revision to derive from'
+            cand --published 'Tags that have a published release, comma-separated. A basis tag missing from this list derives `bump=pending-release` and proposes no new version. Absent means "not told", which leaves the derivation as it was'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;next'= {
+            cand --ref 'Revision to derive from'
+            cand --format 'Output format'
+            cand --published 'Tags that have a published release, comma-separated'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
         }
         &'do-harness;release;notes'= {
             cand --root 'Workspace root override (default: walk up from cwd)'
@@ -1677,8 +1708,14 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;notes;help;help'= {
         }
         &'do-harness;release;help'= {
+            cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
+            cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
             cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;help;status'= {
+        }
+        &'do-harness;release;help;next'= {
         }
         &'do-harness;release;help;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
@@ -2193,7 +2230,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
-            cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
+            cand release 'Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body'
             cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
             cand invariants 'Guard the architecture decision record (`plans/invariants.json`)'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
@@ -2406,7 +2443,13 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;cleanup'= {
         }
         &'do-harness;help;release'= {
+            cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
+            cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+        }
+        &'do-harness;help;release;status'= {
+        }
+        &'do-harness;help;release;next'= {
         }
         &'do-harness;help;release;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'

@@ -415,7 +415,7 @@ when-changed = [".github/release-notes-template.md", ".github/release.yml", ".gi
 name = "release-manager"
 timeout = 300
 argv = ["bash", "scripts/release-manager.sh", "--self-test"]
-when-changed = ["Cargo.toml", "integrations/npm/**", ".github/workflows/auto-release.yml", ".github/workflows/release.yml", "docs/releasing.md", "scripts/release-manager.sh", "scripts/lib.sh"]
+when-changed = ["Cargo.toml", "integrations/npm/**", ".github/workflows/auto-release.yml", ".github/workflows/release.yml", "docs/releasing.md", "crates/do-harness/src/release/**", "scripts/release-manager.sh", "scripts/lib.sh"]
 
 [[sensors]]
 # Release-gated end-to-end control for the release manager, deliberately absent
