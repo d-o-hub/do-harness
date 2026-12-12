@@ -578,7 +578,7 @@
           },
           {
             "sensor": "release-manager",
-            "native_target": "do-harness release derive/prepare (#679)",
+            "native_target": "do-harness release status/next (#679, ported and parity-pinned); prepare and eligible remain in the script",
             "status": "planned"
           },
           {
@@ -705,5 +705,11 @@
     "rationale": "serde_json 1.0.149 is pinned by the deliberate exact pin on the retired agent-governance 3.2.2 SDK, so `cargo update -p serde_json --precise 1.0.156` refuses with the pin named and no compatible upgrade exists before the chore-agt-promotion migration to agentmesh. The advisory database added these findings on 2026-12-06, which flips cargo audit and cargo deny for main and every open PR at once, so the ignore is documented in deny.toml plus .cargo/audit.toml rather than silently suppressed. 0649 requires `serde_json::value::RawValue` to be deserialized from a `Map<String, Value>`: no source in this workspace constructs or deserializes RawValue, so the vulnerable path is unreachable and the gate that would notice is `deps` itself. 0650 is a DoS-class stack overflow reached only through a crafted `$serde_json::private::RawValue` key parsed into `Value`; guardian-proxy mediates every tool call fail-closed, so such a payload aborts the request instead of reaching an upstream. 0659 is undefined behavior only when JSON text is deserialized directly into a map with a `bool` key type; the advisory records that deserializing into `serde_json::Value` first is unaffected, and no source here builds a bool-keyed map sink. All three retire with chore-agt-promotion at the 2027-02-15 checkpoint; the dated retirement is recorded in plans/dependency-checkpoints.md",
     "sensor": "do-harness verify --only deps --only audit (ignore in deny.toml and .cargo/audit.toml: RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659)",
     "category": "supply-chain"
+  },
+  {
+    "invariant": "The release derivation ships in the binary (do-harness release status, do-harness release next) and scripts/release-manager.sh stays the reference only for the unported prepare and eligible steps; while both exist, their derivation output is required to be byte-identical on one fixture repository",
+    "rationale": "The version a merge cuts is a pure function of git history and the conventional-commit rules, so an adopter should get this repository's policy - the pending-release gate, the rename hold, the 0.y.z and 0.0.x rules, and the batch threshold hardened through plans/release-reliability.md - without forking a 1.4k-line POSIX script, which AGENTS.md says is never a capability's delivery surface; shipping it changes the boundary plans/distribution-epic.md recorded (release policy here, CI wiring to adopters) because the policy itself is now adoptable. Keeping the script for prepare and eligible is deliberate rather than inertia: the manifest sweep is configuration that has not been designed yet (issue #679 asks for a [release] section in do-harness.toml), so a second implementation would have to duplicate a hard-coded file list that no adopter shares. The parity fixtures in crates/do-harness/tests/release_derive.rs are what make the overlap safe: they rebuild the script's --self-test history on a scratch repository and require identical stdout from both, so a policy edit on one side that the other misses fails CI instead of deciding a version silently.",
+    "sensor": "cargo test -p do-harness --test release_derive (parity against scripts/release-manager.sh status + next, both formats) and bash scripts/release-manager.sh --self-test (release-manager sensor)",
+    "category": "distribution"
   }
 ]

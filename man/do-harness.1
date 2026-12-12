@@ -1,6 +1,6 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH do-harness 1  "do-harness 0.11.0 (e3ad487-dirty 2026-12-12)" 
+.TH do-harness 1  "do-harness 0.11.0 (cfa5d70-dirty 2026-12-12)" 
 .SH NAME
 do\-harness \- do\-harness agent execution harness CLI
 .SH SYNOPSIS
@@ -131,7 +131,7 @@ do\-harness cleanup
 Reclaim the build output of provably merged, idle worktrees
 .TP
 do\-harness release
-Release tooling: compose, validate, and seed the `GitHub` Release body
+Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body
 .TP
 do\-harness docs
 Verify the CLI\-generated documentation blocks; `\-\-write` rewrites them
@@ -180,4 +180,4 @@ Exit Codes:
   1  Verification or check failure
   2  Usage, configuration, or environment error
 .SH VERSION
-v0.11.0 (e3ad487\-dirty 2026\-12\-12)
+v0.11.0 (cfa5d70\-dirty 2026\-12\-12)

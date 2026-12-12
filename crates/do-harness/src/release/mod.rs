@@ -1,9 +1,14 @@
 //! `do-harness release` — release tooling shipped with the binary.
 //!
+//! The derivation half ports the policy of `scripts/release-manager.sh` (#679):
+//! the version, the basis tag, the commit classes, the bump table, the rename
+//! hold, and the pending-release gate, reported offline and hermetically.
+//!
 //! The notes half ports `scripts/release-notes.sh` (#680): deterministic
 //! composition of the `GitHub` Release body, offline and hermetic, while the
 //! calling workflow owns the `gh api` network I/O.
 
+pub mod derive;
 pub mod notes;
 
 use std::path::Path;
@@ -20,7 +25,26 @@ use crate::report::Format;
 /// Returns the compose/check/seed failure verbatim; the caller classifies it
 /// (exit 1) rather than the command deciding its own exit code.
 pub fn run(root: &Path, action: ReleaseAction) -> Result<()> {
-    let ReleaseAction::Notes { action } = action;
+    let action = match action {
+        ReleaseAction::Status {
+            reference,
+            published,
+        } => {
+            let derivation = derive::derive(root, &reference, published.as_deref())?;
+            print!("{}", derivation.render(Format::Text));
+            return Ok(());
+        }
+        ReleaseAction::Next {
+            reference,
+            format,
+            published,
+        } => {
+            let derivation = derive::derive(root, &reference, published.as_deref())?;
+            print!("{}", derivation.render(format));
+            return Ok(());
+        }
+        ReleaseAction::Notes { action } => action,
+    };
     match action {
         NotesAction::Compose {
             tag,
