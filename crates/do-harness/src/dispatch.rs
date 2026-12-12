@@ -12,8 +12,8 @@ use clap::CommandFactory;
 use crate::cli::{Cli, Command, DoctorAction};
 use crate::{
     CliError, ci_explain, commands, config, design_review, distill, distill_strikes, doctor, dora,
-    eval, exit, explain, feedback, init, learn, loc, man, metrics, overlap, pr, report, revalidate,
-    skills, split, status, telemetry,
+    eval, exit, explain, feedback, init, invariants, learn, loc, man, metrics, overlap, pr, report,
+    revalidate, skills, split, status, telemetry,
 };
 
 /// Executes the parsed CLI, classifying every failure into an exit code.
@@ -124,6 +124,7 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
             crate::release::run(root, action).map_err(exit::classify)
         }
         Command::Docs { action } => crate::docs_dispatch::run(root, &action),
+        Command::Invariants { action } => invariants::dispatch(root, &action),
         Command::Maintenance {
             prune_beats,
             keep_per_task,

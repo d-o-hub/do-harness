@@ -123,6 +123,7 @@
       "cleanup",
       "release",
       "docs",
+      "invariants",
       "compliance",
       "audit-chain",
       "dora",
@@ -5559,6 +5560,48 @@
           "help": "Policy file (default: `docs/contracts.toml`)",
           "index": null
         },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "invariants",
+      "about": "Guard the architecture decision record (`plans/invariants.json`)",
+      "usage": "do-harness invariants [OPTIONS] <COMMAND>",
+      "aliases": [],
+      "args": [],
+      "subcommands": [
+        "check"
+      ],
+      "invocable": false
+    },
+    {
+      "path": "invariants check",
+      "about": "Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text",
+      "usage": "do-harness invariants check [OPTIONS]",
+      "aliases": [],
+      "args": [
         {
           "id": "format",
           "kind": "option",

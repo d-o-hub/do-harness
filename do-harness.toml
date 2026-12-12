@@ -296,10 +296,12 @@ when-changed = ["crates/guardian-proxy/**", "Cargo.toml", "Cargo.lock"]
 # Content guard for the policy record itself: every decision header keeps its
 # required fields, no two entries repeat an invariant, and every `scripts/...`
 # path a header points at still exists. Without it, the schema is validated
-# only on `seed`/`init` and a stale or hand-edited entry sits unnoticed.
+# only on `seed`/`init` and a stale or hand-edited entry sits unnoticed. Native
+# since #798: the gate that guards the decision record must run wherever the
+# harness runs, so it needs no shell or Python.
 name = "check-invariants"
-argv = ["bash", "scripts/check-invariants.sh"]
-when-changed = ["plans/invariants.json", "do-harness.toml", "scripts/check-invariants.sh", "scripts/lib.sh"]
+argv = ["do-harness", "invariants", "check"]
+when-changed = ["plans/invariants.json", "do-harness.toml", "crates/do-harness/src/invariants/**"]
 
 [[sensors]]
 # Hermetic coherence gate for the *-promotion decisions: a recorded hold must

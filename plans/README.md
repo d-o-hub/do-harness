@@ -18,7 +18,7 @@ holds three kinds of file, and only the first kind is a live contract:
 
 | File | Consumed by | If it is missing |
 | --- | --- | --- |
-| `invariants.json` | `do-harness seed`, the `check-invariants` sensor | Fail closed: `check-invariants.sh` reports `does not exist` |
+| `invariants.json` | `do-harness seed`, the `check-invariants` sensor (`do-harness invariants check`) | Fail closed: the sensor reports `does not exist` |
 | `methods.json` | `do-harness task add --method`, the HTN runtime | Silent fallback: `methods.rs` uses the embedded catalog, so a local edit disappears |
 | `baselines.json` | `verify --record`'s `FINDINGS: <n>` ratchet | Silent fallback: `Baselines::load` returns the default, so the ratchet stops ratcheting |
 | `dora.json` | `do-harness dora` | Fail closed: `dora::policy::load` errors naming the path |

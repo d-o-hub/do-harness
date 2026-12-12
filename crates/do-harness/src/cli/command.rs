@@ -367,6 +367,11 @@ pub enum Command {
         #[command(subcommand)]
         action: super::DocsAction,
     },
+    /// Guard the architecture decision record (`plans/invariants.json`).
+    Invariants {
+        #[command(subcommand)]
+        action: super::InvariantsAction,
+    },
     /// Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act.
     Compliance {
         /// Filter framework (owasp, nist, eu, soc; hyphenated ids accepted).
