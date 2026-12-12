@@ -127,6 +127,11 @@ fn eval_json_warning_routes_diagnostics_to_stderr_and_stdout_is_valid_json() {
     assert_eq!(array.len(), 1);
     assert_eq!(array[0]["name"], "warn-skill");
     assert_eq!(array[0]["pass_rate"], 1.0);
+    assert_eq!(
+        array[0]["lift_state"], "disabled",
+        "--no-lift is an explicit opt-out, reported as disabled rather than as a measurement"
+    );
+    assert_eq!(array[0]["lift_reason"], Value::Null);
 }
 
 #[test]

@@ -973,8 +973,14 @@ Skill structure validation and evaluation benchmark runner.
   floor from its own lift. A lift floor is measured against one set of
   assertions, so ratcheting across that boundary would make a legitimate
   fixture change permanently unreachable (`LIFT-MISS` on every later run).
+  A bless is refused when the run graded zero assertions (no green evidence)
+  or when the lift measurement is `invalid` or `contaminated`; the refusal
+  happens before any baseline or floor is written.
 - `--approver <NAME>`: Identity recorded with `--bless`.
-- `--no-lift`: Skip the without-skill baseline run (no Skill Lift measured).
+- `--no-lift`: Skip the without-skill baseline run. This is an explicit
+  opt-out, not a measurement: the report records `lift_state: disabled`, and a
+  skill with a blessed lift floor fails `LIFT-MISS` instead of passing by
+  omission, so a required gate cannot be satisfied by the flag.
 - `--agent-cmd <COMMAND>`: Run this shell command once per eval case instead
   of the deterministic walkthrough (true Skill Lift). cwd is the sandbox root;
   the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Sensitive environment
@@ -999,7 +1005,21 @@ Skill structure validation and evaluation benchmark runner.
   strict misses, grader drift, floor misses, and bless runs). Text diagnostics
   are routed to stderr so machine consumers always observe parseable stdout.
   Each entry carries the `gate_failed` and `evals_invalid` flags, so a wrapper
-  can tell a failed check from a fixture that never parsed.
+  can tell a failed check from a fixture that never parsed, plus `lift_state`
+  (`measured`, `disabled`, `missing`, `contaminated`, `invalid`, or
+  `not_applicable`) and `lift_reason`, so a nullable `lift` is never read as a
+  pass.
+
+**Required-evidence precedence.** A blessed floor is a gate, not a hint. When a
+pass-rate floor exists and the run graded nothing, the run fails `BAR-MISS`
+instead of skipping the comparison. When a lift floor exists, the run fails
+`LIFT-MISS` unless the lift is `measured` and reaches the floor: a failed
+baseline (`invalid`), a zero-graded baseline (`missing`), a baseline that
+regenerated its guidance (`contaminated`), `--no-lift` (`disabled`), and a
+never-applicable lift (`not_applicable`) all fail closed with their reason in
+the diagnostic and in JSON. A run whose structure gate failed or whose
+`evals/evals.json` does not parse is already failing, so the lift check does
+not double-report there.
 
 Failing runs print one `CASE-FAIL:` line per failing assertion in text mode
 (case id, kind, dimension, assertion spec, and the grader reason); `--format
