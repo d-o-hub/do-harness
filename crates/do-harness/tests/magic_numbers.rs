@@ -37,6 +37,13 @@ fn run(root: &Path, args: &[&str]) -> (Option<i32>, String, String) {
     )
 }
 
+/// The `file:line: literal` report line, with this platform's separator in the
+/// relative path (the reference script printed the OS path).
+fn reported(path: &str, line: usize, literal: &str) -> String {
+    let relative: PathBuf = path.split('/').collect();
+    format!("{}:{line}: {literal}", relative.display())
+}
+
 /// Creates a fixture tree; `(relative path, content)` pairs.
 fn fixture(files: &[(&str, &str)]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -59,7 +66,7 @@ fn reports_a_meaningful_literal_with_the_findings_marker() {
 
     assert_eq!(code, Some(0), "a scan is not a verdict:\n{stderr}");
     assert!(
-        stdout.contains("src/lib.rs:2: 30"),
+        stdout.contains(&reported("src/lib.rs", 2, "30")),
         "expected `file:line: literal`, got:\n{stdout}"
     );
     assert!(
@@ -94,7 +101,7 @@ fn limit_caps_the_printed_findings_but_not_the_count() {
 
     let (_code, limited, _stderr) = run(&root, &["--limit", "1"]);
     assert!(
-        limited.contains("src/lib.rs:1: 30"),
+        limited.contains(&reported("src/lib.rs", 1, "30")),
         "expected the first finding, got:\n{limited}"
     );
     assert!(
@@ -108,7 +115,7 @@ fn limit_caps_the_printed_findings_but_not_the_count() {
 
     let (_code, full, _stderr) = run(&root, &["--limit", "0"]);
     assert!(
-        full.contains("src/lib.rs:3: 50") && !full.contains("... "),
+        full.contains(&reported("src/lib.rs", 3, "50")) && !full.contains("... "),
         "`--limit 0` prints every finding, got:\n{full}"
     );
 }
