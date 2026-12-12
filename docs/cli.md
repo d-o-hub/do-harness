@@ -95,7 +95,11 @@ Runs computational sensors defined in `do-harness.toml`.
   as additions). When repository state cannot be determined — no work tree, a
   failing git query, or a path that is not valid UTF-8 — every sensor runs
   (fail-closed, never silently skipped) and a warning names the failing
-  command and its diagnostic on stderr.
+  command and its diagnostic on stderr. A run where no sensor is selected
+  stays VACUOUS (never evidence), except when every changed path matches a
+  `generated-paths` glob in `do-harness.toml`: the empty selection is then
+  intentional configuration, and the run reports `EMPTY (generated)` with
+  `"empty_reason": "generated"` in JSON instead of plain VACUOUS (#811).
 - `--since <REF>`: Run only sensors applicable to the committed range
   `merge-base(<REF>, HEAD)..HEAD`, so a clean checkout of an already-committed
   branch still selects the sensors its commits touch. `--changed` alone sees

@@ -726,6 +726,16 @@ run never shows a red test. A vacuous run (no sensors selected) is an `<error>`
 testcase, because an empty suite would otherwise read as a pass. Exit codes are
 unchanged.
 
+A change consisting solely of generated artifacts (build outputs, generated
+docs, lock files) matches no sensor `when-changed` set, so its runs would be
+vacuous by construction. Declare those paths under `generated-paths` in
+`do-harness.toml` (the same glob dialect as `when-changed`): when no sensor is
+selected and every changed path matches, the run reports the distinct
+`EMPTY (generated)` verdict (`"empty_reason": "generated"` in JSON) — an
+intentional empty selection, not a coverage gap. It still records as
+non-evidence (`vacuous` stays true and JUnit still flags it), and without the
+declaration the same run stays plain VACUOUS (#811).
+
 `status --format json` returns
 `green | red | stale | missing` without running sensors; `green` means passing
 evidence still matches the workspace, policy, and selection revisions (a moved

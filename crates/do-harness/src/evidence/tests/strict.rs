@@ -102,6 +102,7 @@ fn soft_failure_is_recorded_as_warn_not_pass() {
         failed: vec![],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         signal_set: None,
         selection: None,
         sensors: vec![crate::report::SensorResult {
@@ -181,6 +182,7 @@ fn warned_sensor_is_recorded_as_warn_and_fails_summary() {
         failed: vec![],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         signal_set: None,
         selection: None,
         sensors: vec![crate::report::SensorResult {

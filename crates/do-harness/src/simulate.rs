@@ -262,6 +262,7 @@ mod tests {
             jobs: None,
             repairs: Vec::new(),
             pr: crate::pr::author_policy::PrConfig::default(),
+            generated_paths: Vec::new(),
         }
     }
 

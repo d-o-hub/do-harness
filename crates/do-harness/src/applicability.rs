@@ -51,6 +51,51 @@ pub const FAIL_CLOSED_REASON: &str = "change discovery failed; selected fail-clo
 /// Reason recorded when selection runs without `--changed`.
 pub const UNFILTERED_REASON: &str = "change filtering disabled; always applicable";
 
+/// `empty_reason` verdict for an intentionally empty change-filtered
+/// selection: every changed path is a declared generated artifact
+/// (`generated-paths` in `do-harness.toml`), so no `when-changed` set can
+/// match it by configuration (#811).
+pub const GENERATED_REASON: &str = "generated";
+
+/// Whether a change-filtered selection that picked no sensor is intentional:
+/// every changed path matches one of the `generated_paths` globs.
+///
+/// Unfiltered runs, empty change sets, and failed discovery never qualify:
+/// those stay plain VACUOUS so a coverage gap cannot hide behind the
+/// generated-artifact verdict. A glob that fails to compile also stays
+/// VACUOUS, mirroring the fail-closed treatment of `when-changed` patterns.
+#[must_use]
+pub fn generated_empty_reason(
+    generated_paths: &[String],
+    changes: &crate::changes::ChangeSelection,
+) -> Option<&'static str> {
+    if generated_paths.is_empty()
+        || changes.mode == crate::changes::SelectionMode::All
+        || changes.changed.discovery_failed
+        || changes.changed.files.is_empty()
+    {
+        return None;
+    }
+    let matchers: Vec<globset::GlobMatcher> = generated_paths
+        .iter()
+        .filter_map(|pattern| {
+            globset::GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+                .ok()
+                .map(|glob| glob.compile_matcher())
+        })
+        .collect();
+    if matchers.len() != generated_paths.len() {
+        return None;
+    }
+    changes
+        .paths()
+        .iter()
+        .all(|path| matchers.iter().any(|matcher| matcher.is_match(path)))
+        .then_some(GENERATED_REASON)
+}
+
 /// Splits `candidates` into applicable and inapplicable sensors.
 ///
 /// Deleted paths still match patterns (removing a source file must trigger
@@ -137,3 +182,7 @@ fn fail_closed_reason(changed: &ChangedFiles) -> String {
 #[cfg(test)]
 #[path = "applicability_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "applicability_generated_tests.rs"]
+mod generated_tests;

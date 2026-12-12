@@ -199,6 +199,7 @@ pub fn generate_python_config(sensors: &[SensorSpec]) -> Result<String> {
         jobs: None,
         repairs: Vec::new(),
         pr: crate::pr::author_policy::PrConfig::default(),
+        generated_paths: Vec::new(),
     };
     let body = toml::to_string(&cfg).context("failed to render generated config")?;
     Ok(format!(

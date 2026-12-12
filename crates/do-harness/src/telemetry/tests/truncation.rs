@@ -45,6 +45,7 @@ async fn record_verify_persists_actionable_nextest_failure_context() {
         failed: vec!["coverage".to_owned()],
         unrunnable: vec![],
         vacuous: false,
+        empty_reason: None,
         sensors: vec![SensorResult {
             fix: None,
             name: "coverage".to_owned(),
