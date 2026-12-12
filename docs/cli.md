@@ -2598,6 +2598,11 @@ every occurrence.
 caps new issues at `max_new_issues_per_run` from
 [`plans/pr-merge-policy.toml`](../plans/pr-merge-policy.toml) (20 at most).
 
+Creation only ever materializes *untracked* findings: a finding that already
+carries a tracker link — a Code Scanning alert URL, for example — or a recorded
+disposition is reported as tracked and never duplicated as a second issue, so a
+baseline finding an alert already owns does not become a second backlog item.
+
 ### `pr sweep`
 <!-- BEGIN GENERATED: cli-contract pr sweep -->
 `do-harness pr sweep [OPTIONS]`
