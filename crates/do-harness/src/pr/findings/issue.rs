@@ -84,6 +84,13 @@ pub fn reconcile_and_create_issues(
             continue;
         }
 
+        // A finding that already carries a tracker link (a code-scanning alert
+        // URL, for example) or a recorded disposition is tracked already: a
+        // second issue tracker for it is a duplicate, not coverage (#812).
+        if f.issue_url.is_some() || f.disposition.is_some() {
+            continue;
+        }
+
         // Only create issues for actionable unlinked findings
         let should_create = match f.classification {
             FindingClassification::Introduced
