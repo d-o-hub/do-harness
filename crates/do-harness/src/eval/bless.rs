@@ -2,7 +2,7 @@
 
 use anyhow::{Result, bail};
 
-use super::grading::SkillReport;
+use super::grading::{LiftState, SkillReport};
 
 pub(super) async fn bless_skill(
     conn: &do_harness_db::Connection,
@@ -21,14 +21,32 @@ pub(super) async fn bless_skill(
              fix the fixture and rerun with --bless"
         );
     }
-    match (report.graded, report.passed) {
-        (0, _) => {}
-        (graded, passed) if passed < graded => {
-            bail!(
-                "cannot bless skill '{name}': {passed}/{graded} assertions green; only fully green runs are blessable"
-            );
-        }
-        _ => {}
+    if report.graded == 0 {
+        bail!(
+            "cannot bless skill '{name}': no graded assertions were executed; \
+             bless requires green evidence, not an empty run"
+        );
+    }
+    if report.passed < report.graded {
+        bail!(
+            "cannot bless skill '{name}': {}/{} assertions green; only fully green runs are blessable",
+            report.passed,
+            report.graded
+        );
+    }
+    if matches!(
+        report.lift_state,
+        LiftState::Invalid | LiftState::Contaminated
+    ) {
+        bail!(
+            "cannot bless skill '{name}': lift measurement is {} ({}); \
+             fix the baseline and rerun with --bless",
+            report.lift_state.as_str(),
+            report
+                .lift_reason
+                .as_deref()
+                .unwrap_or("no reason recorded")
+        );
     }
     // A lift floor is measured against one set of graders, so capture whether
     // they changed before the baseline below is overwritten. Re-blessing a new
@@ -96,4 +114,67 @@ pub(super) async fn bless_skill(
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use crate::eval::grading::{LiftState, empty_report};
+
+    use super::bless_skill;
+
+    /// A helper so the hash fixture reads as one value, not two strings.
+    fn crate_hashes() -> crate::eval_integrity::GraderHashes {
+        crate::eval_integrity::GraderHashes {
+            walkthrough_sha: "walkthrough".to_owned(),
+            specs_sha: "specs".to_owned(),
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_contaminated_lift_is_not_blessable_and_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = do_harness_db::connect_and_migrate(dir.path())
+            .await
+            .unwrap();
+        let mut report = empty_report();
+        report.graded = 1;
+        report.passed = 1;
+        report.pass_rate = Some(1.0);
+        report.lift_state = LiftState::Contaminated;
+        report.lift_reason = Some("baseline regenerated its guidance".to_owned());
+
+        let error = bless_skill(
+            &conn,
+            "test-skill",
+            &report,
+            &crate_hashes(),
+            "approver",
+            crate::report::Format::Text,
+        )
+        .await
+        .expect_err("a contaminated lift must not be blessed")
+        .to_string();
+
+        assert!(error.contains("contaminated"), "{error}");
+        assert!(
+            do_harness_db::get_grader_baseline(&conn, "test-skill")
+                .await
+                .unwrap()
+                .is_none(),
+            "a refused bless must not write a grader baseline"
+        );
+        assert!(
+            do_harness_db::get_skill_bar(
+                &conn,
+                "test-skill",
+                do_harness_types::EvalMode::Deterministic
+            )
+            .await
+            .unwrap()
+            .is_none(),
+            "a refused bless must not write a pass-rate floor"
+        );
+    }
 }

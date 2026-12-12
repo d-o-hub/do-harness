@@ -75,6 +75,10 @@ pub(super) struct SkillReport {
     /// measured" because it is a fixture/executor defect to fix, not an
     /// absent measurement.
     pub(super) lift_contaminated: bool,
+    /// Typed outcome of the lift measurement attempt.
+    pub(super) lift_state: LiftState,
+    /// Why the lift is not measurable, when the state is not `Measured`.
+    pub(super) lift_reason: Option<String>,
     pub(super) without_pass_rate: Option<f64>,
     pub(super) without_graded: u32,
     pub(super) without_passed: u32,
@@ -90,6 +94,63 @@ pub(super) struct SkillReport {
     pub(super) fixture_warnings: Vec<String>,
     /// Number of evaluation trials.
     pub(super) trials: usize,
+}
+
+/// How a lift measurement ended for one skill run.
+///
+/// Nullable `lift` cannot distinguish "the baseline was deliberately skipped"
+/// from "the baseline errored" or "it graded nothing", so a required floor used
+/// to pass by omission. The state makes each outcome explicit and lets a
+/// required gate fail closed with a stable reason code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LiftState {
+    /// Both sides graded and the difference is meaningful.
+    Measured,
+    /// `--no-lift` was passed: an explicit opt-out, not a measurement.
+    Disabled,
+    /// A baseline was attempted but produced no comparable rate.
+    Missing,
+    /// The without-skill baseline regenerated its own guidance.
+    Contaminated,
+    /// The baseline run failed outright.
+    Invalid,
+    /// Lift was never applicable (the gate failed, or nothing was graded).
+    NotApplicable,
+}
+
+impl LiftState {
+    /// Stable machine-readable code for JSON and diagnostics.
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Measured => "measured",
+            Self::Disabled => "disabled",
+            Self::Missing => "missing",
+            Self::Contaminated => "contaminated",
+            Self::Invalid => "invalid",
+            Self::NotApplicable => "not_applicable",
+        }
+    }
+}
+
+/// The message a required lift floor reports for `report`, or `None` when the
+/// measurement satisfies it.
+pub(super) fn lift_floor_miss(report: &SkillReport, floor: f64) -> Option<String> {
+    match (report.lift_state, report.lift) {
+        (LiftState::Measured, Some(lift)) if lift < floor => {
+            Some(format!("lift {lift:+.2} below blessed floor {floor:+.2}"))
+        }
+        (LiftState::Measured, Some(_)) => None,
+        (state, _) => {
+            let reason = report
+                .lift_reason
+                .as_deref()
+                .unwrap_or("no measurement was recorded");
+            Some(format!(
+                "lift required but {} ({reason}); blessed floor {floor:+.2}",
+                state.as_str()
+            ))
+        }
+    }
 }
 
 /// Per-dimension tally with the baseline merged in.
@@ -197,7 +258,7 @@ pub(super) async fn load_evals(dir: &Path) -> Result<Option<SkillEvals>> {
 }
 
 /// Empty report used as the base for early exits.
-fn empty_report() -> SkillReport {
+pub(super) fn empty_report() -> SkillReport {
     SkillReport {
         mode: EvalMode::Deterministic,
         gate_failed: false,
@@ -211,6 +272,8 @@ fn empty_report() -> SkillReport {
         trials: 1,
         lift: None,
         lift_contaminated: false,
+        lift_state: LiftState::NotApplicable,
+        lift_reason: None,
         without_pass_rate: None,
         without_graded: 0,
         without_passed: 0,
@@ -304,6 +367,8 @@ pub(super) fn report_from_outcome(
         trials: 1,
         lift: None,
         lift_contaminated: false,
+        lift_state: LiftState::NotApplicable,
+        lift_reason: None,
         without_pass_rate: None,
         without_graded: 0,
         without_passed: 0,
@@ -350,4 +415,59 @@ pub(super) fn skill_words(dir: &Path) -> i64 {
         }
     }
     words
+}
+
+#[cfg(test)]
+mod lift_floor_tests {
+    #![allow(clippy::expect_used)]
+
+    use super::{LiftState, SkillReport, empty_report, lift_floor_miss};
+
+    fn report(state: LiftState, lift: Option<f64>, reason: Option<&str>) -> SkillReport {
+        let mut report = empty_report();
+        report.lift_state = state;
+        report.lift = lift;
+        report.lift_reason = reason.map(ToOwned::to_owned);
+        report
+    }
+
+    #[test]
+    fn measured_lift_at_or_above_the_floor_satisfies_it() {
+        assert!(lift_floor_miss(&report(LiftState::Measured, Some(1.0), None), 0.5).is_none());
+        assert!(lift_floor_miss(&report(LiftState::Measured, Some(0.5), None), 0.5).is_none());
+    }
+
+    #[test]
+    fn measured_lift_below_the_floor_names_both_numbers() {
+        let miss = lift_floor_miss(&report(LiftState::Measured, Some(0.25), None), 0.5)
+            .expect("below the floor is a miss");
+        assert!(
+            miss.contains("lift +0.25 below blessed floor +0.50"),
+            "{miss}"
+        );
+    }
+
+    #[test]
+    fn every_unmeasured_state_fails_a_required_floor_with_its_reason() {
+        for (state, reason, needle) in [
+            (LiftState::Disabled, None, "disabled"),
+            (
+                LiftState::Missing,
+                Some("baseline graded zero assertions"),
+                "graded zero assertions",
+            ),
+            (
+                LiftState::Contaminated,
+                Some("baseline regenerated its guidance"),
+                "contaminated",
+            ),
+            (LiftState::Invalid, Some("baseline failed: boom"), "invalid"),
+            (LiftState::NotApplicable, None, "not_applicable"),
+        ] {
+            let miss = lift_floor_miss(&report(state, None, reason), 0.5)
+                .expect("an unmeasured lift cannot satisfy a required floor");
+            assert!(miss.contains("lift required but"), "{state:?}: {miss}");
+            assert!(miss.contains(needle), "{state:?}: {miss}");
+        }
+    }
 }

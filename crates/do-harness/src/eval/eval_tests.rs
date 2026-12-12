@@ -445,6 +445,7 @@ async fn json_report_includes_case_and_assertion_detail() {
     assert!(reason.contains("absent-needle"), "{reason}");
 }
 
+mod fail_closed;
 mod issue_383;
 mod issue_419;
 mod lift;

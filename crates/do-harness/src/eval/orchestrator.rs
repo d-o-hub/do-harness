@@ -15,8 +15,8 @@ use super::agent::{AgentSpec, check_skill_agent};
 use super::bless::bless_skill;
 use super::fixture::{AgentMode, fixture_diagnostics};
 use super::grading::{
-    GateOutcome, check_skill, check_skill_without, gate_and_parse, load_evals, report_from_outcome,
-    skill_words,
+    GateOutcome, LiftState, check_skill, check_skill_without, gate_and_parse, lift_floor_miss,
+    load_evals, report_from_outcome, skill_words,
 };
 
 /// Runs the skill-eval benchmark for skills under `.agents/skills`.
@@ -169,6 +169,13 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
 
         report.mode = mode;
         report.trials = trials;
+        report.lift_state = if no_lift {
+            LiftState::Disabled
+        } else if report.gate_failed || report.evals_invalid || report.pass_rate.is_none() {
+            LiftState::NotApplicable
+        } else {
+            LiftState::Missing
+        };
         if !no_lift && !report.gate_failed && report.pass_rate.is_some() {
             let mut contaminated = false;
             let baseline = if let Some(spec) = &agent_spec {
@@ -202,6 +209,9 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                          lift is not measurable and is reported as n/a"
                     );
                     report.lift_contaminated = true;
+                    report.lift_state = LiftState::Contaminated;
+                    report.lift_reason =
+                        Some("without-skill baseline regenerated its guidance".to_owned());
                 }
                 Ok(baseline) => {
                     report.without_graded = baseline.graded;
@@ -209,6 +219,13 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     report.without_pass_rate = baseline.pass_rate;
                     if let (Some(with), Some(without)) = (report.pass_rate, baseline.pass_rate) {
                         report.lift = Some(with - without);
+                        report.lift_state = LiftState::Measured;
+                    } else {
+                        report.lift_reason = Some(if baseline.graded == 0 {
+                            "without-skill baseline graded zero assertions".to_owned()
+                        } else {
+                            "without-skill baseline pass rate unavailable".to_owned()
+                        });
                     }
                     let without_by_dim: std::collections::HashMap<_, _> = baseline
                         .dims
@@ -223,6 +240,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                 }
                 Err(err) => {
                     eprintln!("warning: without-skill baseline for '{name}' failed: {err:#}");
+                    report.lift_state = LiftState::Invalid;
+                    report.lift_reason = Some(format!("without-skill baseline failed: {err:#}"));
                 }
             }
         }
@@ -286,27 +305,32 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             let approver = approver.as_deref().unwrap_or("unknown");
             bless_skill(&conn, &name, &report, &hashes, approver, format).await?;
         } else if let Some(floor) = do_harness_db::get_skill_bar(&conn, &name, mode).await? {
-            if let Some(rate) = report.pass_rate {
-                if rate < floor {
+            match report.pass_rate {
+                Some(rate) if rate < floor => {
                     super::diag!(
                         format,
                         "{name}: BAR-MISS: pass_rate {rate:.2} below blessed floor {floor:.2}"
                     );
                     invalid.push(name.clone());
                 }
+                None if !report.gate_failed && !report.evals_invalid => {
+                    super::diag!(
+                        format,
+                        "{name}: BAR-MISS: no graded assertions to compare with blessed floor {floor:.2}"
+                    );
+                    if !invalid.contains(&name) {
+                        invalid.push(name.clone());
+                    }
+                }
+                _ => {}
             }
         }
-        if !bless {
+        if !bless && !report.gate_failed && !report.evals_invalid {
             if let Some(floor) = do_harness_db::get_lift_floor(&conn, &name, mode).await? {
-                if let Some(lift) = report.lift {
-                    if lift < floor {
-                        super::diag!(
-                            format,
-                            "{name}: LIFT-MISS: lift {lift:+.2} below blessed floor {floor:+.2}"
-                        );
-                        if !invalid.contains(&name) {
-                            invalid.push(name.clone());
-                        }
+                if let Some(miss) = lift_floor_miss(&report, floor) {
+                    super::diag!(format, "{name}: LIFT-MISS: {miss}");
+                    if !invalid.contains(&name) {
+                        invalid.push(name.clone());
                     }
                 }
             }
@@ -403,6 +427,8 @@ pub(super) fn report_json(
         "evals_invalid": report.evals_invalid,
         "lift": report.lift,
         "lift_contaminated": report.lift_contaminated,
+        "lift_state": report.lift_state.as_str(),
+        "lift_reason": report.lift_reason,
         "without_pass_rate": report.without_pass_rate,
         "without_graded": report.without_graded,
         "without_passed": report.without_passed,
