@@ -424,17 +424,18 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand pr; and __fish_see
 complete -c do-harness -n "__fish_do_harness_using_subcommand pr; and __fish_seen_subcommand_from help" -f -a "sweep" -d 'Orchestrate a deterministic, sequential PR sweep (read-only by default)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand pr; and __fish_seen_subcommand_from help" -f -a "update-base" -d 'Update a pull request\'s branch to the latest base without overwriting author work (default is read-only; `--execute` acts only on an authorized own/known-bot head)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand pr; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -l config -d 'Explicit path to do-harness.toml' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -l dry-run -d 'Dry run without side effects'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -s h -l help -d 'Print help'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -f -a "suggest" -d 'Rank skills by relevance to a query using metadata only'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -f -a "drift" -d 'Check manifest-managed shared skills against their pinned digests'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -f -a "refresh-validator" -d 'Replace only the installed skill-creator structure validator'
-complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift refresh-validator help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -f -a "suggest" -d 'Rank skills by relevance to a query using metadata only'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -f -a "drift" -d 'Check manifest-managed shared skills against their pinned digests'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -f -a "docs" -d 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -f -a "refresh-validator" -d 'Replace only the installed skill-creator structure validator'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and not __fish_seen_subcommand_from suggest drift docs refresh-validator help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from suggest" -l query -d 'Task description to match against skill metadata' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from suggest" -l limit -d 'Maximum number of candidates to return' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from suggest" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
@@ -456,6 +457,16 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from drift" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from drift" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from drift" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
+json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l fix -d 'Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -s h -l help -d 'Print help (see more with \'--help\')'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from refresh-validator" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from refresh-validator" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from refresh-validator" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
@@ -465,6 +476,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from refresh-validator" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from help" -f -a "suggest" -d 'Rank skills by relevance to a query using metadata only'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from help" -f -a "drift" -d 'Check manifest-managed shared skills against their pinned digests'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from help" -f -a "docs" -d 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from help" -f -a "refresh-validator" -d 'Replace only the installed skill-creator structure validator'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand init-db" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
@@ -1453,6 +1465,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from pr" -f -a "update-base" -d 'Update a pull request\'s branch to the latest base without overwriting author work (default is read-only; `--execute` acts only on an authorized own/known-bot head)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from skills" -f -a "suggest" -d 'Rank skills by relevance to a query using metadata only'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from skills" -f -a "drift" -d 'Check manifest-managed shared skills against their pinned digests'
+complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from skills" -f -a "docs" -d 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from skills" -f -a "refresh-validator" -d 'Replace only the installed skill-creator structure validator'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from setup" -f -a "web" -d 'Bootstrap the web audit pack: check the playwright/@axe-core/playwright/ lighthouse peer dependencies, install what is missing, and patch `do-harness.toml` with the `WEB_AUDIT_*` environment block'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from task" -f -a "export" -d 'Write the task list to plans/tasks.json or specified output'

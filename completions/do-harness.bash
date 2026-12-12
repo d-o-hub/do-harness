@@ -550,6 +550,9 @@ _do__harness() {
             do__harness__subcmd__help__subcmd__setup,web)
                 cmd="do__harness__subcmd__help__subcmd__setup__subcmd__web"
                 ;;
+            do__harness__subcmd__help__subcmd__skills,docs)
+                cmd="do__harness__subcmd__help__subcmd__skills__subcmd__docs"
+                ;;
             do__harness__subcmd__help__subcmd__skills,drift)
                 cmd="do__harness__subcmd__help__subcmd__skills__subcmd__drift"
                 ;;
@@ -859,6 +862,9 @@ _do__harness() {
             do__harness__subcmd__setup__subcmd__help,web)
                 cmd="do__harness__subcmd__setup__subcmd__help__subcmd__web"
                 ;;
+            do__harness__subcmd__skills,docs)
+                cmd="do__harness__subcmd__skills__subcmd__docs"
+                ;;
             do__harness__subcmd__skills,drift)
                 cmd="do__harness__subcmd__skills__subcmd__drift"
                 ;;
@@ -870,6 +876,9 @@ _do__harness() {
                 ;;
             do__harness__subcmd__skills,suggest)
                 cmd="do__harness__subcmd__skills__subcmd__suggest"
+                ;;
+            do__harness__subcmd__skills__subcmd__help,docs)
+                cmd="do__harness__subcmd__skills__subcmd__help__subcmd__docs"
                 ;;
             do__harness__subcmd__skills__subcmd__help,drift)
                 cmd="do__harness__subcmd__skills__subcmd__help__subcmd__drift"
@@ -4399,8 +4408,22 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__skills)
-            opts="suggest drift refresh-validator"
+            opts="suggest drift docs refresh-validator"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__skills__subcmd__docs)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
@@ -8731,12 +8754,67 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__skills)
-            opts="-q -h -V --root --config --quiet --output --dry-run --help --version suggest drift refresh-validator help"
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version suggest drift docs refresh-validator help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__skills__subcmd__docs)
+            opts="-q -h -V --fix --format --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --format)
+                    COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
                 --root)
                     COMPREPLY=()
                     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
@@ -8852,8 +8930,22 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__skills__subcmd__help)
-            opts="suggest drift refresh-validator help"
+            opts="suggest drift docs refresh-validator help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__skills__subcmd__help__subcmd__docs)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi

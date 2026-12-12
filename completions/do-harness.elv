@@ -549,6 +549,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
             cand suggest 'Rank skills by relevance to a query using metadata only'
             cand drift 'Check manifest-managed shared skills against their pinned digests'
+            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
             cand refresh-validator 'Replace only the installed skill-creator structure validator'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -581,6 +582,20 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;skills;docs'= {
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --fix 'Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;skills;refresh-validator'= {
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
@@ -596,12 +611,15 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;skills;help'= {
             cand suggest 'Rank skills by relevance to a query using metadata only'
             cand drift 'Check manifest-managed shared skills against their pinned digests'
+            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
             cand refresh-validator 'Replace only the installed skill-creator structure validator'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;skills;help;suggest'= {
         }
         &'do-harness;skills;help;drift'= {
+        }
+        &'do-harness;skills;help;docs'= {
         }
         &'do-harness;skills;help;refresh-validator'= {
         }
@@ -2225,11 +2243,14 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;skills'= {
             cand suggest 'Rank skills by relevance to a query using metadata only'
             cand drift 'Check manifest-managed shared skills against their pinned digests'
+            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
             cand refresh-validator 'Replace only the installed skill-creator structure validator'
         }
         &'do-harness;help;skills;suggest'= {
         }
         &'do-harness;help;skills;drift'= {
+        }
+        &'do-harness;help;skills;docs'= {
         }
         &'do-harness;help;skills;refresh-validator'= {
         }
