@@ -69,6 +69,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim the build output of provably merged, idle worktrees')
             [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Verify the CLI-generated documentation blocks; `--write` rewrites them')
+            [CompletionResult]::new('invariants', 'invariants', [CompletionResultType]::ParameterValue, 'Guard the architecture decision record (`plans/invariants.json`)')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
             [CompletionResult]::new('audit-chain', 'audit-chain', [CompletionResultType]::ParameterValue, 'Recompute workflow event hash chain and report first divergence')
             [CompletionResult]::new('dora', 'dora', [CompletionResultType]::ParameterValue, 'Derive DORA deployment metrics from git history (deterministic, read-only)')
@@ -1926,6 +1927,46 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;docs;help;help' {
             break
         }
+        'do-harness;invariants' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;invariants;check' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;invariants;help' {
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;invariants;help;check' {
+            break
+        }
+        'do-harness;invariants;help;help' {
+            break
+        }
         'do-harness;compliance' {
             [CompletionResult]::new('--framework', '--framework', [CompletionResultType]::ParameterName, 'Filter framework (owasp, nist, eu, soc; hyphenated ids accepted)')
             [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
@@ -2336,6 +2377,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim the build output of provably merged, idle worktrees')
             [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Verify the CLI-generated documentation blocks; `--write` rewrites them')
+            [CompletionResult]::new('invariants', 'invariants', [CompletionResultType]::ParameterValue, 'Guard the architecture decision record (`plans/invariants.json`)')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
             [CompletionResult]::new('audit-chain', 'audit-chain', [CompletionResultType]::ParameterValue, 'Recompute workflow event hash chain and report first divergence')
             [CompletionResult]::new('dora', 'dora', [CompletionResultType]::ParameterValue, 'Derive DORA deployment metrics from git history (deterministic, read-only)')
@@ -2655,6 +2697,13 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;docs;pins' {
+            break
+        }
+        'do-harness;help;invariants' {
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text')
+            break
+        }
+        'do-harness;help;invariants;check' {
             break
         }
         'do-harness;help;compliance' {

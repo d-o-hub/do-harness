@@ -9,6 +9,7 @@ use clap::{Parser, ValueHint};
 mod actions;
 mod command;
 mod docs_actions;
+mod invariants_action;
 mod learn;
 mod release_actions;
 mod trace_action;
@@ -20,6 +21,7 @@ pub use actions::{
 };
 pub use command::Command;
 pub use docs_actions::DocsAction;
+pub use invariants_action::InvariantsAction;
 pub use learn::LearnArgs;
 pub use release_actions::{NotesAction, ReleaseAction};
 

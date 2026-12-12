@@ -66,6 +66,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
             cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
             cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
+            cand invariants 'Guard the architecture decision record (`plans/invariants.json`)'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -1748,6 +1749,41 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;docs;help;help'= {
         }
+        &'do-harness;invariants'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand check 'Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;invariants;check'= {
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;invariants;help'= {
+            cand check 'Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;invariants;help;check'= {
+        }
+        &'do-harness;invariants;help;help'= {
+        }
         &'do-harness;compliance'= {
             cand --framework 'Filter framework (owasp, nist, eu, soc; hyphenated ids accepted)'
             cand --format 'Output format'
@@ -2124,6 +2160,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand cleanup 'Reclaim the build output of provably merged, idle worktrees'
             cand release 'Release tooling: compose, validate, and seed the `GitHub` Release body'
             cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
+            cand invariants 'Guard the architecture decision record (`plans/invariants.json`)'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
             cand audit-chain 'Recompute workflow event hash chain and report first divergence'
             cand dora 'Derive DORA deployment metrics from git history (deterministic, read-only)'
@@ -2357,6 +2394,11 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;docs;examples'= {
         }
         &'do-harness;help;docs;pins'= {
+        }
+        &'do-harness;help;invariants'= {
+            cand check 'Verify every decision header in `plans/invariants.json` — its required fields, its referenced scripts, and its invariant text'
+        }
+        &'do-harness;help;invariants;check'= {
         }
         &'do-harness;help;compliance'= {
         }

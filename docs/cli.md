@@ -1927,6 +1927,37 @@ instructions, which is why `docs/releasing.md` is absent from the policy rather
 than special-cased. A missing `[pins]` table, or one naming no readable
 document, is a usage error — a pin check that matches nothing cannot fail.
 
+### `invariants`
+<!-- BEGIN GENERATED: cli-contract invariants -->
+`do-harness invariants [OPTIONS] <COMMAND>`
+
+Subcommands: `check`.
+<!-- END GENERATED: cli-contract invariants -->
+The decision-record gate. Architecture rules live in `plans/invariants.json` as
+machine-readable decision headers, and this command makes the record answer for
+itself instead of relying on a reader's memory.
+
+#### `invariants check`
+<!-- BEGIN GENERATED: cli-contract invariants check -->
+`do-harness invariants check [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract invariants check -->
+Verify every header in `plans/invariants.json`: `invariant`, `rationale`,
+`sensor`, and `category` must be non-empty strings, no two entries may repeat
+the same `invariant` text, and every `…/scripts/<name>.sh|.py` path a `sensor`
+field names must exist, resolved from the workspace root — both `scripts/x.sh`
+and `.agents/skills/<skill>/scripts/y.py` are legitimate references, and a path
+containing `..` is not checked.
+
+The report is `FAIL: <message>` per finding and
+`check-invariants OK: <n> decision header(s) verified.` when the record holds.
+It deliberately does not re-derive whether a decision is still *true*: that is
+the owning epic's reviewed evidence, not something a hermetic read can answer.
+Exit `0` for a verified record, `1` for findings, and `2` on usage.
+
 #### `release notes`
 <!-- BEGIN GENERATED: cli-contract release notes -->
 `do-harness release notes [OPTIONS] <COMMAND>`

@@ -61,6 +61,7 @@ mod helpers;
 mod hook_script;
 mod hooks;
 mod init;
+mod invariants;
 mod job;
 mod junit;
 mod learn;
