@@ -329,9 +329,15 @@ when-changed = ["Cargo.toml", "Cargo.lock", ".cargo/audit.toml", "scripts/check-
 # by refusing green on warn, so a grandfathered count can never pass the
 # strict gate (same reason `dora` and `coverage` stay out of `verification`).
 name = "magic-numbers"
-argv = ["bash", "scripts/check-magic-numbers.sh"]
+argv = ["do-harness", "helpers", "magic-numbers"]
 severity = "warn"
-when-changed = ["**/*.rs", "scripts/check-magic-numbers.sh", "scripts/check_magic_numbers.py", "scripts/lib.sh"]
+when-changed = [
+    "**/*.rs",
+    "crates/do-harness/src/helpers/magic_numbers.rs",
+    "crates/do-harness/src/helpers/magic_numbers_tests.rs",
+    "crates/do-harness/tests/magic_numbers.rs",
+    "do-harness.toml",
+]
 
 [[sensors]]
 # No `when-changed`: a commit message is not tied to any tracked path, so

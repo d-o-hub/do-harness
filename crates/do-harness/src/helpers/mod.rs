@@ -15,6 +15,7 @@
 pub mod audit;
 pub mod commitlint;
 pub mod deps;
+pub mod magic_numbers;
 
 use std::fmt;
 /// Dispatches the native helper subcommands.
@@ -29,6 +30,7 @@ pub fn run(root: &std::path::Path, action: crate::cli::HelpersAction) -> Result<
         } => commitlint::run(root, message.as_deref(), count, range.as_deref()),
         HelpersAction::Deps => deps::run(root),
         HelpersAction::Audit { args } => audit::run(root, &args),
+        HelpersAction::MagicNumbers { limit } => magic_numbers::run(root, limit),
     }
 }
 

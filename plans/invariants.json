@@ -308,7 +308,7 @@
   {
     "invariant": "A numeric literal that carries meaning is a named constant; only the conventional values (0, 1, 2) and the initializers of `const`/`static` definitions may be bare",
     "rationale": "A window, threshold, duration, retry count, or file mode written as a literal is unrecoverable to a reader and unsearchable to a reviewer; naming it makes the value reviewable and reusable, and the sensors that read it can point at one definition. The rule is enforced by a warn-severity sensor with a blessed findings baseline, so the existing occurrences are grandfathered and any increase is a hard regression: the rule binds new code from the day it lands without a tree-wide rewrite.",
-    "sensor": "scripts/check-magic-numbers.sh",
+    "sensor": "do-harness helpers magic-numbers (native port, #800)",
     "category": "architecture"
   },
   {
@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 33
+        "count": 32
       },
       {
         "scope": "ported in this decision",
@@ -548,8 +548,8 @@
           },
           {
             "sensor": "magic-numbers",
-            "native_target": "native magic-numbers lint",
-            "status": "planned"
+            "native_target": "do-harness helpers magic-numbers (#800, ported)",
+            "status": "native"
           },
           {
             "sensor": "privacy",
