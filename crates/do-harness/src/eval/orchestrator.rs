@@ -325,15 +325,14 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                 _ => {}
             }
         }
-        if !bless
-            && !report.gate_failed
-            && !report.evals_invalid
-            && let Some(floor) = do_harness_db::get_lift_floor(&conn, &name, mode).await?
-            && let Some(miss) = lift_floor_miss(&report, floor)
-        {
-            super::diag!(format, "{name}: LIFT-MISS: {miss}");
-            if !invalid.contains(&name) {
-                invalid.push(name.clone());
+        if !bless && !report.gate_failed && !report.evals_invalid {
+            if let Some(floor) = do_harness_db::get_lift_floor(&conn, &name, mode).await? {
+                if let Some(miss) = lift_floor_miss(&report, floor) {
+                    super::diag!(format, "{name}: LIFT-MISS: {miss}");
+                    if !invalid.contains(&name) {
+                        invalid.push(name.clone());
+                    }
+                }
             }
         }
 
