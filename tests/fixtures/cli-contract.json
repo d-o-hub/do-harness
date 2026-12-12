@@ -3508,14 +3508,15 @@
     },
     {
       "path": "helpers",
-      "about": "Run the shipped helper sensors natively (commitlint/deps/audit)",
+      "about": "Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers)",
       "usage": "do-harness helpers [OPTIONS] <COMMAND>",
       "aliases": [],
       "args": [],
       "subcommands": [
         "commitlint",
         "deps",
-        "audit"
+        "audit",
+        "magic-numbers"
       ],
       "invocable": false
     },
@@ -3607,6 +3608,32 @@
           "possible_values": [],
           "help": "Extra arguments passed through to cargo audit",
           "index": 1
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "helpers magic-numbers",
+      "about": "Numeric literals that carry meaning must be named constants (magic-numbers sensor)",
+      "usage": "do-harness helpers magic-numbers [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "limit",
+          "kind": "option",
+          "short": null,
+          "long": "limit",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Findings printed before the count; `0` prints every finding",
+          "index": null
         }
       ],
       "subcommands": [],

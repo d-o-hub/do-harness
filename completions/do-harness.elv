@@ -52,7 +52,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand errors 'Inspect and clear fail-fast error signatures'
             cand loc 'Report line-of-code state for the 500-LOC invariant'
             cand split 'Extract a large top-level item into a sibling module'
-            cand helpers 'Run the shipped helper sensors natively (commitlint/deps/audit)'
+            cand helpers 'Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers)'
             cand eval 'Validate skill structure and benchmark skill evals'
             cand hook 'Manage git hooks that run `do-harness verify`'
             cand doctor 'Run diagnostic checks on binary resolution and git hook health'
@@ -1116,6 +1116,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand commitlint 'Enforce conventional commits with lowercase subjects (commitlint sensor)'
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
+            cand magic-numbers 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;helpers;commitlint'= {
@@ -1157,10 +1158,24 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;helpers;magic-numbers'= {
+            cand --limit 'Findings printed before the count; `0` prints every finding'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;helpers;help'= {
             cand commitlint 'Enforce conventional commits with lowercase subjects (commitlint sensor)'
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
+            cand magic-numbers 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;helpers;help;commitlint'= {
@@ -1168,6 +1183,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;helpers;help;deps'= {
         }
         &'do-harness;helpers;help;audit'= {
+        }
+        &'do-harness;helpers;help;magic-numbers'= {
         }
         &'do-harness;helpers;help;help'= {
         }
@@ -2164,7 +2181,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand errors 'Inspect and clear fail-fast error signatures'
             cand loc 'Report line-of-code state for the 500-LOC invariant'
             cand split 'Extract a large top-level item into a sibling module'
-            cand helpers 'Run the shipped helper sensors natively (commitlint/deps/audit)'
+            cand helpers 'Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers)'
             cand eval 'Validate skill structure and benchmark skill evals'
             cand hook 'Manage git hooks that run `do-harness verify`'
             cand doctor 'Run diagnostic checks on binary resolution and git hook health'
@@ -2329,12 +2346,15 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand commitlint 'Enforce conventional commits with lowercase subjects (commitlint sensor)'
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
+            cand magic-numbers 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)'
         }
         &'do-harness;help;helpers;commitlint'= {
         }
         &'do-harness;help;helpers;deps'= {
         }
         &'do-harness;help;helpers;audit'= {
+        }
+        &'do-harness;help;helpers;magic-numbers'= {
         }
         &'do-harness;help;eval'= {
         }
