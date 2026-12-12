@@ -6,87 +6,30 @@
 //! - the llvm-cov path derives the line and branch percentages from the lcov
 //!   report, prints the branch percentage when the report carries one, and
 //!   always reports `FINDINGS: <line deficit>` (0 above target) for the blessed
-//!   ratchet. Below the target — or without line counts — it exits non-zero so
-//!   `--strict` promotes the warn severity to a hard failure (the release
-//!   gate), while local runs stay advisory.
+//!   ratchet. Below the target — or without a measured surface — it exits
+//!   non-zero so `--strict` promotes the warn severity to a hard failure (the
+//!   release gate), while local runs stay advisory.
 //! - a missing toolchain keeps the SKIP/FAIL contract (`CI=true` /
 //!   `DO_HARNESS_REQUIRE_TOOLS=1`).
 //! - the sensor measures the workspace that contains it, independent of cwd.
+//!
+//! The measured-surface and executed-test policies live in
+//! `coverage_surface.rs`; both binaries share the fixtures in
+//! `support/coverage.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::doc_markdown)]
 
-use std::path::Path;
-use std::process::Command;
-
 mod support;
 
+use support::coverage::{
+    LCOV_AT_TARGET, LCOV_WITH_BRANCHES, LCOV_WITHOUT_BRANCHES, LCOV_WITHOUT_LINE_COUNTS, path_with,
+    scaffold, script_path,
+};
 use support::harness;
 
 #[path = "../src/shell.rs"]
 #[allow(dead_code)]
 mod shell;
-
-/// Fake `cargo-llvm-cov` whose lcov report yields 74.00% lines and 65.00%
-/// branches, with nothing on stdout: only a report-derived parser can pass.
-const LCOV_WITH_BRANCHES: &str = r#"std::fs::write("lcov.info", "SF:src/lib.rs\nLF:100\nLH:74\nBRF:20\nBRH:13\nend_of_record\n").unwrap();"#;
-
-/// Fake `cargo-llvm-cov` whose report has lines only (65.00%), so the sensor
-/// must report the deficit without inventing a branch number.
-const LCOV_WITHOUT_BRANCHES: &str =
-    r#"std::fs::write("lcov.info", "SF:src/lib.rs\nLF:100\nLH:65\nend_of_record\n").unwrap();"#;
-
-/// Fake `cargo-llvm-cov` whose report carries no line counts: the sensor must
-/// report the unmeasurable report as a finding and exit non-zero.
-const LCOV_WITHOUT_LINE_COUNTS: &str =
-    r#"std::fs::write("lcov.info", "SF:src/lib.rs\nBRF:20\nBRH:13\nend_of_record\n").unwrap();"#;
-
-/// Fake `cargo-llvm-cov` whose report is exactly at the target (70.00%).
-const LCOV_AT_TARGET: &str =
-    r#"std::fs::write("lcov.info", "SF:src/lib.rs\nLF:100\nLH:70\nend_of_record\n").unwrap();"#;
-
-/// Compiles a fake `cargo-<name>` whose `main` executes `main_body`.
-fn create_fake_tool(bin_dir: &Path, name: &str, main_body: &str) {
-    let exe_name = format!("cargo-{name}{}", std::env::consts::EXE_SUFFIX);
-    let target_path = bin_dir.join(exe_name);
-
-    let src_path = bin_dir.join(format!("{name}.rs"));
-    std::fs::write(&src_path, format!("fn main() {{ {main_body} }}\n")).unwrap();
-
-    let status = Command::new("rustc")
-        .arg(&src_path)
-        .arg("-o")
-        .arg(&target_path)
-        .status()
-        .expect("compile fake tool");
-    assert!(status.success(), "rustc compilation of fake {name} failed");
-}
-
-/// Prepends `bin_dir` to the inherited PATH.
-fn path_with(bin_dir: &Path) -> std::ffi::OsString {
-    std::env::join_paths(
-        std::iter::once(bin_dir.to_path_buf()).chain(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        )),
-    )
-    .unwrap()
-}
-
-/// Script path of the repository this test belongs to.
-fn script_path() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-coverage.sh")
-}
-
-/// Inits a rust workspace at `root` and returns a fake-tool bin directory.
-fn scaffold(root: &Path, main_body: &str) -> std::path::PathBuf {
-    let init_status = harness(root).arg("init").status().expect("run init");
-    assert!(init_status.success(), "do-harness init failed");
-
-    let bin_dir = root.join("fake-bin");
-    std::fs::create_dir_all(&bin_dir).unwrap();
-    create_fake_tool(&bin_dir, "nextest", "");
-    create_fake_tool(&bin_dir, "llvm-cov", main_body);
-    bin_dir
-}
 
 #[test]
 fn fresh_init_inventory_exits_zero_with_stable_table() {
@@ -210,8 +153,8 @@ fn llvm_cov_path_fails_when_the_report_has_no_line_counts() {
         "an unmeasurable report must exit non-zero instead of passing silently:\n{stdout}"
     );
     assert!(
-        stdout.contains("WARN: Could not derive line coverage from lcov.info."),
-        "expected the unmeasurable-report warning, got:\n{stdout}"
+        stdout.contains("FAIL: the report measured zero lines"),
+        "expected the zero-surface failure, got:\n{stdout}"
     );
     assert!(
         stdout.contains("FINDINGS: 1"),

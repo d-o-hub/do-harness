@@ -8,8 +8,9 @@
 # `FINDINGS: <deficit>` — the line-percentage deficit against TARGET_PCT — for
 # the blessed ratchet. The branch percentage is printed when the report carries
 # one and never affects the ratchet number.
-# Exit contract: non-zero when line coverage is below TARGET_PCT or cannot be
-# derived from the report. The warn severity keeps local runs advisory while
+# Exit contract: non-zero when line coverage is below TARGET_PCT, when the
+# measured surface is empty, or when the executed-test count cannot be read or
+# falls below MIN_TESTS. The warn severity keeps local runs advisory while
 # `verify --strict` (the release preflight) promotes the failure to a hard one,
 # so the 70% line threshold actually gates a tag.
 # Enforcement policy (fail-open on a missing tool, fail-closed when required),
@@ -31,7 +32,28 @@
 #   never changes the ratchet number.
 # - Test-LOC counts replace neither layer.
 #
-# Usage: check-coverage.sh [inventory|llvm-cov] [dir]
+# Measurement surface: test-only and vendored sources execute themselves (a test
+# file that runs is ~100% "covered") or are not the adopter's code, so counting
+# them inflates the percentage without describing shipped behavior. The default
+# IGNORE_RE drops `tests/`/`test/`, `fixtures/`, `vendor/`, `target/`,
+# `node_modules/`, `*_tests.rs`/`*_tests/` modules, and the cargo registry.
+# `--ignore-filename-regex` (or DO_HARNESS_COVERAGE_IGNORE) replaces it, and the
+# verdict reports how many files were excluded so the surface is auditable from
+# the log alone. Zero measured lines is a failure, not a percentage: there is
+# nothing to judge.
+#
+# Executed-test guard: `cargo llvm-cov nextest` exiting 0 proves only that the
+# command succeeded. The executed-test count is read from the run's own
+# `N tests run` summary and compared against `--min-tests` (or
+# DO_HARNESS_COVERAGE_MIN_TESTS, default 1); an unreadable count fails closed
+# with the remedy, and a count below the minimum fails closed too, so a run that
+# compiles the targets and executes nothing can never read as a verdict.
+#
+# Usage:
+#   check-coverage.sh [inventory|llvm-cov] [dir] [--ignore-filename-regex RE]
+#                     [--min-tests N]
+#   check-coverage.sh measure <lcov.info> <run-output> [same flags]
+#   check-coverage.sh --self-test
 # The script measures the workspace that contains it unless `dir` is given.
 
 set -euo pipefail
@@ -40,26 +62,89 @@ require_tools() { [[ "${CI:-}" == "true" || "${DO_HARNESS_REQUIRE_TOOLS:-}" == "
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+SELF="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
+
+DEFAULT_IGNORE_RE='(^|/)(tests?|fixtures|vendor|target|node_modules)(/|$)|(^|/)[^/]*_tests(/|\.rs$)|(^|/)\.cargo/registry(/|$)'
+IGNORE_RE="${DO_HARNESS_COVERAGE_IGNORE:-$DEFAULT_IGNORE_RE}"
+MIN_TESTS="${DO_HARNESS_COVERAGE_MIN_TESTS:-1}"
+TARGET_PCT=70
 
 MODE="all"
 TARGET_DIR="$REPO_DIR"
-case "${1:-}" in
-    inventory)
-        MODE="inventory"
-        TARGET_DIR="${2:-$REPO_DIR}"
-        ;;
-    llvm-cov)
-        MODE="llvm-cov"
-        TARGET_DIR="${2:-$REPO_DIR}"
-        ;;
-    '') ;;
-    *)
-        printf 'check-coverage.sh: unknown argument: %s (see header)\n' "$1" >&2
-        exit 2
-        ;;
-esac
+MEASURE_ARGS=()
 
-cd "$TARGET_DIR"
+usage() {
+    cat <<'EOF'
+usage: check-coverage.sh [inventory|llvm-cov] [dir] [options]
+       check-coverage.sh measure <lcov.info> <run-output> [options]
+       check-coverage.sh --self-test
+
+  inventory   behavior inventory only; executes no tests
+  llvm-cov    inventory plus the cargo llvm-cov nextest proof
+  measure     judge an existing report and captured run output
+  --self-test hermetic can-fail proof of every rule in this script
+
+options:
+  --ignore-filename-regex RE  test-only/vendored paths to exclude
+                              (default: tests, fixtures, vendor, target,
+                              node_modules, *_tests, cargo registry)
+  --min-tests N               minimum executed tests (default 1)
+EOF
+}
+
+while (( $# > 0 )); do
+    case "$1" in
+        inventory|llvm-cov)
+            [[ "$MODE" == "all" ]] || { echo "check-coverage.sh: mode already set to $MODE" >&2; exit 2; }
+            MODE="$1"
+            shift
+            ;;
+        measure)
+            [[ "$MODE" == "all" ]] || { echo "check-coverage.sh: mode already set to $MODE" >&2; exit 2; }
+            MODE="measure"
+            shift
+            ;;
+        --self-test)
+            [[ "$MODE" == "all" ]] || { echo "check-coverage.sh: mode already set to $MODE" >&2; exit 2; }
+            MODE="self-test"
+            shift
+            ;;
+        --ignore-filename-regex)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "check-coverage.sh: --ignore-filename-regex needs a non-empty regular expression" >&2
+                exit 2
+            fi
+            IGNORE_RE="$2"
+            shift 2
+            ;;
+        --min-tests)
+            if [[ $# -lt 2 || ! "$2" =~ ^[0-9]+$ ]]; then
+                echo "check-coverage.sh: --min-tests needs a non-negative integer" >&2
+                exit 2
+            fi
+            MIN_TESTS="$2"
+            shift 2
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -*)
+            echo "check-coverage.sh: unknown argument: $1 (see --help)" >&2
+            exit 2
+            ;;
+        *)
+            if [[ "$MODE" == "measure" ]]; then
+                MEASURE_ARGS+=("$1")
+            else
+                TARGET_DIR="$1"
+            fi
+            shift
+            ;;
+    esac
+done
+
+[[ -n "$IGNORE_RE" ]] || IGNORE_RE="$DEFAULT_IGNORE_RE"
 
 # Behavior map: unique test function declarations per canonical layer, sorted
 # deterministically. No test execution and no toolchain beyond python3.
@@ -146,6 +231,279 @@ for layer in sorted(counts):
 PY
 }
 
+# judge_report <lcov.info> <captured run output>
+#
+# Filters the report's file records through IGNORE_RE, aggregates the kept
+# LH/LF/BRH/BRF totals, reads the executed-test count from the run output, and
+# prints the verdict. Returns 0 only when a percentage was measured, the
+# executed-test count is readable and at least MIN_TESTS, and that percentage
+# reaches TARGET_PCT — every other outcome fails closed with FINDINGS: 1 or the
+# line deficit, so `verify --strict` can promote it.
+judge_report() {
+    local lcov="$1" run_output="$2" measured
+    local line_pct branch_pct files excluded records tests_run
+
+    if [[ ! -f "$lcov" ]]; then
+        echo "FAIL: no lcov report at ${lcov}; cargo llvm-cov --lcov --output-path lcov.info writes it."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+    if [[ ! -f "$run_output" ]]; then
+        echo "FAIL: no captured cargo llvm-cov output at ${run_output}; the executed-test count cannot be read. Re-run the sensor so the run output is captured."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+
+    if ! measured="$(
+        awk -v ignore="$IGNORE_RE" '
+            BEGIN { keep = 1 }
+            /^SF:/ {
+                path = substr($0, 4)
+                keep = (path !~ ignore)
+                if (keep) files++
+                else excluded++
+                records++
+            }
+            /^end_of_record/ { keep = 1 }
+            /^(LF|LH|BRF|BRH):/ {
+                if (keep) {
+                    split($0, pair, ":")
+                    if (pair[1] == "LF") lines_found += pair[2]
+                    else if (pair[1] == "LH") lines_hit += pair[2]
+                    else if (pair[1] == "BRF") branches_found += pair[2]
+                    else branches_hit += pair[2]
+                }
+            }
+            END {
+                if (lines_found > 0) line_pct = sprintf("%.2f", 100 * lines_hit / lines_found)
+                else line_pct = "-"
+                if (branches_found > 0) branch_pct = sprintf("%.2f", 100 * branches_hit / branches_found)
+                else branch_pct = "-"
+                printf "%s %s %d %d %d\n", line_pct, branch_pct, files, excluded, records
+            }
+        ' "$lcov"
+    )"; then
+        echo "FAIL: could not parse ${lcov}; the ignore regex '${IGNORE_RE}' must be an awk extended regular expression."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+
+    if [[ -z "$measured" ]]; then
+        echo "FAIL: ${lcov} produced no measurement; the ignore regex '${IGNORE_RE}' may be unusable."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+
+    read -r line_pct branch_pct files excluded records <<< "$measured"
+
+    if [[ "$line_pct" == "-" ]]; then
+        echo "FAIL: the report measured zero lines (${files} file(s) kept, ${excluded} of ${records} excluded); a report with no measured surface has no percentage to judge. Check --ignore-filename-regex and that the instrumented run produced line records."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+
+    tests_run="$(grep -oE '[0-9]+ tests run' "$run_output" 2>/dev/null | tail -n 1 | awk '{print $1}' || true)"
+    if [[ ! "$tests_run" =~ ^[0-9]+$ ]]; then
+        echo "FAIL: could not read the executed-test count from the cargo llvm-cov output (no 'N tests run' summary). Re-run with cargo-nextest installed (cargo install cargo-nextest --locked) so the run reports what it executed."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+    if (( tests_run < MIN_TESTS )); then
+        echo "FAIL: ${tests_run} test(s) executed, below the required minimum of ${MIN_TESTS}; a run that executes too few tests does not measure the suite. Restore the suite, or lower --min-tests / DO_HARNESS_COVERAGE_MIN_TESTS deliberately."
+        echo "FINDINGS: 1"
+        return 1
+    fi
+
+    echo "Coverage surface: ${files} file(s) measured, ${excluded} of ${records} file(s) excluded by the ignore regex, ${tests_run} test(s) executed (minimum ${MIN_TESTS})."
+
+    local pct_int="${line_pct%%.*}"
+    local branch_msg=""
+    if [[ "$branch_pct" != "-" ]]; then
+        branch_msg=", Branch coverage is ${branch_pct}%"
+    fi
+
+    if [[ -z "$pct_int" ]]; then
+        pct_int=0
+    fi
+
+    if (( pct_int < TARGET_PCT )); then
+        local deficit=$(( TARGET_PCT - pct_int ))
+        echo "WARN: Line coverage is ${line_pct}% (target ${TARGET_PCT}%, deficit ${deficit}%)${branch_msg}."
+        echo "FINDINGS: ${deficit}"
+        return 1
+    fi
+
+    echo "check-coverage OK: Line coverage is ${line_pct}% (>= ${TARGET_PCT}%)${branch_msg}."
+    echo "FINDINGS: 0"
+    return 0
+}
+
+SELF_TEST_FAILURES=0
+SELF_TEST_CASES=0
+
+# self_test_case <label> <expected exit> <expected stdout substring> <command...>
+#
+# Runs one fixture case and records a failure when the exit code or the expected
+# text differs. Always returns 0 so `set -e` does not abort the remaining cases.
+self_test_case() {
+    local label="$1" want_exit="$2" want_text="$3"
+    shift 3
+    local output exit_code
+    if output="$("$@" 2>&1)"; then
+        exit_code=0
+    else
+        exit_code=$?
+    fi
+    SELF_TEST_CASES=$((SELF_TEST_CASES + 1))
+    if [[ "$exit_code" != "$want_exit" ]]; then
+        printf 'self-test FAIL [%s]: exit %s, expected %s\n%s\n' "$label" "$exit_code" "$want_exit" "$output" >&2
+        SELF_TEST_FAILURES=$((SELF_TEST_FAILURES + 1))
+        return 0
+    fi
+    if [[ -n "$want_text" && "$output" != *"$want_text"* ]]; then
+        printf 'self-test FAIL [%s]: output does not contain %q\n%s\n' "$label" "$want_text" "$output" >&2
+        SELF_TEST_FAILURES=$((SELF_TEST_FAILURES + 1))
+        return 0
+    fi
+    printf 'self-test ok [%s]\n' "$label"
+    return 0
+}
+
+# Hermetic fixture proof: every rule above gets a report that only the rule can
+# explain, so deleting a rule (a default exclusion, the zero-surface guard, the
+# test-count guard) turns this mode red instead of leaving a green gate that
+# proves nothing.
+run_self_test() {
+    local tmp
+    tmp="$(mktemp -d)"
+    # shellcheck disable=SC2064 # expand now: the local is gone when the trap fires
+    trap "rm -rf '$tmp'" EXIT
+
+    cat > "$tmp/mixed.lcov" <<'LCOV'
+SF:/w/src/lib.rs
+LF:100
+LH:74
+BRF:20
+BRH:13
+end_of_record
+SF:/w/crates/app/tests/it.rs
+LF:50
+LH:50
+end_of_record
+SF:/w/tests/root.rs
+LF:10
+LH:10
+end_of_record
+SF:/w/crates/app/tests/fixtures/data.rs
+LF:5
+LH:5
+end_of_record
+SF:/w/vendor/dep/src/lib.rs
+LF:40
+LH:40
+end_of_record
+SF:/home/me/.cargo/registry/src/index.crates.io-1/dep/src/lib.rs
+LF:20
+LH:20
+end_of_record
+LCOV
+    printf '   Summary [   0.912s] 42 tests run: 42 passed, 0 skipped\n' > "$tmp/run.txt"
+
+    cat > "$tmp/below.lcov" <<'LCOV'
+SF:/w/src/lib.rs
+LF:100
+LH:65
+end_of_record
+LCOV
+
+    cat > "$tmp/at_target.lcov" <<'LCOV'
+SF:/w/src/lib.rs
+LF:10
+LH:7
+end_of_record
+LCOV
+
+    cat > "$tmp/all_excluded.lcov" <<'LCOV'
+SF:/w/tests/only.rs
+LF:10
+LH:10
+end_of_record
+LCOV
+
+    cat > "$tmp/no_lines.lcov" <<'LCOV'
+SF:/w/src/lib.rs
+BRF:20
+BRH:13
+end_of_record
+LCOV
+
+    : > "$tmp/silent.txt"
+
+    # Default surface: 100 measured lines at 74.00%; the five test-only/vendored
+    # records (tests, root tests, fixtures, vendor, registry) are excluded and the
+    # 42 executed tests are read from the run summary.
+    self_test_case "default exclusion" 0 "Coverage surface: 1 file(s) measured, 5 of 6 file(s) excluded by the ignore regex, 42 test(s) executed (minimum 1)." \
+        env DO_HARNESS_COVERAGE_IGNORE= DO_HARNESS_COVERAGE_MIN_TESTS= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt"
+    self_test_case "default percentage" 0 "check-coverage OK: Line coverage is 74.00% (>= 70%), Branch coverage is 65.00%." \
+        env DO_HARNESS_COVERAGE_IGNORE= DO_HARNESS_COVERAGE_MIN_TESTS= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt"
+
+    # Removing the exclusion changes the denominator (225 lines, 88.44%), so a
+    # silently deleted default rule cannot leave both runs identical.
+    self_test_case "flag replaces the default regex" 0 "Coverage surface: 6 file(s) measured, 0 of 6 file(s) excluded by the ignore regex, 42 test(s) executed (minimum 1)." \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt" --ignore-filename-regex '^$'
+    self_test_case "override percentage" 0 "Line coverage is 88.44%" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt" --ignore-filename-regex '^$'
+    self_test_case "env override" 0 "0 of 6 file(s) excluded" \
+        env DO_HARNESS_COVERAGE_IGNORE='^$' bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt"
+
+    # Zero measured surface fails closed rather than printing a percentage.
+    self_test_case "all rows excluded fails closed" 1 "the report measured zero lines" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/all_excluded.lcov" "$tmp/run.txt"
+    self_test_case "no line records fails closed" 1 "the report measured zero lines" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/no_lines.lcov" "$tmp/run.txt"
+
+    # The executed-test guard: unreadable and below-minimum counts both fail.
+    self_test_case "unreadable test count fails closed" 1 "could not read the executed-test count" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/silent.txt"
+    self_test_case "below minimum fails closed" 1 "below the required minimum of 500" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt" --min-tests 500
+
+    # The threshold itself: at target passes, below target reports the deficit.
+    self_test_case "at target passes" 0 "check-coverage OK: Line coverage is 70.00% (>= 70%)." \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/at_target.lcov" "$tmp/run.txt"
+    self_test_case "below target reports the deficit" 1 "WARN: Line coverage is 65.00% (target 70%, deficit 5%)." \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/below.lcov" "$tmp/run.txt"
+    self_test_case "below target keeps the ratchet number" 1 "FINDINGS: 5" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/below.lcov" "$tmp/run.txt"
+
+    if (( SELF_TEST_FAILURES > 0 )); then
+        echo "check-coverage self-test FAILED: ${SELF_TEST_FAILURES} of ${SELF_TEST_CASES} case(s) regressed."
+        return 1
+    fi
+    echo "check-coverage self-test OK: ${SELF_TEST_CASES} case(s) proved."
+    return 0
+}
+
+if [[ "$MODE" == "self-test" ]]; then
+    if run_self_test; then
+        exit 0
+    fi
+    exit 1
+fi
+
+if [[ "$MODE" == "measure" ]]; then
+    if (( ${#MEASURE_ARGS[@]} != 2 )); then
+        echo "check-coverage.sh: measure needs <lcov.info> and <run-output>" >&2
+        exit 2
+    fi
+    if judge_report "${MEASURE_ARGS[0]}" "${MEASURE_ARGS[1]}"; then
+        exit 0
+    fi
+    exit 1
+fi
+
+cd "$TARGET_DIR"
+
 # The proving modes gate on the coverage toolchain before the inventory: the
 # inventory is informational, so a missing cargo-llvm-cov/nextest must report
 # its own pinned FAIL/SKIP message rather than being shadowed by an inventory
@@ -168,8 +526,6 @@ if [[ "$MODE" == "inventory" ]]; then
     exit 0
 fi
 
-TARGET_PCT=70
-
 if ! cov_output="$(cargo llvm-cov nextest --lcov --output-path lcov.info 2>&1)"; then
     echo "$cov_output"
     echo "FAIL: cargo llvm-cov nextest failed (fix the failing test run above, then re-run)."
@@ -183,46 +539,9 @@ if [[ ! -f lcov.info ]]; then
     exit 1
 fi
 
-# `--lcov` prints no TOTAL summary table, so both percentages are derived from
-# the report: LH (lines hit) over LF (lines found), BRH over BRF for branches.
-percentages="$(
-    awk -F: '
-        /^LF:/ { lines_found += $2 }
-        /^LH:/ { lines_hit += $2 }
-        /^BRF:/ { branches_found += $2 }
-        /^BRH:/ { branches_hit += $2 }
-        END {
-            if (lines_found > 0) printf "%.2f ", 100 * lines_hit / lines_found
-            else printf " "
-            if (branches_found > 0) printf "%.2f", 100 * branches_hit / branches_found
-        }
-    ' lcov.info
-)"
-LINE_PCT="${percentages%% *}"
-BRANCH_PCT="${percentages#* }"
+RUN_OUTPUT="$(mktemp)"
+# shellcheck disable=SC2064 # expand now: the trap runs after this scope's locals are gone
+trap "rm -f '$RUN_OUTPUT'" EXIT
+printf '%s\n' "$cov_output" > "$RUN_OUTPUT"
 
-if [[ -z "$LINE_PCT" ]]; then
-    echo "WARN: Could not derive line coverage from lcov.info."
-    echo "FINDINGS: 1"
-    exit 1
-fi
-
-PCT_INT="${LINE_PCT%%.*}"
-if [[ -z "$PCT_INT" ]]; then
-    PCT_INT=0
-fi
-
-BRANCH_MSG=""
-if [[ -n "$BRANCH_PCT" ]]; then
-    BRANCH_MSG=", Branch coverage is ${BRANCH_PCT}%"
-fi
-
-if (( PCT_INT < TARGET_PCT )); then
-    DEFICIT=$(( TARGET_PCT - PCT_INT ))
-    echo "WARN: Line coverage is ${LINE_PCT}% (target ${TARGET_PCT}%, deficit ${DEFICIT}%)${BRANCH_MSG}."
-    echo "FINDINGS: ${DEFICIT}"
-    exit 1
-else
-    echo "check-coverage OK: Line coverage is ${LINE_PCT}% (>= ${TARGET_PCT}%)${BRANCH_MSG}."
-    echo "FINDINGS: 0"
-fi
+judge_report "$PWD/lcov.info" "$RUN_OUTPUT"
