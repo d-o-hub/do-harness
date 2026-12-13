@@ -35,6 +35,23 @@ pub enum ReleaseAction {
         #[arg(long, value_name = "TAG[,TAG]")]
         published: Option<String>,
     },
+    /// Report whether a derived bump clears the batch threshold: the gate the
+    /// release workflow consumes before it opens a proposal.
+    Eligible {
+        /// Commits that count toward the batch threshold (`release_worthy` in
+        /// `release next`).
+        #[arg(value_name = "RELEASE_WORTHY")]
+        release_worthy: String,
+        /// The derived bump: `major`, `minor`, or `patch`.
+        #[arg(value_name = "BUMP")]
+        bump: String,
+        /// Bypass the batch threshold.
+        #[arg(long)]
+        force: bool,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
     /// Compose, validate, and seed the `GitHub` Release body.
     Notes {
         #[command(subcommand)]

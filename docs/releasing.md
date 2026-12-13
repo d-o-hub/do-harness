@@ -224,11 +224,13 @@ version. The batch threshold controls when to open a proposal.
 | an internal rename (tests, docs, plans, examples, scripts, vendor) | nothing on its own |
 
 The derivation is also shipped in the binary: `do-harness release status` reports
-the same facts as `key=value` lines and `do-harness release next --format json`
-as one JSON object, both reading only git and the workspace manifest, with
-`--published` as the same input the script takes. That is the surface adopters
+the same facts as `key=value` lines, `do-harness release next --format json` as
+one JSON object, and `do-harness release eligible <release_worthy> <bump>
+[--force]` answers the batch-threshold question the workflow asks next — all of
+them reading only git and the workspace manifest, with `--published` as the same
+input the script takes. That is the surface adopters
 get — the policy above without the script. `scripts/release-manager.sh` remains
-the reference for `prepare` and `eligible`, which are not ported yet, and
+the reference for `prepare`, which is not ported yet, and
 `crates/do-harness/tests/release_derive.rs` drives both implementations over one
 fixture repository and requires byte-identical output, so the two cannot drift
 apart while both exist.

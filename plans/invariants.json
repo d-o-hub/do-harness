@@ -578,7 +578,7 @@
           },
           {
             "sensor": "release-manager",
-            "native_target": "do-harness release status/next (#679, ported and parity-pinned); prepare and eligible remain in the script",
+            "native_target": "do-harness release status/next/eligible (#679, ported and parity-pinned); prepare remains in the script",
             "status": "planned"
           },
           {
@@ -707,9 +707,9 @@
     "category": "supply-chain"
   },
   {
-    "invariant": "The release derivation ships in the binary (do-harness release status, do-harness release next) and scripts/release-manager.sh stays the reference only for the unported prepare and eligible steps; while both exist, their derivation output is required to be byte-identical on one fixture repository",
-    "rationale": "The version a merge cuts is a pure function of git history and the conventional-commit rules, so an adopter should get this repository's policy - the pending-release gate, the rename hold, the 0.y.z and 0.0.x rules, and the batch threshold hardened through plans/release-reliability.md - without forking a 1.4k-line POSIX script, which AGENTS.md says is never a capability's delivery surface; shipping it changes the boundary plans/distribution-epic.md recorded (release policy here, CI wiring to adopters) because the policy itself is now adoptable. Keeping the script for prepare and eligible is deliberate rather than inertia: the manifest sweep is configuration that has not been designed yet (issue #679 asks for a [release] section in do-harness.toml), so a second implementation would have to duplicate a hard-coded file list that no adopter shares. The parity fixtures in crates/do-harness/tests/release_derive.rs are what make the overlap safe: they rebuild the script's --self-test history on a scratch repository and require identical stdout from both, so a policy edit on one side that the other misses fails CI instead of deciding a version silently.",
-    "sensor": "cargo test -p do-harness --test release_derive (parity against scripts/release-manager.sh status + next, both formats) and bash scripts/release-manager.sh --self-test (release-manager sensor)",
+    "invariant": "The release derivation and its gate ship in the binary (do-harness release status, do-harness release next, do-harness release eligible) and scripts/release-manager.sh stays the reference only for the unported prepare step; while both exist, their derivation output is required to be byte-identical on one fixture repository",
+    "rationale": "The version a merge cuts is a pure function of git history and the conventional-commit rules, so an adopter should get this repository's policy - the pending-release gate, the rename hold, the 0.y.z and 0.0.x rules, and the batch threshold hardened through plans/release-reliability.md - without forking a 1.4k-line POSIX script, which AGENTS.md says is never a capability's delivery surface; shipping it changes the boundary plans/distribution-epic.md recorded (release policy here, CI wiring to adopters) because the policy itself is now adoptable. Keeping the script for prepare is deliberate rather than inertia: the manifest sweep is configuration that has not been designed yet (issue #679 asks for a [release] section in do-harness.toml), so a second implementation would have to duplicate a hard-coded file list that no adopter shares, and shipping a guessed schema would be a contract change adopters have to migrate away from. The parity fixtures in crates/do-harness/tests/release_derive.rs are what make the overlap safe: they rebuild the script's --self-test history on a scratch repository and require identical stdout from both, so a policy edit on one side that the other misses fails CI instead of deciding a version silently.",
+    "sensor": "cargo test -p do-harness --test release_derive (parity against scripts/release-manager.sh status, next in both formats, and the eligible matrix) and bash scripts/release-manager.sh --self-test (release-manager sensor)",
     "category": "distribution"
   }
 ]
