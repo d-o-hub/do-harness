@@ -201,7 +201,7 @@ impl Config {
     ///
     /// The check is fail-closed in the same spirit as the parser: a target that
     /// names no path, a kind without the field it rewrites, a field its kind
-    /// never reads, an absolute or escaping path, and an empty command are all
+    /// never reads, a rooted or escaping path, and an empty command are all
     /// configuration errors rather than silent no-ops.
     fn validate_release(&self) -> Result<()> {
         for target in &self.release.targets {
@@ -213,9 +213,9 @@ impl Config {
                 if path.trim().is_empty() {
                     anyhow::bail!("a [release] target declares an empty path");
                 }
-                if candidate.is_absolute() {
+                if candidate.has_root() {
                     anyhow::bail!(
-                        "[release] target '{path}' is absolute; paths are repository-relative"
+                        "[release] target '{path}' is absolute or rooted; paths are repository-relative"
                     );
                 }
                 if candidate
