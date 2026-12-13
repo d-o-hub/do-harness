@@ -19,7 +19,7 @@ pub const DRIFT_HELP: &str = "Manifest format (.agents/skills-manifest.toml):
   [[skills]]
   name = \"private-data\"
   path = \".agents/skills/private-data\"
-  upstream = \"d-o-hub/do-harness\"
+  upstream = \"OWNER/REPO\"
   commit = \"<40-hex commit>\"   # provenance anchor
   content_sha256 = \"<64-hex>\"  # digest of the managed tree
 
