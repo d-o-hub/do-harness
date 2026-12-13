@@ -13,15 +13,16 @@ pub use super::trace_action::TraceAction;
 #[derive(Debug, Args)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct CleanupArgs {
-    /// Reclaim provably-landed worktree checkouts instead of build output
-    /// (dry run by default; `--apply` acts only on landed-work evidence).
+    /// Checkout pass: reclaim provably-landed worktree checkouts instead of
+    /// build output (dry run by default; `--apply` acts on landed work).
     #[arg(long)]
     pub worktrees: bool,
-    /// Reclaim checkout directories of this repository that the worktree
-    /// registry no longer lists (dry run by default; `--apply` acts).
+    /// Checkout pass: reclaim checkout directories of this repository that the
+    /// worktree registry no longer lists (dry run by default; `--apply` acts).
     #[arg(long)]
     pub orphans: bool,
-    /// Extra directory to scan for orphaned checkouts (repeatable).
+    /// `--orphans` only: extra directory to scan for orphaned checkouts
+    /// (repeatable).
     #[arg(
         long = "scan-root",
         value_name = "PATH",
@@ -29,23 +30,27 @@ pub struct CleanupArgs {
         action = clap::ArgAction::Append
     )]
     pub scan_root: Vec<PathBuf>,
-    /// Directory that receives each removed checkout's rescue pack.
+    /// `--orphans` only: directory that receives each removed checkout's
+    /// rescue pack.
     #[arg(long, value_name = "PATH", value_hint = ValueHint::DirPath)]
     pub rescue: Option<PathBuf>,
-    /// Act on the reported verdicts (checkout reclamation only).
+    /// Checkout passes only: act on the reported verdicts.
     #[arg(long)]
     pub apply: bool,
-    /// Also drop the checkouts of clean, local-only branches, keeping every
-    /// branch ref (checkout reclamation only).
+    /// Checkout passes only: also drop the checkouts of clean, local-only
+    /// branches, keeping every branch ref.
     #[arg(long)]
     pub unmerged_checkouts: bool,
-    /// Comparison ref for the landed-work evidence (default `origin/main`).
+    /// `--worktrees` only: comparison ref for the landed-work evidence
+    /// (default `origin/main`).
     #[arg(long, value_name = "REF", requires = "worktrees")]
     pub base: Option<String>,
-    /// Retain the N most recently used eligible build trees.
+    /// Build cleanup only: retain the N most recently used eligible build
+    /// trees.
     #[arg(long, value_name = "N")]
     pub keep: Option<usize>,
-    /// Restrict to this worktree (repeatable); default: every linked worktree.
+    /// Build cleanup only: restrict to this worktree (repeatable); default:
+    /// every linked worktree.
     #[arg(
         long,
         value_name = "PATH",
@@ -53,7 +58,8 @@ pub struct CleanupArgs {
         action = clap::ArgAction::Append
     )]
     pub worktree: Vec<PathBuf>,
-    /// A redirected build tree to consider alongside `<worktree>/target`.
+    /// Build cleanup only: a redirected build tree to consider alongside
+    /// `<worktree>/target`.
     #[arg(
         long,
         value_name = "PATH",
@@ -61,10 +67,12 @@ pub struct CleanupArgs {
         action = clap::ArgAction::Append
     )]
     pub target_dir: Vec<PathBuf>,
-    /// Permit a build tree outside the worktree it belongs to.
+    /// Build cleanup only: permit a build tree outside the worktree it belongs
+    /// to.
     #[arg(long)]
     pub include_shared: bool,
-    /// Clean even when the merge proof is unavailable (documented risk).
+    /// Build cleanup only: clean even when the merge proof is unavailable
+    /// (documented risk).
     #[arg(long)]
     pub optimistic: bool,
     /// Output format.

@@ -2033,23 +2033,23 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (cleanup)
 _arguments "${_arguments_options[@]}" : \
-'*--scan-root=[Extra directory to scan for orphaned checkouts (repeatable)]:PATH:_files -/' \
-'--rescue=[Directory that receives each removed checkout'\''s rescue pack]:PATH:_files -/' \
-'--base=[Comparison ref for the landed-work evidence (default \`origin/main\`)]:REF:_default' \
-'--keep=[Retain the N most recently used eligible build trees]:N:_default' \
-'*--worktree=[Restrict to this worktree (repeatable); default\: every linked worktree]:PATH:_files -/' \
-'*--target-dir=[A redirected build tree to consider alongside \`<worktree>/target\`]:PATH:_files -/' \
+'*--scan-root=[\`--orphans\` only\: extra directory to scan for orphaned checkouts (repeatable)]:PATH:_files -/' \
+'--rescue=[\`--orphans\` only\: directory that receives each removed checkout'\''s rescue pack]:PATH:_files -/' \
+'--base=[\`--worktrees\` only\: comparison ref for the landed-work evidence (default \`origin/main\`)]:REF:_default' \
+'--keep=[Build cleanup only\: retain the N most recently used eligible build trees]:N:_default' \
+'*--worktree=[Build cleanup only\: restrict to this worktree (repeatable); default\: every linked worktree]:PATH:_files -/' \
+'*--target-dir=[Build cleanup only\: a redirected build tree to consider alongside \`<worktree>/target\`]:PATH:_files -/' \
 '--format=[Output format]:FORMAT:((text\:"Human-readable text output"
 json\:"Machine-readable JSON output"))' \
 '--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
 '--config=[Explicit path to do-harness.toml]:FILE:_files' \
 '--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
-'--worktrees[Reclaim provably-landed worktree checkouts instead of build output (dry run by default; \`--apply\` acts only on landed-work evidence)]' \
-'--orphans[Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; \`--apply\` acts)]' \
-'--apply[Act on the reported verdicts (checkout reclamation only)]' \
-'--unmerged-checkouts[Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)]' \
-'--include-shared[Permit a build tree outside the worktree it belongs to]' \
-'--optimistic[Clean even when the merge proof is unavailable (documented risk)]' \
+'--worktrees[Checkout pass\: reclaim provably-landed worktree checkouts instead of build output (dry run by default; \`--apply\` acts on landed work)]' \
+'--orphans[Checkout pass\: reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; \`--apply\` acts)]' \
+'--apply[Checkout passes only\: act on the reported verdicts]' \
+'--unmerged-checkouts[Checkout passes only\: also drop the checkouts of clean, local-only branches, keeping every branch ref]' \
+'--include-shared[Build cleanup only\: permit a build tree outside the worktree it belongs to]' \
+'--optimistic[Build cleanup only\: clean even when the merge proof is unavailable (documented risk)]' \
 '-q[Suppress PASS/WARN verdict lines and the success footer]' \
 '--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
 '--dry-run[Dry run without side effects]' \
@@ -3771,7 +3771,7 @@ _do-harness_commands() {
 'learn:Draft skill/guide updates from sensors that keep firing (never applies them)' \
 'overlap:Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)' \
 'maintenance:Prune old beats and compact the state database' \
-'cleanup:Reclaim the build output of provably merged, idle worktrees' \
+'cleanup:Reclaim build output, checkout worktrees, or orphaned checkouts' \
 'release:Release tooling\: derive the next version, and compose, validate, and seed the \`GitHub\` Release body' \
 'docs:Verify the CLI-generated documentation blocks; \`--write\` rewrites them' \
 'invariants:Guard the architecture decision record (\`plans/invariants.json\`)' \
@@ -4132,7 +4132,7 @@ _do-harness__subcmd__help_commands() {
 'learn:Draft skill/guide updates from sensors that keep firing (never applies them)' \
 'overlap:Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)' \
 'maintenance:Prune old beats and compact the state database' \
-'cleanup:Reclaim the build output of provably merged, idle worktrees' \
+'cleanup:Reclaim build output, checkout worktrees, or orphaned checkouts' \
 'release:Release tooling\: derive the next version, and compose, validate, and seed the \`GitHub\` Release body' \
 'docs:Verify the CLI-generated documentation blocks; \`--write\` rewrites them' \
 'invariants:Guard the architecture decision record (\`plans/invariants.json\`)' \

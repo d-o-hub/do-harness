@@ -352,11 +352,18 @@ pub enum Command {
         #[arg(long, value_name = "N", default_value_t = 20)]
         keep_per_task: i64,
     },
-    /// Reclaim the build output of provably merged, idle worktrees.
+    /// Reclaim build output, checkout worktrees, or orphaned checkouts.
     ///
     /// A candidate is reclaimed only when its branch is provably merged into
     /// the fetched `origin/main` and nothing is using its build tree. A safety
     /// refusal is reported and left untouched; an unprovable candidate exits 1.
+    ///
+    /// One pass per invocation:
+    ///   cleanup [--keep N] [--worktree PATH] [--target-dir PATH]
+    ///           [--include-shared] [--optimistic]
+    ///   cleanup --worktrees [--base REF] [--unmerged-checkouts] [--apply]
+    ///   cleanup --orphans [--scan-root PATH] [--rescue PATH]
+    ///           [--unmerged-checkouts] [--apply]
     Cleanup(CleanupArgs),
     /// Release tooling: derive the next version, and compose, validate, and
     /// seed the `GitHub` Release body.

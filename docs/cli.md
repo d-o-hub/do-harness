@@ -1781,18 +1781,18 @@ retained in full locally (it is small) but CI only uploads the current
 
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
-| `--worktrees` | no | — | — | Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence) |
-| `--orphans` | no | — | — | Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts) |
-| `--scan-root <PATH>` (repeatable) | no | — | — | Extra directory to scan for orphaned checkouts (repeatable) |
-| `--rescue <PATH>` | no | — | — | Directory that receives each removed checkout's rescue pack |
-| `--apply` | no | — | — | Act on the reported verdicts (checkout reclamation only) |
-| `--unmerged-checkouts` | no | — | — | Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only) |
-| `--base <REF>` | no | — | — | Comparison ref for the landed-work evidence (default `origin/main`) |
-| `--keep <N>` | no | — | — | Retain the N most recently used eligible build trees |
-| `--worktree <PATH>` (repeatable) | no | — | — | Restrict to this worktree (repeatable); default: every linked worktree |
-| `--target-dir <PATH>` (repeatable) | no | — | — | A redirected build tree to consider alongside `<worktree>/target` |
-| `--include-shared` | no | — | — | Permit a build tree outside the worktree it belongs to |
-| `--optimistic` | no | — | — | Clean even when the merge proof is unavailable (documented risk) |
+| `--worktrees` | no | — | — | Checkout pass: reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts on landed work) |
+| `--orphans` | no | — | — | Checkout pass: reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts) |
+| `--scan-root <PATH>` (repeatable) | no | — | — | `--orphans` only: extra directory to scan for orphaned checkouts (repeatable) |
+| `--rescue <PATH>` | no | — | — | `--orphans` only: directory that receives each removed checkout's rescue pack |
+| `--apply` | no | — | — | Checkout passes only: act on the reported verdicts |
+| `--unmerged-checkouts` | no | — | — | Checkout passes only: also drop the checkouts of clean, local-only branches, keeping every branch ref |
+| `--base <REF>` | no | — | — | `--worktrees` only: comparison ref for the landed-work evidence (default `origin/main`) |
+| `--keep <N>` | no | — | — | Build cleanup only: retain the N most recently used eligible build trees |
+| `--worktree <PATH>` (repeatable) | no | — | — | Build cleanup only: restrict to this worktree (repeatable); default: every linked worktree |
+| `--target-dir <PATH>` (repeatable) | no | — | — | Build cleanup only: a redirected build tree to consider alongside `<worktree>/target` |
+| `--include-shared` | no | — | — | Build cleanup only: permit a build tree outside the worktree it belongs to |
+| `--optimistic` | no | — | — | Build cleanup only: clean even when the merge proof is unavailable (documented risk) |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 <!-- END GENERATED: cli-contract cleanup -->
 Reclaim the build output of worktrees that are provably disposable.
@@ -1844,6 +1844,12 @@ reached through a symlink are never touched.
 - `--optimistic`: reclaim when the merge proof or the liveness probe is
   unavailable, accepting the documented risk.
 
+The flags belong to one pass. `--keep`, `--worktree`, `--target-dir`,
+`--include-shared` and `--optimistic` select build trees, so either checkout
+pass rejects them with a usage error (exit `2`) naming the flag and the pass
+before it reads the registry or removes anything: silently dropping
+`--worktree` would widen a one-checkout request to every eligible checkout.
+
 ### `cleanup --worktrees`
 
 Reclaim the *checkouts* of branches whose work already landed — the half the
@@ -1872,7 +1878,7 @@ author knows whether the work is abandoned.
 Exit `0` when the report was produced (a kept or skipped worktree is a
 verdict, not an error); `1` when an `--apply` removal failed and every failed
 worktree was kept; `2` when the base ref or the worktree registry cannot be
-read.
+read, or when a build-cleanup flag is supplied.
 
 Exit codes: `0` when every eligible candidate was cleaned — a safety refusal is
 not an error; `1` when a candidate was skipped for an error-class reason
