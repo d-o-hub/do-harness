@@ -1584,6 +1584,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
             cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
             cand eligible 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
+            cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1622,6 +1623,21 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
             cand --force 'Bypass the batch threshold'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;prepare'= {
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --no-lock 'Skip the declared lockfile step'
+            cand --no-man 'Skip the declared generated-artifact step'
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand --dry-run 'Dry run without side effects'
@@ -1726,6 +1742,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
             cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
             cand eligible 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
+            cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1734,6 +1751,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;help;next'= {
         }
         &'do-harness;release;help;eligible'= {
+        }
+        &'do-harness;release;help;prepare'= {
         }
         &'do-harness;release;help;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
@@ -2464,6 +2483,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
             cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
             cand eligible 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
+            cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
         }
         &'do-harness;help;release;status'= {
@@ -2471,6 +2491,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;next'= {
         }
         &'do-harness;help;release;eligible'= {
+        }
+        &'do-harness;help;release;prepare'= {
         }
         &'do-harness;help;release;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'

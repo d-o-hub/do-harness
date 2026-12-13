@@ -12,12 +12,17 @@
 pub mod derive;
 pub mod eligible;
 pub mod notes;
+mod prepare;
+mod version;
+
+use prepare::PrepareOptions;
 
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
 use crate::cli::{NotesAction, ReleaseAction};
+use crate::config::ReleaseConfig;
 use crate::report::Format;
 
 /// Dispatches a `release` action.
@@ -26,7 +31,12 @@ use crate::report::Format;
 ///
 /// Returns the compose/check/seed failure verbatim; the caller classifies it
 /// (exit 1) rather than the command deciding its own exit code.
-pub fn run(root: &Path, action: ReleaseAction) -> Result<()> {
+pub fn run(
+    root: &Path,
+    action: ReleaseAction,
+    release: Option<&ReleaseConfig>,
+    dry_run: bool,
+) -> Result<()> {
     let action = match action {
         ReleaseAction::Status {
             reference,
@@ -53,6 +63,22 @@ pub fn run(root: &Path, action: ReleaseAction) -> Result<()> {
         } => {
             let verdict = eligible::eligible(&release_worthy, &bump, force)?;
             print!("{}", eligible::render(verdict, format));
+            return Ok(());
+        }
+        ReleaseAction::Prepare {
+            target,
+            format,
+            no_lock,
+            no_man,
+        } => {
+            let config = release.cloned().unwrap_or_default();
+            let options = PrepareOptions {
+                dry_run,
+                no_lock,
+                no_man,
+            };
+            let outcome = prepare::prepare(root, &target, &config, options)?;
+            print!("{}", outcome.render(format));
             return Ok(());
         }
         ReleaseAction::Notes { action } => action,

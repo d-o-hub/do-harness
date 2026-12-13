@@ -1,4 +1,5 @@
 //! Configuration validation and resource policy migration guards.
+use super::release::ReleaseTargetKind;
 use super::{Config, SUPPORTED_LANGUAGES, SensorSeverity};
 use anyhow::{Context, Result};
 
@@ -23,6 +24,7 @@ impl Config {
                 );
             }
         }
+        self.validate_release()?;
         let known: Vec<&str> = self
             .effective_sensors()
             .iter()
@@ -192,4 +194,82 @@ fn validate_globs(sensor: &str, field: &str, patterns: &[String]) -> Result<()> 
         .build()
         .with_context(|| format!("sensor '{sensor}' has unusable {field} patterns"))?;
     Ok(())
+}
+
+impl Config {
+    /// Rejects a `[release]` table whose targets cannot do what they claim.
+    ///
+    /// The check is fail-closed in the same spirit as the parser: a target that
+    /// names no path, a kind without the field it rewrites, a field its kind
+    /// never reads, an absolute or escaping path, and an empty command are all
+    /// configuration errors rather than silent no-ops.
+    fn validate_release(&self) -> Result<()> {
+        for target in &self.release.targets {
+            if target.path.is_empty() {
+                anyhow::bail!("a [release] target declares no path");
+            }
+            for path in target.path.iter() {
+                let candidate = std::path::Path::new(path);
+                if path.trim().is_empty() {
+                    anyhow::bail!("a [release] target declares an empty path");
+                }
+                if candidate.is_absolute() {
+                    anyhow::bail!(
+                        "[release] target '{path}' is absolute; paths are repository-relative"
+                    );
+                }
+                if candidate
+                    .components()
+                    .any(|component| component == std::path::Component::ParentDir)
+                {
+                    anyhow::bail!(
+                        "[release] target '{path}' escapes the repository; use a relative path"
+                    );
+                }
+            }
+            if matches!(target.kind, ReleaseTargetKind::CargoDependencyPin)
+                && target.keys.is_empty()
+            {
+                anyhow::bail!(
+                    "[release] target '{}' is cargo-dependency-version without any keys",
+                    target.path.iter().next().cloned().unwrap_or_default()
+                );
+            }
+            if matches!(target.kind, ReleaseTargetKind::TextPin) && target.match_prefix.is_none() {
+                anyhow::bail!(
+                    "[release] target '{}' is text-version without `match`",
+                    target.path.iter().next().cloned().unwrap_or_default()
+                );
+            }
+            if !matches!(target.kind, ReleaseTargetKind::CargoDependencyPin)
+                && !matches!(target.kind, ReleaseTargetKind::JsonField)
+                && !target.keys.is_empty()
+            {
+                anyhow::bail!(
+                    "[release] target '{}' sets `keys`, which kind {} never reads",
+                    target.path.iter().next().cloned().unwrap_or_default(),
+                    target.kind.as_str()
+                );
+            }
+            if !matches!(target.kind, ReleaseTargetKind::TextPin) && target.match_prefix.is_some() {
+                anyhow::bail!(
+                    "[release] target '{}' sets `match`, which kind {} never reads",
+                    target.path.iter().next().cloned().unwrap_or_default(),
+                    target.kind.as_str()
+                );
+            }
+        }
+        for (label, step) in [
+            ("lockfile", self.release.lockfile.as_ref()),
+            ("man-page", self.release.man_page.as_ref()),
+        ] {
+            let Some(step) = step else {
+                continue;
+            };
+            if step.command.is_empty() || step.command.first().is_some_and(String::is_empty) {
+                anyhow::bail!("the [release] {label} command names no program");
+            }
+        }
+        Ok(())
+    }
 }

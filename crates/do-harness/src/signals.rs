@@ -120,6 +120,7 @@ mod tests {
             contract_version: None,
             pr: crate::pr::author_policy::PrConfig::default(),
             generated_paths: Vec::new(),
+            release: crate::config::ReleaseConfig::default(),
             language: None,
             hooks: crate::config::HooksConfig::default(),
             env: std::collections::BTreeMap::new(),

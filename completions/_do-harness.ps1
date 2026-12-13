@@ -1736,6 +1736,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives')
             [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads')
             [CompletionResult]::new('eligible', 'eligible', [CompletionResultType]::ParameterValue, 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal')
+            [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1777,6 +1778,22 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
             [CompletionResult]::new('--force', '--force', [CompletionResultType]::ParameterName, 'Bypass the batch threshold')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;prepare' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--no-lock', '--no-lock', [CompletionResultType]::ParameterName, 'Skip the declared lockfile step')
+            [CompletionResult]::new('--no-man', '--no-man', [CompletionResultType]::ParameterName, 'Skip the declared generated-artifact step')
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
@@ -1893,6 +1910,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives')
             [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads')
             [CompletionResult]::new('eligible', 'eligible', [CompletionResultType]::ParameterValue, 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal')
+            [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1904,6 +1922,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;release;help;eligible' {
+            break
+        }
+        'do-harness;release;help;prepare' {
             break
         }
         'do-harness;release;help;notes' {
@@ -2769,6 +2790,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives')
             [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads')
             [CompletionResult]::new('eligible', 'eligible', [CompletionResultType]::ParameterValue, 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal')
+            [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
             break
         }
@@ -2779,6 +2801,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;release;eligible' {
+            break
+        }
+        'do-harness;help;release;prepare' {
             break
         }
         'do-harness;help;release;notes' {
