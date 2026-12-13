@@ -5013,7 +5013,7 @@
     },
     {
       "path": "cleanup",
-      "about": "Reclaim the build output of provably merged, idle worktrees",
+      "about": "Reclaim build output, checkout worktrees, or orphaned checkouts",
       "usage": "do-harness cleanup [OPTIONS]",
       "aliases": [],
       "args": [
@@ -5030,7 +5030,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts only on landed-work evidence)",
+          "help": "Checkout pass: reclaim provably-landed worktree checkouts instead of build output (dry run by default; `--apply` acts on landed work)",
           "index": null
         },
         {
@@ -5046,7 +5046,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts)",
+          "help": "Checkout pass: reclaim checkout directories of this repository that the worktree registry no longer lists (dry run by default; `--apply` acts)",
           "index": null
         },
         {
@@ -5062,7 +5062,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Extra directory to scan for orphaned checkouts (repeatable)",
+          "help": "`--orphans` only: extra directory to scan for orphaned checkouts (repeatable)",
           "index": null
         },
         {
@@ -5078,7 +5078,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Directory that receives each removed checkout's rescue pack",
+          "help": "`--orphans` only: directory that receives each removed checkout's rescue pack",
           "index": null
         },
         {
@@ -5094,7 +5094,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Act on the reported verdicts (checkout reclamation only)",
+          "help": "Checkout passes only: act on the reported verdicts",
           "index": null
         },
         {
@@ -5110,7 +5110,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Also drop the checkouts of clean, local-only branches, keeping every branch ref (checkout reclamation only)",
+          "help": "Checkout passes only: also drop the checkouts of clean, local-only branches, keeping every branch ref",
           "index": null
         },
         {
@@ -5126,7 +5126,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Comparison ref for the landed-work evidence (default `origin/main`)",
+          "help": "`--worktrees` only: comparison ref for the landed-work evidence (default `origin/main`)",
           "index": null
         },
         {
@@ -5142,7 +5142,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Retain the N most recently used eligible build trees",
+          "help": "Build cleanup only: retain the N most recently used eligible build trees",
           "index": null
         },
         {
@@ -5158,7 +5158,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "Restrict to this worktree (repeatable); default: every linked worktree",
+          "help": "Build cleanup only: restrict to this worktree (repeatable); default: every linked worktree",
           "index": null
         },
         {
@@ -5174,7 +5174,7 @@
           "takes_value": true,
           "default_values": [],
           "possible_values": [],
-          "help": "A redirected build tree to consider alongside `<worktree>/target`",
+          "help": "Build cleanup only: a redirected build tree to consider alongside `<worktree>/target`",
           "index": null
         },
         {
@@ -5190,7 +5190,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Permit a build tree outside the worktree it belongs to",
+          "help": "Build cleanup only: permit a build tree outside the worktree it belongs to",
           "index": null
         },
         {
@@ -5206,7 +5206,7 @@
           "takes_value": false,
           "default_values": [],
           "possible_values": [],
-          "help": "Clean even when the merge proof is unavailable (documented risk)",
+          "help": "Build cleanup only: clean even when the merge proof is unavailable (documented risk)",
           "index": null
         },
         {
