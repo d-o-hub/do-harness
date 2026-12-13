@@ -113,10 +113,13 @@ jobs:
         run: |
           channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
-      # `prepare` runs cargo twice: `cargo metadata` to bring `Cargo.lock` in
-      # step with the bump, and `cargo run -- man man` to regenerate the page
-      # whose header announces the semver (the `man_sync` guard fails the tag
-      # otherwise). Both need the pinned toolchain, not the runner's default.
+      # The gate *is* the binary now: the derivation and the bump are
+      # `do-harness release next|eligible|prepare`, so this job builds the commit
+      # it is releasing rather than a published predecessor (bootstrap problem).
+      # `prepare`'s declared steps need the toolchain too: its lockfile step runs
+      # `cargo metadata` to bring `Cargo.lock` in step with the bump, and its
+      # man-page step regenerates the page whose header announces the semver (the
+      # `man_sync` guard fails the tag otherwise).
       #
       # dtolnay/rust-toolchain@master (SHA within master history per action docs)
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
@@ -125,7 +128,17 @@ jobs:
       # Swatinem/rust-cache@v2
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          key: auto-release-prepare-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          # One key for both jobs so the second build restores the first's
+          # artifacts from the previous gate instead of paying for a cold tree.
+          key: auto-release-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - name: Build the harness CLI this gate runs
+        # `$GITHUB_PATH` applies to the steps *after* this one, which is where
+        # both the direct calls and `prepare`'s declared `do-harness man man` step
+        # resolve it from.
+        run: |
+          set -euo pipefail
+          cargo build -p do-harness --bin do-harness
+          printf '%s\n' "$PWD/target/debug" >> "$GITHUB_PATH"
       - name: Derive the next version
         id: derive
         env:
@@ -147,7 +160,7 @@ jobs:
           # "nothing has published" a fact, which holds the derivation instead of
           # proposing a version on top of an unfinished release — how `v0.3.2`
           # was once proposed while `v0.3.1` had no npm package and no Release.
-          base="$(bash scripts/release-manager.sh next --format json)"
+          base="$(do-harness release next --format json)"
           basis="$(printf '%s' "$base" | jq -r '.basis')"
           published=""
           if [ -n "$basis" ] && [ "$basis" != "none" ]; then
@@ -165,7 +178,7 @@ jobs:
               echo "$basis has no completion receipt yet: its release is unfinished, so no version is proposed on top of it"
             fi
           fi
-          report="$(bash scripts/release-manager.sh next --published "$published" --format json)"
+          report="$(do-harness release next --published "$published" --format json)"
           printf '%s\n' "$report"
           # `$GITHUB_OUTPUT` is not a shell variable: a field written there is
           # readable by later steps and *not* by this one. The first version of
@@ -189,12 +202,12 @@ jobs:
               if [ "$FORCE_RELEASE" = true ]; then
                 eligibility_args+=(--force)
               fi
-              eligible="$(bash scripts/release-manager.sh eligible "${eligibility_args[@]}")"
+              eligible="$(do-harness release eligible "${eligibility_args[@]}")"
               ;;
             none | pending | pending-release | held-rename)
               ;;
             *)
-              echo "unknown release-manager bump: $bump" >&2
+              echo "unknown release-derivation bump: $bump" >&2
               exit 1
               ;;
           esac
@@ -214,7 +227,7 @@ jobs:
         if: steps.derive.outputs.eligible == 'true'
         run: |
           set -euo pipefail
-          bash scripts/release-manager.sh prepare "${{ steps.derive.outputs.next }}"
+          do-harness release prepare "${{ steps.derive.outputs.next }}"
           # The curated release-notes header for this version, seeded as a copy of
           # the template so the published body is unchanged unless a maintainer
           # edits it during review. It has to be in *this* commit: the `release`
@@ -237,8 +250,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # The only derivation output sourced from git refs rather than from the
-          # script's own enum/arithmetic, so it reaches the shell through the
-          # environment. `release-manager.sh` already constrains it to
+          # command's own enum/arithmetic, so it reaches the shell through the
+          # environment. `do-harness release next` already constrains it to
           # `v<digits>.<digits>.<digits>`, but a value read from the repository
           # does not belong inside the script text (the same rule
           # `.github/workflows/contributor-check.yml` states for its inputs).
@@ -364,7 +377,7 @@ jobs:
           #
           # Only branches this workflow could have pushed are touched. The
           # pattern is therefore tightened from `release/v*` to the shape
-          # `release-manager.sh next` produces (`release/v<major>.<minor>.<patch>`),
+          # `do-harness release next` produces (`release/v<major>.<minor>.<patch>`),
           # so a human branch such as `release/v2-docs` is never closed here.
           #
           # One page, bound at 100: the bound only matters in a repository with
@@ -400,7 +413,7 @@ jobs:
 
   ship:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     # A successful main gate is the release decision; a manual dispatch is the
     # same decision made on purpose after the exact-SHA assertion below.
     if: >-
@@ -449,6 +462,29 @@ jobs:
               exit 1
             }
           fi
+      - name: Resolve pinned toolchain
+        id: toolchain
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      # dtolnay/rust-toolchain@master (SHA within master history per action docs)
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      # Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          # One key for both jobs so the second build restores the first's
+          # artifacts from the previous gate instead of paying for a cold tree.
+          key: auto-release-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      - name: Build the harness CLI this gate runs
+        # `ship` decides *whether* to release from the same derivation the
+        # `prepare` job used, so it needs the binary too: the artifact a release
+        # publishes cannot be downloaded into the job that decides to publish it.
+        run: |
+          set -euo pipefail
+          cargo build -p do-harness --bin do-harness
+          printf '%s\n' "$PWD/target/debug" >> "$GITHUB_PATH"
       - name: Dispatch the release for an untagged, receipted version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -460,7 +496,7 @@ jobs:
         # deterministic failure cannot change.
         run: |
           set -euo pipefail
-          report_base="$(bash scripts/release-manager.sh next --format json)"
+          report_base="$(do-harness release next --format json)"
           basis="$(printf '%s' "$report_base" | jq -r '.basis')"
           published=""
           if [ -n "$basis" ] && [ "$basis" != "none" ]; then
@@ -473,7 +509,7 @@ jobs:
             fi
             published="$settled"
           fi
-          report="$(bash scripts/release-manager.sh next --published "$published" --format json)"
+          report="$(do-harness release next --published "$published" --format json)"
           bump="$(printf '%s' "$report" | jq -r '.bump')"
           version="$(printf '%s' "$report" | jq -r '.current')"
           case "$bump" in
