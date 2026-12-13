@@ -13,7 +13,7 @@
 mod fixture;
 mod support;
 
-use fixture::{Fixture, SEED, manifest};
+use fixture::{Fixture, SEED, eligible_args, manifest};
 
 #[test]
 fn every_commit_class_maps_to_its_bump() {
@@ -299,6 +299,115 @@ fn the_guards_fail_closed_and_never_read_as_a_bump() {
         stderr.contains("cannot read [workspace.package].version"),
         "the refusal must name the missing key: {stderr}"
     );
+}
+
+/// Counts on both sides of the batch threshold, plus the boundary itself.
+const COUNTS: [&str; 6] = ["0", "1", "2", "3", "4", "30"];
+
+/// Every bump class the gate accepts.
+const BUMPS: [&str; 3] = ["major", "minor", "patch"];
+
+/// The threshold the reference documents: three release-worthy commits.
+const THRESHOLD: u32 = 3;
+
+#[test]
+fn the_batch_threshold_gates_every_bump_class_alike() {
+    let fixture = Fixture::new(SEED);
+    for count in COUNTS {
+        for bump in BUMPS {
+            let want = count.parse::<u32>().unwrap() >= THRESHOLD;
+            let (code, stdout, stderr) = fixture.native(&eligible_args(count, bump, false));
+            assert_eq!(code, Some(0), "{count} at {bump} failed: {stderr}");
+            assert_eq!(stdout, format!("{want}\n"), "{count} at {bump}");
+        }
+    }
+}
+
+#[test]
+fn force_bypasses_the_threshold_and_json_reports_the_verdict() {
+    let fixture = Fixture::new(SEED);
+    let (code, stdout, stderr) = fixture.native(&eligible_args("0", "patch", true));
+    assert_eq!(code, Some(0), "--force failed: {stderr}");
+    assert_eq!(stdout, "true\n", "--force must bypass the threshold");
+
+    let (code, stdout, stderr) =
+        fixture.native(&["release", "eligible", "3", "minor", "--format", "json"]);
+    assert_eq!(code, Some(0), "--format json failed: {stderr}");
+    assert_eq!(stdout, "{\"eligible\":true}\n");
+
+    let (code, stdout, _) =
+        fixture.native(&["release", "eligible", "2", "minor", "--format", "json"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(stdout, "{\"eligible\":false}\n");
+}
+
+#[test]
+fn the_gate_refuses_a_count_or_a_bump_it_cannot_answer() {
+    let fixture = Fixture::new(SEED);
+    for count in ["", "abc", "3a", "1.5", " 3"] {
+        let (code, _, stderr) = fixture.native(&eligible_args(count, "patch", false));
+        assert_eq!(code, Some(1), "'{count}' must be refused");
+        assert!(
+            stderr.contains("commit count"),
+            "the refusal must name the count: {stderr}"
+        );
+    }
+
+    // A leading dash is argv, not a value: the argument parser answers first,
+    // and `2` is the documented exit for a usage error.
+    let (code, _, _) = fixture.native(&["release", "eligible", "-1", "patch"]);
+    assert_eq!(code, Some(2), "a negative count is a usage error");
+    for bump in ["none", "pending", "pending-release", "held-rename", ""] {
+        let (code, _, stderr) = fixture.native(&eligible_args("9", bump, false));
+        assert_eq!(code, Some(1), "'{bump}' must be refused");
+        assert!(
+            stderr.contains("must be major, minor, or patch"),
+            "the refusal must name the bump: {stderr}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_gate_answers_exactly_as_the_reference_does() {
+    let fixture = Fixture::new(SEED);
+    for count in COUNTS {
+        for bump in BUMPS {
+            for force in [false, true] {
+                let args = eligible_args(count, bump, force);
+                let (code, stdout, stderr) = fixture.native(&args);
+                assert_eq!(code, Some(0), "{args:?}: native failed: {stderr}");
+                let (script_code, script_stdout, script_stderr) = fixture.script_run(&args);
+                assert_eq!(
+                    script_code,
+                    Some(0),
+                    "{args:?}: reference failed: {script_stderr}"
+                );
+                assert_eq!(stdout, script_stdout, "{args:?}: verdict differs");
+            }
+        }
+    }
+    for (count, bump) in [
+        ("abc", "patch"),
+        ("3a", "minor"),
+        ("9", "none"),
+        ("9", "pending"),
+    ] {
+        let args = eligible_args(count, bump, false);
+        let (code, _, stderr) = fixture.native(&args);
+        let (script_code, _, script_stderr) = fixture.script_run(&args);
+        assert_eq!(code, Some(1), "{args:?}: native must refuse");
+        assert_eq!(
+            script_code,
+            Some(1),
+            "{args:?}: reference must refuse too: {script_stderr}"
+        );
+        assert_eq!(
+            stderr,
+            script_stderr.replace("release-manager: ", "error: "),
+            "{args:?}: refusal differs"
+        );
+    }
 }
 
 #[cfg(unix)]

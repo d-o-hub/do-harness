@@ -1093,17 +1093,18 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -s q -l q
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand cleanup" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -l config -d 'Explicit path to do-harness.toml' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -l dry-run -d 'Dry run without side effects'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -s h -l help -d 'Print help'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -f -a "status" -d 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -f -a "next" -d 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
-complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next notes help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -f -a "status" -d 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -f -a "next" -d 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -f -a "eligible" -d 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and not __fish_seen_subcommand_from status next eligible notes help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from status" -l ref -d 'Revision to derive from' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from status" -l published -d 'Tags that have a published release, comma-separated. A basis tag missing from this list derives `bump=pending-release` and proposes no new version. Absent means "not told", which leaves the derivation as it was' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from status" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
@@ -1124,6 +1125,16 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fis
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from next" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from next" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from next" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
+json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -l force -d 'Bypass the batch threshold'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -s h -l help -d 'Print help (see more with \'--help\')'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from eligible" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from notes" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from notes" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from notes" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
@@ -1138,6 +1149,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fis
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from notes" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "status" -d 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "next" -d 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
+complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "eligible" -d 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
@@ -1533,6 +1545,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from sensor" -f -a "new" -d 'Add a validated `[[sensors]]` entry to do-harness.toml'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "status" -d 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "next" -d 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
+complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "eligible" -d 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "sync" -d 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "links" -d 'Check that every maintained document\'s local links and anchors resolve'

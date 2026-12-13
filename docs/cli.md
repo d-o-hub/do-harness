@@ -1917,7 +1917,7 @@ the legacy entry point keeps working unchanged.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `notes`.
+Subcommands: `status`, `next`, `eligible`, `notes`.
 <!-- END GENERATED: cli-contract release -->
 Release tooling shipped with the binary: the derivation half (`status`, `next`)
 and the notes half (`notes`), both offline and hermetic. The derivation reads
@@ -1971,6 +1971,33 @@ The same derivation as `status`, in `--format text` (the default) or
 text report is one JSON key; `commits` and `release_worthy` are numbers, the
 five flags are booleans, and `rename_path` is the empty string when no
 shipped-surface rename is waiting for confirmation.
+
+#### `release eligible`
+<!-- BEGIN GENERATED: cli-contract release eligible -->
+`do-harness release eligible [OPTIONS] <RELEASE_WORTHY> <BUMP>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<RELEASE_WORTHY>` | yes | — | — | Commits that count toward the batch threshold (`release_worthy` in `release next`) |
+| `<BUMP>` | yes | — | — | The derived bump: `major`, `minor`, or `patch` |
+| `--force` | no | — | — | Bypass the batch threshold |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release eligible -->
+Answer whether a derived bump clears the batch threshold: `true` or `false` in
+`--format text`, one `{"eligible": …}` object in `--format json`. This is the
+gate the release workflow asks after `release next` and before it opens a
+proposal, so the rule lives beside the derivation instead of in workflow shell.
+
+The threshold is three release-worthy commits, counted as `release_worthy` in
+`release next` rather than as total commits, and it is the same for `major`,
+`minor`, and `patch`. `--force` bypasses it for a deliberate out-of-band
+release; it does not turn a bump that proposes nothing into one.
+
+The gate refuses an input it cannot answer instead of guessing: a count that is
+not decimal digits and a bump outside `major`/`minor`/`patch` both exit 1 with
+the reason, because `none`, `pending`, `pending-release`, and `held-rename`
+propose no version at any count. A leading-dash argument is answered by the
+argument parser first and exits 2.
 
 #### `docs links`
 <!-- BEGIN GENERATED: cli-contract docs links -->

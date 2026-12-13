@@ -6,7 +6,7 @@
 //! from `git` and the workspace manifest, and the published-tag list is an
 //! input the caller reads, never a network call.
 //!
-//! The script remains the reference while `prepare` and `eligible` are unported;
+//! The script remains the reference while `prepare` is unported;
 //! `tests/release_derive.rs` pins both implementations to identical output on the
 //! same fixtures.
 

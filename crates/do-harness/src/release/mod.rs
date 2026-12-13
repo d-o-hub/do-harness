@@ -2,13 +2,15 @@
 //!
 //! The derivation half ports the policy of `scripts/release-manager.sh` (#679):
 //! the version, the basis tag, the commit classes, the bump table, the rename
-//! hold, and the pending-release gate, reported offline and hermetically.
+//! hold, the pending-release gate, and the batch threshold that decides whether
+//! a bump opens a proposal at all — reported offline and hermetically.
 //!
 //! The notes half ports `scripts/release-notes.sh` (#680): deterministic
 //! composition of the `GitHub` Release body, offline and hermetic, while the
 //! calling workflow owns the `gh api` network I/O.
 
 pub mod derive;
+pub mod eligible;
 pub mod notes;
 
 use std::path::Path;
@@ -41,6 +43,16 @@ pub fn run(root: &Path, action: ReleaseAction) -> Result<()> {
         } => {
             let derivation = derive::derive(root, &reference, published.as_deref())?;
             print!("{}", derivation.render(format));
+            return Ok(());
+        }
+        ReleaseAction::Eligible {
+            release_worthy,
+            bump,
+            force,
+            format,
+        } => {
+            let verdict = eligible::eligible(&release_worthy, &bump, force)?;
+            print!("{}", eligible::render(verdict, format));
             return Ok(());
         }
         ReleaseAction::Notes { action } => action,

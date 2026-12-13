@@ -5243,6 +5243,7 @@
       "subcommands": [
         "status",
         "next",
+        "eligible",
         "notes"
       ],
       "invocable": false
@@ -5350,6 +5351,85 @@
           "default_values": [],
           "possible_values": [],
           "help": "Tags that have a published release, comma-separated",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release eligible",
+      "about": "Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal",
+      "usage": "do-harness release eligible [OPTIONS] <RELEASE_WORTHY> <BUMP>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "release_worthy",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "RELEASE_WORTHY"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Commits that count toward the batch threshold (`release_worthy` in `release next`)",
+          "index": 1
+        },
+        {
+          "id": "bump",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "BUMP"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "The derived bump: `major`, `minor`, or `patch`",
+          "index": 2
+        },
+        {
+          "id": "force",
+          "kind": "option",
+          "short": null,
+          "long": "force",
+          "value_names": [
+            "FORCE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Bypass the batch threshold",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
           "index": null
         }
       ],

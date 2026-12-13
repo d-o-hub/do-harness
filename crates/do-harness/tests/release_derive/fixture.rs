@@ -185,6 +185,15 @@ pub fn next_args<'a>(format: &'a str, published: Option<&'a str>) -> Vec<&'a str
     args
 }
 
+/// The `release eligible` argv for one gate question.
+pub fn eligible_args<'a>(count: &'a str, bump: &'a str, force: bool) -> Vec<&'a str> {
+    let mut args = vec!["release", "eligible", count, bump];
+    if force {
+        args.push("--force");
+    }
+    args
+}
+
 /// Path of the reference script in this checkout.
 #[cfg(unix)]
 fn script_path() -> PathBuf {
