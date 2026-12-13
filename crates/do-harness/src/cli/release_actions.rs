@@ -72,6 +72,11 @@ pub enum ReleaseAction {
         #[arg(long)]
         no_man: bool,
     },
+    /// Hermetic can-fail proofs for the derivation, the batch gate, the version
+    /// guard, and the sweep: run it in any repository to prove the policy this
+    /// binary ships still answers that history. Nothing touches the network or
+    /// the checkout.
+    SelfTest,
     /// Compose, validate, and seed the `GitHub` Release body.
     Notes {
         #[command(subcommand)]

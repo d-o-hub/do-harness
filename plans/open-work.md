@@ -13,8 +13,8 @@ or decide a design.
 
 | Item | What remains | Blocked by | Next action |
 | --- | --- | --- | --- |
-| #684 | 32 shell-routed sensors; `docs sync`/`docs links`/`docs examples`/`docs pins`, `metrics tokens`, `magic-numbers` and `check-invariants` are native | each port needs its own push/PR/merge cycle | port `docs impact` next (the review packet and acknowledgment digests), then the remaining script-routed checks |
-| #679 | `release status`/`next`/`eligible`/`prepare` are native and parity-pinned against `scripts/release-manager.sh`; the sensors and `auto-release.yml` still call the script (#825) | **#825**: dogfooding | run the release gate from the binary, then retire or demote the script |
+| #684 | 30 shell-routed sensors; `docs sync`/`docs links`/`docs examples`/`docs pins`, `metrics tokens`, `magic-numbers` and `check-invariants` are native | each port needs its own push/PR/merge cycle | port `docs impact` next (the review packet and acknowledgment digests), then the remaining script-routed checks |
+| #679 | all four subcommands are native and `auto-release.yml` runs them (#825); `scripts/release-manager.sh` is retired and `release self-test` is the shipped control | **#682** (`release scaffold`), which is unblocked by this | write the scaffold against the shipped gate |
 | #682 | `do-harness release scaffold` emitting a release workflow | #679 first; boundary decision in `distribution-epic.md` | after #679 lands, write the scaffold against the shipped gate |
 | #583 | both SDK packages are implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*`; `release-complete` stays red if a channel is enabled without its grant |
 | #575 | main ships the feature in a different shape than the branch; the cutover was deliberately deferred | **human**: design decision — adopt the branch's protocol-crate design or keep `config/plugins.rs` | decide, then either re-apply the richer design on main or close the branch as superseded |

@@ -181,25 +181,27 @@ strict preflight and every native build pass. Two paths stay deliberate: the
 override, when the derived version is not the one you want, and the recovery,
 when a release fails halfway.
 
-`scripts/release-manager.sh` is the single source of truth for the derivation and
-the bump. `status` reports it, `next` emits it as JSON, and `prepare <version>`
-applies it to every managed manifest — the workspace version, the intra-workspace
-requirement pins in the member manifests, the six npm manifests, the lock, and the
-man page. It is pinned by two test layers. `--self-test`
-is the PR-time control: fast and hermetic — no network and no real cargo — it covers
-the full managed-manifest surface (the npm meta manifest, every platform
-manifest, and the member manifests' requirement pins, with the vendored `libsql`
-alias asserted untouched), asserts through a fake `cargo` on `PATH` that the lock
-and man steps are
-invoked, and covers the validation rules below. `--e2e` is opt-in and release-gated
-because it needs cargo and a real worktree: it runs the real `prepare` path in a
-scratch `git worktree` and asserts `cargo metadata --locked` still succeeds after the
-bump; the man page regeneration is skipped there and stays covered by the `man_sync`
-test and by the release pull request's own diff. Version strings are validated as
-plain `MAJOR.MINOR.PATCH` before they can reach a `sed` expression — this pipeline
-does not publish pre-release or build metadata — the git ref is validated before
-use, and a `rev-list` or `git log` failure fails the run instead of being reported
-as a zero-commit range. The derivation is hermetic — it never reads the network — so
+`do-harness release` is the single source of truth for the derivation and the
+bump. `status` reports it, `next` emits it as JSON, `eligible` applies the batch
+threshold, and `prepare <version>` applies it to everything the `[release]` table
+declares — the workspace version, the intra-workspace requirement pins in the
+member manifests, the npm manifests, the SDK version files, the install snippets,
+the lock, and the man page. `auto-release.yml` runs these same commands, so the
+gate exercises the commit it is about to release.
+
+`release self-test` is the control: fast and hermetic — no network, no real cargo,
+and no scratch checkout that a release would ship from — it covers the bump table,
+the rename hold, the pending-release gate, the batch threshold, the managed
+surfaces (with the vendored `libsql` alias asserted untouched), the declared lock
+and man steps, and every refusal class. It runs in this repository and in an
+adopter's, which is the reason the rule lives in the binary rather than in a
+script. The real-path assertion `cargo metadata --locked` used to sit in a scratch
+`git worktree`; it now happens where it matters, because the release pull request
+`prepare` opens is gated by the ordinary suite, so a stale lock fails the release
+before the tag. Version strings are validated as plain `MAJOR.MINOR.PATCH` before
+they can reach a manifest — this pipeline does not publish pre-release or build
+metadata — the git ref is validated before use, and a `git log` failure fails the
+run instead of being reported as a zero-commit range. The derivation is hermetic — it never reads the network — so
 the one fact it cannot compute for itself arrives as an input: `--published
 <tag[,tag]>` names the tags that have a published release, and a basis tag missing
 from that list derives `bump=pending-release` rather than a version, because the
@@ -234,12 +236,11 @@ optional lockfile refresh and generated-artifact command. The table is optional
 and additive: a repository without it gets a refusal naming the missing
 declaration rather than a guessed file list, and a config written before the
 table existed parses unchanged. That is the surface adopters get — the policy
-above without the script. `scripts/release-manager.sh` stays the reference the
-native commands are measured against, and
-`crates/do-harness/tests/release_derive.rs` plus
-`crates/do-harness/tests/release_prepare.rs` drive both implementations over one
-fixture repository and require byte-identical output, so the two cannot drift
-apart while both exist.
+above, with no script to fork. The shell reference this was ported from is
+retired; what holds the policy now is `release self-test` in the binary plus
+`crates/do-harness/tests/release_derive.rs` and
+`crates/do-harness/tests/release_prepare.rs`, which pin each case to the answer it
+must produce instead of to a second implementation.
 
 Under [SemVer 2.0.0 §4](https://semver.org/spec/v2.0.0.html), version zero is
 initial development. This project uses `0.(y+1).0` for features and breaking
@@ -285,7 +286,8 @@ candidate is classed by what moved, not by what the subject claims:
   main gate re-derives and proposes the breaking bump.
 
 The shipped-surface list lives in `shipped_surface_path` in
-`scripts/release-manager.sh` — extend it there when a new surface becomes public.
+`crates/do-harness/src/release/derive/scan.rs` — extend it there when a new
+surface becomes public.
 When tracking issue #607 lands its per-artifact versioning document
 (`docs/versioning.md`), this policy moves there under "Ambiguous changes".
 
@@ -298,7 +300,7 @@ When tracking issue #607 lands its per-artifact versioning document
   `checksums.txt`, and a `release/verified/<tag>` commit status from
   `github-actions[bot]` whose target is a successful `release.yml` run of this
   repository at the tag's commit. A finished basis is passed to
-  `release-manager.sh next` as `--published`; a proved-unfinished basis is passed
+  `do-harness release next` as `--published`; a proved-unfinished basis is passed
   as the present-but-empty list, so the derivation holds instead of proposing on
   top of it; an unreadable or contradictory receipt fails the step rather than
   guessing. `gh release list` is no longer the input: a Release with an empty or
@@ -317,7 +319,7 @@ When tracking issue #607 lands its per-artifact versioning document
   human confirmation — also proposes nothing; it resolves into a breaking bump
   once a `Rename-Confirmed:` trailer or breaking marker lands (see "Ambiguous
   changes: renames"). Otherwise it
-  applies the version with `release-manager.sh prepare`, pushes `release/vX.Y.Z`,
+  applies the version with `do-harness release prepare`, pushes `release/vX.Y.Z`,
   and opens the pull request with the derived basis in its body. The branch and the
   body are refreshed after each successful main gate, and a still-open
   automation-owned `release/v*` pull request whose version no longer matches the
@@ -522,7 +524,7 @@ completions change when the CLI surface does, and `prepare` regenerates the page
    `integrations/npm/platforms/*/package.json`, the generated man page, and the
    pinned `--version vX.Y.Z` install snippets in `README.md` and
    `docs/adoption.md` — and merge that change to `main`.
-   `scripts/release-manager.sh prepare <version>` does the whole set, and the
+   `do-harness release prepare <version>` does the whole set, and the
    release preflight enforces it afterwards
    (`scripts/check-package-contract.sh`, plus the `docs-pins` sensor for the
    snippets).

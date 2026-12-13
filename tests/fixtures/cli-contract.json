@@ -5245,6 +5245,7 @@
         "next",
         "eligible",
         "prepare",
+        "self-test",
         "notes"
       ],
       "invocable": false
@@ -5513,6 +5514,15 @@
           "index": null
         }
       ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release self-test",
+      "about": "Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout",
+      "usage": "do-harness release self-test [OPTIONS]",
+      "aliases": [],
+      "args": [],
       "subcommands": [],
       "invocable": true
     },

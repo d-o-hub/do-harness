@@ -1,6 +1,6 @@
 //! The batch threshold: `release eligible <release_worthy> <bump> [--force]`.
 //!
-//! Port of `release_eligible` in `scripts/release-manager.sh` (#679). The
+//! The batch threshold (#679), ported from the retired shell reference. The
 //! release workflow derives a bump, then asks this question before it opens a
 //! proposal, so the threshold lives in the binary rather than in YAML shell
 //! interpolation: a rule the gate enforces cannot be edited by a reviewer who

@@ -1,9 +1,10 @@
-//! The fixture the release-derivation parity tests run against.
+//! The fixture the release-derivation policy tests run against.
 //!
 //! One committed repository with a workspace manifest, one commit per fact the
-//! policy reads, and a tag per release — the same shape
-//! `scripts/release-manager.sh --self-test` builds, so both implementations can
-//! be driven over identical history.
+//! policy reads, and a tag per release. Since the derivation became the only
+//! implementation (#679) the expectations are literal: each case names the bump
+//! and the version it must produce, and [`Fixture::surfaces_agree`] holds the
+//! two output surfaces to each other.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -84,79 +85,40 @@ impl Fixture {
         serde_json::from_str(&stdout).expect("native derivation is JSON")
     }
 
-    /// Asserts the native derivation and the reference script agree byte for
-    /// byte on `status` and on `next` in both formats.
-    #[cfg(unix)]
-    pub fn parity(&self, published: Option<&str>, label: &str) {
-        let (code, stdout, stderr) = self.native(&status_args(published));
+    /// The two output surfaces must report one derivation: `status` prints a
+    /// `key=value` line per field and `next` carries the same object, so a field
+    /// that drifts between them is a divergence a reader would hit.
+    pub fn surfaces_agree(&self, published: Option<&str>, label: &str) {
+        let (code, status, stderr) = self.native(&status_args(published));
         assert_eq!(code, Some(0), "{label}: native status failed: {stderr}");
-        assert_eq!(
-            stdout,
-            self.script(&status_args(published)),
-            "{label}: status differs"
-        );
+        let derivation = self.derivation(published);
+        let fields = derivation.as_object().expect("the derivation is an object");
+        for (key, value) in fields {
+            let rendered = match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            assert!(
+                status.contains(&format!("{key}={rendered}")),
+                "{label}: status does not report {key}={rendered}: {status}"
+            );
+        }
         for format in ["text", "json"] {
             let args = next_args(format, published);
             let (code, stdout, stderr) = self.native(&args);
             assert_eq!(code, Some(0), "{label}: native next failed: {stderr}");
-            assert_eq!(
-                stdout,
-                self.script(&args),
-                "{label}: next --format {format} differs"
-            );
+            if format == "text" {
+                assert_eq!(stdout, status, "{label}: status and next disagree");
+            }
         }
     }
 
-    /// Without `bash` there is no reference to compare against, so the same
-    /// report is asserted against itself: `status` renders the derivation, and
-    /// `next --format json` carries one key per line of it. The policy
-    /// assertions in each test still run everywhere.
-    #[cfg(not(unix))]
-    pub fn parity(&self, published: Option<&str>, label: &str) {
-        let (code, stdout, stderr) = self.native(&status_args(published));
-        assert_eq!(code, Some(0), "{label}: native status failed: {stderr}");
-        assert!(
-            stdout.contains("bump=") && stdout.contains("next="),
-            "{label}: status printed no derivation: {stdout}"
-        );
-        let derivation = self.derivation(published);
-        assert!(
-            derivation["bump"].is_string(),
-            "{label}: the derivation has no bump"
-        );
-    }
-
-    /// Runs the reference script, asserting it succeeded.
-    #[cfg(unix)]
-    pub fn script(&self, args: &[&str]) -> String {
-        let (code, stdout, stderr) = self.script_run(args);
-        assert_eq!(
-            code,
-            Some(0),
-            "release-manager.sh {args:?} failed: {stderr}"
-        );
-        stdout
-    }
-
-    /// Runs the reference script, returning `(exit code, stdout, stderr)`.
-    #[cfg(unix)]
-    pub fn script_run(&self, args: &[&str]) -> (Option<i32>, String, String) {
-        let mut command = std::process::Command::new("bash");
-        command
-            .arg(script_path())
-            .args(script_argv(args))
-            .arg("--root")
-            .arg(&self.root);
-        crate::support::isolate_command(&mut command);
-        run(&mut command)
-    }
-
-    /// Asserts the derived bump and next version, and parity with the script.
+    /// Asserts the derived bump and next version, and that both surfaces agree.
     pub fn expect(&self, label: &str, bump: &str, next: &str, published: Option<&str>) {
         let derivation = self.derivation(published);
         assert_eq!(derivation["bump"], bump, "{label}");
         assert_eq!(derivation["next"], next, "{label}");
-        self.parity(published, label);
+        self.surfaces_agree(published, label);
     }
 }
 
@@ -192,32 +154,4 @@ pub fn eligible_args<'a>(count: &'a str, bump: &'a str, force: bool) -> Vec<&'a 
         args.push("--force");
     }
     args
-}
-
-/// Path of the reference script in this checkout.
-#[cfg(unix)]
-fn script_path() -> PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release-manager.sh")
-}
-
-/// The reference script's argv for the same native invocation.
-///
-/// The script names its commands directly (`status`), while the native command
-/// is a `release` subcommand (`release status`), and the script spells the plain
-/// output format `plain` where every other command spells it `text`.
-#[cfg(unix)]
-fn script_argv(args: &[&str]) -> Vec<String> {
-    let rest = match args.split_first() {
-        Some((first, rest)) if *first == "release" => rest,
-        _ => args,
-    };
-    rest.iter()
-        .map(|arg| {
-            if *arg == "text" {
-                "plain".to_owned()
-            } else {
-                (*arg).to_owned()
-            }
-        })
-        .collect()
 }

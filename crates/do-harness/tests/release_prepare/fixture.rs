@@ -3,16 +3,11 @@
 //! Shaped so the negatives matter as much as the positives: `rust-version` and a
 //! nested `"version"` key must survive a bump, the vendored `do-harness-libsql`
 //! alias keeps its own version, and a crate that is not a target stays where it
-//! is. `scripts/release-manager.sh` rewrites the same files from its hard-coded
-//! list, so both implementations can be compared byte for byte.
+//! is.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-#[cfg(unix)]
-use std::path::Path;
 use std::path::PathBuf;
-#[cfg(unix)]
-use std::process::Command;
 
 use tempfile::{TempDir, tempdir};
 
@@ -88,69 +83,6 @@ impl Fixture {
     /// Runs `release prepare <version>` with the two shell steps skipped.
     pub fn prepare_skipping_steps(&self, version: &str) -> (Option<i32>, String, String) {
         self.prepare(&[version, "--no-lock", "--no-man"])
-    }
-
-    /// Every configured file, relative, sorted — the set a comparison iterates.
-    #[cfg(unix)]
-    pub fn files(&self) -> Vec<String> {
-        let mut files = Vec::new();
-        collect(&self.root, &self.root, &mut files);
-        files.sort();
-        files
-    }
-
-    /// A copy of this fixture at `path`, so two runs start from one tree.
-    #[cfg(unix)]
-    pub fn copy_to(&self, path: &Path) {
-        std::fs::create_dir_all(path).unwrap();
-        for file in self.files() {
-            let target = path.join(&file);
-            if let Some(parent) = target.parent() {
-                std::fs::create_dir_all(parent).unwrap();
-            }
-            std::fs::copy(self.root.join(&file), target).unwrap();
-        }
-    }
-
-    /// Runs the reference script's `prepare` against `root`.
-    #[cfg(unix)]
-    pub fn script_prepare(root: &Path, version: &str) -> (Option<i32>, String, String) {
-        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/release-manager.sh");
-        let mut command = Command::new("bash");
-        command
-            .arg(script)
-            .arg("prepare")
-            .arg(version)
-            .arg("--root")
-            .arg(root)
-            .arg("--no-lock")
-            .arg("--no-man");
-        crate::support::isolate_command(&mut command);
-        run(&mut command)
-    }
-}
-
-/// Recursively collects files under `dir`, relative to `root`.
-#[cfg(unix)]
-fn collect(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if path.is_dir() {
-            if name != ".git" {
-                collect(root, &path, out);
-            }
-            continue;
-        }
-        out.push(
-            path.strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .into_owned(),
-        );
     }
 }
 

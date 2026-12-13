@@ -11,7 +11,7 @@ that alter expected agent behavior carry their own version signal.
 
 | Artifact | Consumer | Version source | Version file |
 | :--- | :--- | :--- | :--- |
-| CLI binary | end users, CI pipelines | git tag `vX.Y.Z` (existing release flow) | `Cargo.toml` `[workspace.package].version`; cut by `scripts/release-manager.sh` |
+| CLI binary | end users, CI pipelines | git tag `vX.Y.Z` (existing release flow) | `Cargo.toml` `[workspace.package].version`; derived and applied by `do-harness release`, tagged by `release.yml` |
 | Adoption contract | adopting repositories | `schema-version` (hard gate) + `contract_version` (pin-able semver) | `do-harness.toml` at the repository root; scaffolded copies under `crates/do-harness/templates/do-harness.toml.generic` and `.../do-harness.toml.web` |
 | Sensor packs | sensor authors | per-pack `version` (TOML key) | `crates/do-harness/templates/packs/<lang>/manifest.toml` for `rust`, `generic`, `web`, `node`, `python`, `go` |
 | Guides | agent operators | frontmatter `version` (YAML key) | `AGENTS.md` (root and template), `crates/do-harness/templates/USE_RESTRICTIONS.md` |
@@ -148,8 +148,9 @@ version (see [releasing.md](releasing.md), "Release notes").
 
 ## Relationship to the single-version flow
 
-The existing single-version consumers are unaffected. `scripts/release-manager.sh`
-still derives and cuts the CLI tag exactly as before; `contract_version` is
+The existing single-version consumers are unaffected. `do-harness release` still
+derives and cuts the CLI tag exactly as before (`next` proposes the version,
+`prepare` applies it, `release.yml` tags it); `contract_version` is
 optional and absent files parse as before; the release workflow still requires
 the tag to match `[workspace.package].version`. The release notes now *also*
 carry the independent artifact versions, so a release body shows exactly which

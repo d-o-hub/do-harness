@@ -1917,7 +1917,7 @@ the legacy entry point keeps working unchanged.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `eligible`, `prepare`, `notes`.
+Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`.
 <!-- END GENERATED: cli-contract release -->
 Release tooling shipped with the binary: the derivation half (`status`, `next`)
 and the notes half (`notes`), both offline and hermetic. The derivation reads
@@ -2058,7 +2058,7 @@ configuration rather than a no-op. `keys` is required by
 `[release.lockfile]` and `[release.man-page]` are the two steps that shell out,
 declared as argv (never a shell string). `--no-lock` and `--no-man` skip them.
 
-Three properties are inherited from `scripts/release-manager.sh` deliberately:
+Three properties are deliberate:
 
 - **A version that does not supersede the current one is refused**, and the
   current one is read back from every target of a version-bearing kind — so a
@@ -2075,6 +2075,22 @@ the files that would change, without writing anything. A malformed version, a
 missing `[release]` table, a target that matches nothing, and a declared step
 that fails all exit 1 with the reason; a malformed `[release]` table is a
 configuration error (exit 2).
+
+#### `release self-test`
+<!-- BEGIN GENERATED: cli-contract release self-test -->
+`do-harness release self-test [OPTIONS]`
+<!-- END GENERATED: cli-contract release self-test -->
+Pin the release policy with proofs that can fail: the bump table, the merge and
+rename rules, the pending-release gate, the batch threshold, the version guard,
+and the sweep's ownership boundary. Each proof asserts the answer the policy must
+give *and* the refusal it must give, so a rule that disappears fails here instead
+of being reported as a quiet default.
+
+It runs against scratch repositories under the system temporary directory: no
+network, no `cargo`, and nothing written to the repository you run it in, which is
+what lets an adopter run `do-harness release self-test` in their own checkout to
+prove the policy this binary ships still answers their history. This is the
+`release-manager` sensor, and it is why the policy needed no shell successor.
 
 #### `docs links`
 <!-- BEGIN GENERATED: cli-contract docs links -->

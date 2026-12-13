@@ -1,10 +1,10 @@
-//! Parity and guard fixtures for the native `release prepare` (#824).
+//! Guard fixtures for the native `release prepare` (#824).
 //!
-//! The managed file set now arrives as the `[release]` table, so the property
-//! under test is two-sided: every configured file changes, and everything else
-//! does not. The reference script still owns the same tree by hard-coded path, so
-//! the strongest check is to run both and compare the results byte for byte —
-//! that half is Unix-only, while the guard assertions run everywhere.
+//! The managed file set arrives as the `[release]` table, so the property under
+//! test is two-sided: every configured file changes, and everything else does
+//! not. The comparison that proved it while the shell reference still existed is
+//! gone with the script (#679); what remains are the literal expectations, one
+//! per managed surface and per refusal class.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -265,24 +265,4 @@ fn prepare_preserves_the_file_mode() {
     assert_eq!(code, Some(0), "prepare failed: {stderr}");
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o640, "a rewrite must not leave the manifest 0600");
-}
-
-#[cfg(unix)]
-#[test]
-fn the_reference_script_produces_the_same_tree() {
-    let fixture = Fixture::new();
-    let script_dir = fixture.root.parent().unwrap().join("script");
-    fixture.copy_to(&script_dir);
-
-    let (code, stdout, stderr) = fixture.prepare_skipping_steps(NEXT);
-    assert_eq!(code, Some(0), "native prepare failed: {stderr}");
-    let (code, script_stdout, script_stderr) = Fixture::script_prepare(&script_dir, NEXT);
-    assert_eq!(code, Some(0), "reference prepare failed: {script_stderr}");
-    assert_eq!(stdout, script_stdout, "the summaries must agree");
-
-    for file in fixture.files() {
-        let native = std::fs::read_to_string(fixture.root.join(&file)).unwrap();
-        let script = std::fs::read_to_string(script_dir.join(&file)).unwrap();
-        assert_eq!(native, script, "{file} differs from the reference");
-    }
 }

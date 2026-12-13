@@ -1,9 +1,12 @@
 //! `do-harness release` — release tooling shipped with the binary.
 //!
-//! The derivation half ports the policy of `scripts/release-manager.sh` (#679):
-//! the version, the basis tag, the commit classes, the bump table, the rename
-//! hold, the pending-release gate, and the batch threshold that decides whether
-//! a bump opens a proposal at all — reported offline and hermetically.
+//! The derivation half is the release policy of this project as the binary ships
+//! it (#679): the version, the basis tag, the commit classes, the bump table, the
+//! rename hold, the pending-release gate, the batch threshold that decides
+//! whether a bump opens a proposal at all, and the sweep that applies the next
+//! version (#824) — reported offline and hermetically. `release self-test` proves
+//! those rules in the caller's repository, which is why the retired shell
+//! `scripts/release-manager.sh` needed no successor.
 //!
 //! The notes half ports `scripts/release-notes.sh` (#680): deterministic
 //! composition of the `GitHub` Release body, offline and hermetic, while the
@@ -13,6 +16,7 @@ pub mod derive;
 pub mod eligible;
 pub mod notes;
 mod prepare;
+mod self_test;
 mod version;
 
 use prepare::PrepareOptions;
@@ -81,6 +85,7 @@ pub fn run(
             print!("{}", outcome.render(format));
             return Ok(());
         }
+        ReleaseAction::SelfTest => return self_test::run().map(|_passed| ()),
         ReleaseAction::Notes { action } => action,
     };
     match action {

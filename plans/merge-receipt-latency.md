@@ -313,10 +313,10 @@ body; a claim without a fetched source is not ready to implement.
   lower a baseline. Waivers go through `plans/invariants.json` with a reason.
   A finding that cannot be fixed in-slice becomes a linked issue before merge.
 - **Release 0.5.0.** Once the feature wave is merged and main is green,
-  `scripts/release-manager.sh next` must derive `0.5.0` from the `feat` commits.
+  `do-harness release next` must derive `0.5.0` from the `feat` commits.
   If it does not, stop and investigate instead of forcing a version. On a
   derived 0.5.0, `prepare 0.5.0` in a release PR (manifests, lock, npm, man),
-  run `release-manager-e2e` and `publish-npm`, merge through `pr-triage`, and
+  run `release-manager` and `publish-npm`, merge through `pr-triage`, and
   confirm the tag, the GitHub Release, crates.io, and npm only after
   `release.yml` completes. A tag without a Release is not a release.
 

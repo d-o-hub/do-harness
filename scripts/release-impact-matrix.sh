@@ -26,7 +26,7 @@
 
 set -euo pipefail
 
-# Force the C locale for the whole run, matching release-manager.sh: under a
+# Force the C locale for the whole run, matching the release derivation: under a
 # UTF-8 locale bash's `[0-9]` in `=~` is not an ASCII class.
 export LC_ALL=C
 
@@ -68,7 +68,7 @@ impact_action() {
 }
 
 # The change class of one commit, from its subject and body. The regexes are
-# release-manager.sh's (spec §15 type case-insensitivity, §16 footer token
+# the release derivation's (spec §15 type case-insensitivity, §16 footer token
 # uppercase); breaking outranks feature and fix, and any other conventional
 # type is `none`.
 readonly RE_BREAKING='^[a-zA-Z]+(\([^)]*\))?!:'      # feat(cli)!:
@@ -140,7 +140,7 @@ EOF
 }
 
 # The highest release tag reachable from <ref>, by version order. Mirrors
-# release-manager.sh's latest_tag; an absent basis means whole-history range.
+# the derivation's latest_tag; an absent basis means whole-history range.
 latest_tag() {
     git -C "$ROOT" tag --merged "$1" --list 'v[0-9]*' --sort=-v:refname 2>/dev/null \
         | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true
