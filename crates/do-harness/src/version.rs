@@ -65,14 +65,56 @@ impl VersionInfo {
         }
     }
 
+    /// Release tag form of [`Self::version`], matching the published tags.
+    ///
+    /// Releases are tagged `vX.Y.Z` while Cargo records `X.Y.Z`, so a pin check
+    /// that compares one against the other fails on one character. Both are
+    /// published: `version` stays the bare semver Cargo and the SDKs use, `tag`
+    /// is the string `gh release list` prints.
+    #[must_use]
+    pub fn tag(&self) -> String {
+        format!("v{}", self.version)
+    }
+
     /// Formats version info for display according to the specified [`Format`].
     #[must_use]
     pub fn format(&self, format: Format) -> String {
         match format {
             Format::Text => self.to_string(),
-            Format::Json => serde_json::to_string_pretty(self).unwrap_or_default(),
+            Format::Json => serde_json::to_string_pretty(&Document {
+                name: self.name,
+                version: self.version,
+                tag: self.tag(),
+                commit: self.commit,
+                commit_date: self.commit_date,
+                dirty: self.dirty,
+                sdk_schema_version: self.sdk_schema_version,
+            })
+            .unwrap_or_default(),
         }
     }
+}
+
+/// The `version --format json` document.
+///
+/// Field order is the order a reader needs the facts in: identity, then the two
+/// spellings of the version, then the build stamp the two describe.
+#[derive(Debug, Serialize)]
+struct Document {
+    /// Package name (`do-harness`).
+    name: &'static str,
+    /// Bare semver, as Cargo records it.
+    version: &'static str,
+    /// Release tag form (`v` + [`Document::version`]).
+    tag: String,
+    /// Git commit short SHA when the build carried one.
+    commit: Option<&'static str>,
+    /// Git commit date (`YYYY-MM-DD`) when the build carried one.
+    commit_date: Option<&'static str>,
+    /// Whether the build tree had uncommitted changes.
+    dirty: bool,
+    /// Envelope contract revision the SDKs negotiate against.
+    sdk_schema_version: u8,
 }
 
 /// Returns the version suffix string for clap attribute usage.
@@ -157,11 +199,41 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["name"], "do-harness");
         assert_eq!(value["version"], "0.1.0");
+        assert_eq!(
+            value["tag"], "v0.1.0",
+            "the release tag spelling is published next to the semver"
+        );
         assert_eq!(value["commit"], "a1b2c3d");
         assert_eq!(value["commit_date"], "2026-08-19");
         assert_eq!(value["dirty"], false);
         assert_eq!(value["sdk_schema_version"], 1);
         assert!(value["sdk_schema_version"].is_number());
+    }
+
+    #[test]
+    fn test_version_tag_normalizes_the_v_prefix() {
+        let info = VersionInfo {
+            name: "do-harness",
+            version: "0.11.0",
+            commit: None,
+            commit_date: None,
+            dirty: false,
+            sdk_schema_version: 1,
+        };
+        assert_eq!(info.tag(), "v0.11.0");
+        assert_eq!(
+            info.tag().strip_prefix('v'),
+            Some(info.version),
+            "the tag and the semver must differ by the prefix alone"
+        );
+        let json = info.format(Format::Json);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["tag"], "v0.11.0");
+        assert_eq!(value["version"], "0.11.0");
+        assert!(
+            !value["version"].as_str().unwrap().starts_with('v'),
+            "the semver field never carries the release prefix"
+        );
     }
 
     #[test]
