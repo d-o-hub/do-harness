@@ -11,6 +11,7 @@ mod command;
 mod docs_actions;
 mod invariants_action;
 mod learn;
+mod loc_help;
 mod release_actions;
 mod trace_action;
 pub use actions::VerifyArgs;

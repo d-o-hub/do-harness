@@ -96,39 +96,34 @@ impl LocScope {
         let parsed_cli_roots = parse_roots(cli_roots);
         let parsed_cli_exts = parse_exts(cli_exts);
 
-        let (config_language, sensor_roots, sensor_exts) = load_config_info(root, config_path);
+        let config = load_config_info(root, config_path);
+        let declared_roots = parse_roots(&config.loc_roots);
+        let declared_exts = parse_exts(&config.loc_exts);
 
-        let roots_explicit = !parsed_cli_roots.is_empty() || !sensor_roots.is_empty();
+        let roots_explicit = !parsed_cli_roots.is_empty()
+            || !config.sensor_roots.is_empty()
+            || !declared_roots.is_empty();
 
         let roots = if !parsed_cli_roots.is_empty() {
             parsed_cli_roots
-        } else if !sensor_roots.is_empty() {
-            sensor_roots
-        } else if matches!(config_language.as_deref(), Some("generic" | "node" | "web")) {
-            vec![
-                "packages".to_owned(),
-                "apps".to_owned(),
-                "src".to_owned(),
-                "crates".to_owned(),
-            ]
+        } else if !config.sensor_roots.is_empty() {
+            config.sensor_roots
+        } else if !declared_roots.is_empty() {
+            declared_roots
+        } else if matches!(config.language.as_deref(), Some("generic" | "node" | "web")) {
+            default_roots(true)
         } else {
-            vec!["src".to_owned(), "crates".to_owned()]
+            default_roots(false)
         };
 
         let exts = if !parsed_cli_exts.is_empty() {
             parsed_cli_exts
-        } else if !sensor_exts.is_empty() {
-            sensor_exts
-        } else if matches!(config_language.as_deref(), Some("generic" | "node" | "web")) {
-            vec![
-                "ts".to_owned(),
-                "tsx".to_owned(),
-                "js".to_owned(),
-                "jsx".to_owned(),
-                "rs".to_owned(),
-            ]
+        } else if !config.sensor_exts.is_empty() {
+            config.sensor_exts
+        } else if !declared_exts.is_empty() {
+            declared_exts
         } else {
-            vec!["rs".to_owned()]
+            default_exts(config.language.as_deref())
         };
 
         Self {
@@ -152,20 +147,62 @@ impl LocScope {
     }
 }
 
-/// Helper reading language and `loc` sensor argv from `do-harness.toml`.
-fn load_config_info(
-    root: &Path,
-    explicit: Option<&Path>,
-) -> (Option<String>, Vec<String>, Vec<String>) {
+/// The default roots for `language`: the polyglot layout, or the Rust one.
+///
+/// `web`/`node`/`generic` trees conventionally keep sources under
+/// `packages/`, `apps/`, or `src/`; a plain Rust workspace under `src/` and
+/// `crates/`.
+#[must_use]
+fn default_roots(polyglot: bool) -> Vec<String> {
+    let dirs: &[&str] = if polyglot {
+        &["packages", "apps", "src", "crates"]
+    } else {
+        &["src", "crates"]
+    };
+    dirs.iter().map(|dir| (*dir).to_owned()).collect()
+}
+
+/// The default extensions for `language`.
+///
+/// A `generic` workspace is the polyglot case the pack exists for, so its
+/// defaults cover the languages a mixed tree actually holds: `ts`/`tsx`/`js`/`jsx`,
+/// `rs`, `py`, and `css`. `node` and `web` stay on the front-end set, and a Rust
+/// workspace measures `rs` alone.
+#[must_use]
+fn default_exts(language: Option<&str>) -> Vec<String> {
+    let exts: &[&str] = match language {
+        Some("generic") => &["ts", "tsx", "js", "jsx", "rs", "py", "css"],
+        Some("node" | "web") => &["ts", "tsx", "js", "jsx", "rs"],
+        _ => &["rs"],
+    };
+    exts.iter().map(|ext| (*ext).to_owned()).collect()
+}
+
+/// Scope declarations read from `do-harness.toml`.
+#[derive(Debug, Default)]
+struct ConfigInfo {
+    language: Option<String>,
+    sensor_roots: Vec<String>,
+    sensor_exts: Vec<String>,
+    loc_roots: Vec<String>,
+    loc_exts: Vec<String>,
+}
+
+/// Helper reading language, `[loc]`, and the `loc` sensor argv from `do-harness.toml`.
+///
+/// An unreadable or invalid file yields the defaults: `loc` is a measurement,
+/// and `verify`/`doctor` are what report a broken config, so a query command
+/// must still answer.
+fn load_config_info(root: &Path, explicit: Option<&Path>) -> ConfigInfo {
     let path = match explicit {
         Some(path) => path.to_path_buf(),
         None => root.join("do-harness.toml"),
     };
     let Ok(text) = std::fs::read_to_string(&path) else {
-        return (None, Vec::new(), Vec::new());
+        return ConfigInfo::default();
     };
     let Ok(cfg) = crate::config::parse_at(root, &text) else {
-        return (None, Vec::new(), Vec::new());
+        return ConfigInfo::default();
     };
 
     let mut sensor_roots = Vec::new();
@@ -178,5 +215,11 @@ fn load_config_info(
         }
     }
 
-    (cfg.language, sensor_roots, sensor_exts)
+    ConfigInfo {
+        language: cfg.language,
+        sensor_roots,
+        sensor_exts,
+        loc_roots: cfg.loc.roots,
+        loc_exts: cfg.loc.exts,
+    }
 }

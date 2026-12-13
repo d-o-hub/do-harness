@@ -282,6 +282,7 @@ mod tests {
             pr: crate::pr::author_policy::PrConfig::default(),
             generated_paths: Vec::new(),
             release: crate::config::ReleaseConfig::default(),
+            loc: crate::config::LocConfig::default(),
             language: None,
             hooks: HooksConfig {
                 pre_commit: vec![],

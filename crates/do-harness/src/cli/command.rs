@@ -210,6 +210,7 @@ pub enum Command {
         action: ErrorsAction,
     },
     /// Report line-of-code state for the 500-LOC invariant.
+    #[command(after_help = super::loc_help::LOC_HELP)]
     Loc(#[command(flatten)] super::actions::LocArgs),
     /// Extract a large top-level item into a sibling module.
     Split(#[command(flatten)] super::actions::SplitArgs),
