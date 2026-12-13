@@ -263,6 +263,7 @@ mod tests {
             repairs: Vec::new(),
             pr: crate::pr::author_policy::PrConfig::default(),
             generated_paths: Vec::new(),
+            release: crate::config::ReleaseConfig::default(),
         }
     }
 

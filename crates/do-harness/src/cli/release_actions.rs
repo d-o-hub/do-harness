@@ -52,6 +52,26 @@ pub enum ReleaseAction {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Apply a version to every file the `[release]` table declares: the
+    /// workspace version, dependency pins, package manifests, install pins, and
+    /// the declared lockfile and generated-artifact steps.
+    Prepare {
+        /// The version to apply (`MAJOR.MINOR.PATCH`).
+        ///
+        /// Named for the field rather than `version`, which clap's generated
+        /// `--version` flag already owns.
+        #[arg(id = "prepare-version", value_name = "VERSION")]
+        target: String,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Skip the declared lockfile step.
+        #[arg(long)]
+        no_lock: bool,
+        /// Skip the declared generated-artifact step.
+        #[arg(long)]
+        no_man: bool,
+    },
     /// Compose, validate, and seed the `GitHub` Release body.
     Notes {
         #[command(subcommand)]

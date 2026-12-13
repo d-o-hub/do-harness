@@ -395,6 +395,7 @@ fn generate_rust_config(sensors: &[crate::config::SensorSpec]) -> Result<String>
         repairs: Vec::new(),
         pr: crate::pr::author_policy::PrConfig::default(),
         generated_paths: Vec::new(),
+        release: crate::config::ReleaseConfig::default(),
     };
     let body = toml::to_string(&cfg).context("failed to render generated config")?;
     Ok(format!(

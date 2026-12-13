@@ -1917,7 +1917,7 @@ the legacy entry point keeps working unchanged.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `eligible`, `notes`.
+Subcommands: `status`, `next`, `eligible`, `prepare`, `notes`.
 <!-- END GENERATED: cli-contract release -->
 Release tooling shipped with the binary: the derivation half (`status`, `next`)
 and the notes half (`notes`), both offline and hermetic. The derivation reads
@@ -1998,6 +1998,83 @@ not decimal digits and a bump outside `major`/`minor`/`patch` both exit 1 with
 the reason, because `none`, `pending`, `pending-release`, and `held-rename`
 propose no version at any count. A leading-dash argument is answered by the
 argument parser first and exits 2.
+
+#### `release prepare`
+<!-- BEGIN GENERATED: cli-contract release prepare -->
+`do-harness release prepare [OPTIONS] <VERSION>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<VERSION>` | yes | — | — | The version to apply (`MAJOR.MINOR.PATCH`) |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--no-lock` | no | — | — | Skip the declared lockfile step |
+| `--no-man` | no | — | — | Skip the declared generated-artifact step |
+<!-- END GENERATED: cli-contract release prepare -->
+Apply a version to every file the `[release]` table of `do-harness.toml`
+declares — the step a release pull request otherwise performs by hand.
+
+<!-- example: id=cli_release_prepare_toml classification=parser-check-only reason="Reference [release] table for a Rust workspace with npm and SDK artifacts" -->
+```toml
+[release]
+
+[release.lockfile]
+command = ["cargo", "metadata", "--format-version", "1"]
+
+[release.man-page]
+command = ["do-harness", "man", "man"]
+
+[[release.targets]]
+path = "Cargo.toml"
+kind = "cargo-workspace-version"
+
+[[release.targets]]
+path = "crates/*/Cargo.toml"
+kind = "cargo-dependency-version"
+keys = ["do-harness-*"]
+
+[[release.targets]]
+path = ["README.md", "docs/adoption.md"]
+kind = "text-version"
+match = "--version v"
+```
+
+The five kinds are closed, so every rewrite has a parser and a test rather than
+an arbitrary expression in a config file:
+
+| `kind` | What it rewrites |
+| --- | --- |
+| `cargo-workspace-version` | `version = "…"` inside `[workspace.package]` |
+| `cargo-dependency-version` | `key = { …, version = "…" }` entries whose key matches `keys` |
+| `json-version` | the top-level `"version": "…"`, plus `"<key>": "…"` matching `keys` |
+| `python-dunder-version` | `__version__ = "…"` |
+| `text-version` | every `<match>X.Y.Z` occurrence, for install snippets |
+
+A `path` is one repository-relative path or glob or a list of them; a glob that
+matches **no** file fails the run, because a target nothing matches is a broken
+configuration rather than a no-op. `keys` is required by
+`cargo-dependency-version`, optional for `json-version`, and refused elsewhere;
+`match` is required by `text-version` and refused elsewhere.
+
+`[release.lockfile]` and `[release.man-page]` are the two steps that shell out,
+declared as argv (never a shell string). `--no-lock` and `--no-man` skip them.
+
+Three properties are inherited from `scripts/release-manager.sh` deliberately:
+
+- **A version that does not supersede the current one is refused**, and the
+  current one is read back from every target of a version-bearing kind — so a
+  tree whose manifests disagree fails with both values named instead of being
+  bumped from whichever file was read first.
+- **Re-running is a no-op**, so a retried job does not fail on its own work: the
+  second run prints `workspace is already at <version>` and exits 0.
+- **Writes are atomic and mode-preserving**: each file is rewritten beside itself
+  and moved into place with its original permissions, so a manifest never
+  silently becomes owner-only.
+
+`--dry-run` (a global flag) reports `would apply <version> (was <previous>)` and
+the files that would change, without writing anything. A malformed version, a
+missing `[release]` table, a target that matches nothing, and a declared step
+that fails all exit 1 with the reason; a malformed `[release]` table is a
+configuration error (exit 2).
 
 #### `docs links`
 <!-- BEGIN GENERATED: cli-contract docs links -->

@@ -6,6 +6,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+pub mod release;
+
+pub use release::ReleaseConfig;
+
 /// Schema version of `do-harness.toml` this binary understands.
 ///
 /// Bumped when a key is renamed, removed, or given new semantics. Absent means
@@ -93,6 +97,19 @@ pub struct Config {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub generated_paths: Vec<String>,
+    /// Release preparation: which files a version is written into, and the
+    /// steps that refresh a lockfile or a generated artifact.
+    ///
+    /// Optional and empty by default, so a config written before the table
+    /// existed parses unchanged; `release prepare` refuses rather than guessing
+    /// a file list when nothing is declared.
+    #[serde(default, skip_serializing_if = "release_is_empty")]
+    pub release: ReleaseConfig,
+}
+
+/// `skip_serializing_if` predicate for an unconfigured `[release]` table.
+fn release_is_empty(release: &ReleaseConfig) -> bool {
+    release.targets.is_empty() && release.lockfile.is_none() && release.man_page.is_none()
 }
 
 /// A mechanical repair declared by project policy.
@@ -394,6 +411,7 @@ pub fn rust_default() -> Config {
         repairs: Vec::new(),
         pr: crate::pr::author_policy::PrConfig::default(),
         generated_paths: Vec::new(),
+        release: crate::config::ReleaseConfig::default(),
     }
 }
 

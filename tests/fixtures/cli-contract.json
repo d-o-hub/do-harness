@@ -5244,6 +5244,7 @@
         "status",
         "next",
         "eligible",
+        "prepare",
         "notes"
       ],
       "invocable": false
@@ -5430,6 +5431,85 @@
             "json"
           ],
           "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release prepare",
+      "about": "Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps",
+      "usage": "do-harness release prepare [OPTIONS] <VERSION>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "prepare-version",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "VERSION"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "The version to apply (`MAJOR.MINOR.PATCH`)",
+          "index": 1
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "no_lock",
+          "kind": "option",
+          "short": null,
+          "long": "no-lock",
+          "value_names": [
+            "NO_LOCK"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Skip the declared lockfile step",
+          "index": null
+        },
+        {
+          "id": "no_man",
+          "kind": "option",
+          "short": null,
+          "long": "no-man",
+          "value_names": [
+            "NO_MAN"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Skip the declared generated-artifact step",
           "index": null
         }
       ],

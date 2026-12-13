@@ -11,7 +11,6 @@
 //! same fixtures.
 
 mod scan;
-mod version;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -22,8 +21,8 @@ use serde::Serialize;
 use crate::changes::git_command;
 use crate::report::Format;
 
+use super::version::{self, Bump, TAG_PREFIX};
 use scan::Flags;
-use version::{Bump, TAG_PREFIX};
 
 /// One derivation, rendered exactly as `release-manager.sh` renders it.
 ///

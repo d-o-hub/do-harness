@@ -121,7 +121,16 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
             }
         },
         crate::cli::Command::Release { action } => {
-            crate::release::run(root, action).map_err(exit::classify)
+            let release = match &action {
+                crate::cli::ReleaseAction::Prepare { .. } => Some(
+                    config::load(root, config_path.as_deref())
+                        .await
+                        .map_err(CliError::Usage)?
+                        .release,
+                ),
+                _ => None,
+            };
+            crate::release::run(root, action, release.as_ref(), cli.dry_run).map_err(exit::classify)
         }
         Command::Docs { action } => crate::docs_dispatch::run(root, &action),
         Command::Invariants { action } => invariants::dispatch(root, &action),

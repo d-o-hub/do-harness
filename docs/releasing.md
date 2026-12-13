@@ -225,14 +225,20 @@ version. The batch threshold controls when to open a proposal.
 
 The derivation is also shipped in the binary: `do-harness release status` reports
 the same facts as `key=value` lines, `do-harness release next --format json` as
-one JSON object, and `do-harness release eligible <release_worthy> <bump>
-[--force]` answers the batch-threshold question the workflow asks next — all of
-them reading only git and the workspace manifest, with `--published` as the same
-input the script takes. That is the surface adopters
-get — the policy above without the script. `scripts/release-manager.sh` remains
-the reference for `prepare`, which is not ported yet, and
-`crates/do-harness/tests/release_derive.rs` drives both implementations over one
-fixture repository and requires byte-identical output, so the two cannot drift
+one JSON object, `do-harness release eligible <release_worthy> <bump> [--force]`
+answers the batch-threshold question the workflow asks next, and
+`do-harness release prepare <version>` applies the version to whatever the
+`[release]` table of `do-harness.toml` declares — the workspace version,
+dependency pins, package manifests, SDK version files, install snippets, plus an
+optional lockfile refresh and generated-artifact command. The table is optional
+and additive: a repository without it gets a refusal naming the missing
+declaration rather than a guessed file list, and a config written before the
+table existed parses unchanged. That is the surface adopters get — the policy
+above without the script. `scripts/release-manager.sh` stays the reference the
+native commands are measured against, and
+`crates/do-harness/tests/release_derive.rs` plus
+`crates/do-harness/tests/release_prepare.rs` drive both implementations over one
+fixture repository and require byte-identical output, so the two cannot drift
 apart while both exist.
 
 Under [SemVer 2.0.0 §4](https://semver.org/spec/v2.0.0.html), version zero is

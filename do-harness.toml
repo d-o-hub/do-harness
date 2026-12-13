@@ -1,6 +1,6 @@
 schema-version = 1
 language = "rust"
-contract_version = "0.3.0"
+contract_version = "0.4.0"
 
 [hooks]
 pre-commit = ["fmt", "loc"]
@@ -37,6 +37,51 @@ release = ["fmt", "check", "clippy", "deps", "audit", "test", "doctest", "covera
 # what makes the freshness comparison meaningful.
 metrics = ["dora"]
 scheduled = ["powerset", "coverage"]
+
+# Release preparation: the files a release writes its version into, so
+# `do-harness release prepare <version>` applies the bump the same way the
+# release pull request would. The table is optional; a repository without it
+# gets a refusal that names the missing declaration instead of a guessed file
+# list. This block is the reference configuration for a Rust workspace with an
+# npm integration, both SDKs, and an install pin in the docs.
+[release]
+
+[release.lockfile]
+command = ["cargo", "metadata", "--format-version", "1"]
+
+[release.man-page]
+command = ["do-harness", "man", "man"]
+
+[[release.targets]]
+path = "Cargo.toml"
+kind = "cargo-workspace-version"
+
+[[release.targets]]
+path = "crates/*/Cargo.toml"
+kind = "cargo-dependency-version"
+keys = ["do-harness-*"]
+
+[[release.targets]]
+path = "integrations/npm/package.json"
+kind = "json-version"
+keys = ["do-harness-*"]
+
+[[release.targets]]
+path = "integrations/npm/platforms/*/package.json"
+kind = "json-version"
+
+[[release.targets]]
+path = "integrations/sdk-ts/package.json"
+kind = "json-version"
+
+[[release.targets]]
+path = "integrations/sdk-python/do_harness_sdk/_version.py"
+kind = "python-dunder-version"
+
+[[release.targets]]
+path = ["README.md", "docs/adoption.md"]
+kind = "text-version"
+match = "--version v"
 
 [[sensors]]
 name = "fmt"
