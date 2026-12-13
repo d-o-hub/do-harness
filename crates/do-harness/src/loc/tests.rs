@@ -89,11 +89,32 @@ fn scan_works_without_a_crates_directory() {
 }
 
 #[test]
-fn scan_fails_when_no_sources_exist() {
+fn default_scan_reports_an_empty_measurement() {
     let dir = tempfile::tempdir().unwrap();
     let scope = LocScope::resolve(dir.path(), None, &[], &[]);
+    let infos = scan(dir.path(), &scope).unwrap();
+    assert!(
+        infos.is_empty(),
+        "the default roots describe this workspace's layout; a tree laid out differently \
+         matches nothing and that is not an error"
+    );
+}
+
+#[test]
+fn explicit_scan_fails_when_no_sources_exist() {
+    let dir = tempfile::tempdir().unwrap();
+    let roots = vec!["src".to_owned()];
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let scope = LocScope::resolve(dir.path(), None, &roots, &[]);
     let err = scan(dir.path(), &scope).unwrap_err().to_string();
-    assert!(err.contains("no source files matching"), "{err}");
+    assert!(
+        err.contains("no source files matching"),
+        "a declared root is a claim that sources live there: {err}"
+    );
+    assert!(
+        err.contains("src"),
+        "the error names the scope that matched nothing: {err}"
+    );
 }
 
 #[test]
@@ -210,4 +231,39 @@ fn parses_sensor_argv_roots_and_exts() {
     let (roots, exts) = parse_sensor_argv(&argv);
     assert_eq!(roots, vec!["web", "src", "crates"]);
     assert_eq!(exts, vec!["rs", "ts", "tsx"]);
+}
+
+#[test]
+fn the_gate_verdict_covers_over_limit_empty_and_report_only_runs() {
+    let clean = LocOutcome {
+        scanned: 3,
+        over_limit: 0,
+    };
+    assert_eq!(gate_failure(clean, true), None);
+    assert_eq!(gate_failure(clean, false), None);
+
+    let over = LocOutcome {
+        scanned: 3,
+        over_limit: 2,
+    };
+    let message = gate_failure(over, true).expect("an over-limit run fails the gate");
+    assert!(message.contains('2'), "{message}");
+    assert!(message.contains("500"), "{message}");
+    assert_eq!(
+        gate_failure(over, false),
+        None,
+        "the report-only query never fails"
+    );
+
+    let empty = LocOutcome {
+        scanned: 0,
+        over_limit: 0,
+    };
+    let message = gate_failure(empty, true).expect("a gate that measured nothing fails");
+    assert!(message.contains("measured no source files"), "{message}");
+    assert_eq!(
+        gate_failure(empty, false),
+        None,
+        "an empty scan is a report for the query, not an error"
+    );
 }

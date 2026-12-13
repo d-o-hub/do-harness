@@ -379,8 +379,9 @@ pub struct LocArgs {
     /// Show only files at or above the 450-line decomposition threshold.
     #[arg(long)]
     pub warn: bool,
-    /// Fail (exit 1) when any measured file exceeds the 500-line ceiling. This
-    /// is the gate the `loc` sensor runs; without it the command only reports.
+    /// Fail (exit 1) when any measured file exceeds the 500-line ceiling, or
+    /// when the resolved scope matches no file at all. This is the gate the
+    /// `loc` sensor runs; without it the command only reports.
     #[arg(long)]
     pub strict: bool,
     /// Files or directories to measure (default: scan workspace roots).
