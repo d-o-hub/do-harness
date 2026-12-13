@@ -34,7 +34,7 @@ const SHIPPED_PREFIXES: [&str; 5] = [
 /// What the commits in the range carry.
 ///
 /// One field per fact the report publishes, because the report is the contract
-/// `release-manager.sh` already ships: collapsing the booleans into an enum
+/// the release gate consumes: collapsing the booleans into an enum
 /// would have to unfold again at the wire.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

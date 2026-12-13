@@ -149,7 +149,7 @@ with an empty or halved asset set counted as finished. Now:
   target in the same repository. It returns nothing when the facts are readable
   and something is missing, and exits 2 when they are unreadable — a 403 is not a
   404.
-- `release-manager.sh next` now also derives `pending-release` for a version that
+- `do-harness release next` also derives `pending-release` for a version that
   is on `main` and merely waiting for its tag when the previous basis has no
   receipt: tagging it would put a second unreleased version ahead of an
   unfinished one.

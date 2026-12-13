@@ -1,6 +1,6 @@
 //! Native release derivation: `release status` and `release next` (#679).
 //!
-//! Port of the derivation half of `scripts/release-manager.sh`: the workspace
+//! The release derivation (#679), ported from the retired shell reference: the workspace
 //! version, the basis tag, commit classification, the bump policy table, the
 //! rename hold, and the pending-release gate. It is hermetic — every fact comes
 //! from `git` and the workspace manifest, and the published-tag list is an
@@ -24,7 +24,7 @@ use crate::report::Format;
 use super::version::{self, Bump, TAG_PREFIX};
 use scan::Flags;
 
-/// One derivation, rendered exactly as `release-manager.sh` renders it.
+/// One derivation, rendered in the shape the shell reference established.
 ///
 /// The booleans are the wire contract, not a state machine: the report is
 /// published as one `key=value` line or one JSON field per fact, and reviewers

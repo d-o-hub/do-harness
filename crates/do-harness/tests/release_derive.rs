@@ -1,11 +1,9 @@
-//! Parity and policy fixtures for the native release derivation (#679).
+//! Policy fixtures for the native release derivation (#679).
 //!
-//! `scripts/release-manager.sh` stays the reference while `prepare` and
-//! `eligible` are unported, so every fixture here drives both implementations on
-//! the same repository and requires byte-identical output. The bump table, the
-//! rename hold, the pending-release gate, and the fail-closed guards are the
-//! script's `--self-test` cases; the parity half is Unix-only because the
-//! reference is a `bash` script, while the policy assertions run everywhere.
+//! The derivation is the only implementation now: the bump table, the rename
+//! hold, the pending-release gate, the batch threshold, and the fail-closed
+//! guards are asserted against the answer each case must produce, and each
+//! refusal is asserted too, so a regression cannot pass as a quiet default.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -236,7 +234,7 @@ fn an_unconfirmed_surface_rename_holds_the_release() {
         derivation["rename_path"],
         "crates/do-harness/src/commands/status.rs -> crates/do-harness/src/commands/info.rs"
     );
-    fixture.parity(None, "an unconfirmed surface rename holds the release");
+    fixture.surfaces_agree(None, "an unconfirmed surface rename holds the release");
 
     fixture.commit("chore(ci): confirm the rename\n\nRename-Confirmed: reviewed by a maintainer");
     fixture.expect(
@@ -365,62 +363,4 @@ fn the_gate_refuses_a_count_or_a_bump_it_cannot_answer() {
             "the refusal must name the bump: {stderr}"
         );
     }
-}
-
-#[cfg(unix)]
-#[test]
-fn the_gate_answers_exactly_as_the_reference_does() {
-    let fixture = Fixture::new(SEED);
-    for count in COUNTS {
-        for bump in BUMPS {
-            for force in [false, true] {
-                let args = eligible_args(count, bump, force);
-                let (code, stdout, stderr) = fixture.native(&args);
-                assert_eq!(code, Some(0), "{args:?}: native failed: {stderr}");
-                let (script_code, script_stdout, script_stderr) = fixture.script_run(&args);
-                assert_eq!(
-                    script_code,
-                    Some(0),
-                    "{args:?}: reference failed: {script_stderr}"
-                );
-                assert_eq!(stdout, script_stdout, "{args:?}: verdict differs");
-            }
-        }
-    }
-    for (count, bump) in [
-        ("abc", "patch"),
-        ("3a", "minor"),
-        ("9", "none"),
-        ("9", "pending"),
-    ] {
-        let args = eligible_args(count, bump, false);
-        let (code, _, stderr) = fixture.native(&args);
-        let (script_code, _, script_stderr) = fixture.script_run(&args);
-        assert_eq!(code, Some(1), "{args:?}: native must refuse");
-        assert_eq!(
-            script_code,
-            Some(1),
-            "{args:?}: reference must refuse too: {script_stderr}"
-        );
-        assert_eq!(
-            stderr,
-            script_stderr.replace("release-manager: ", "error: "),
-            "{args:?}: refusal differs"
-        );
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn the_reference_script_refuses_the_same_inputs() {
-    let fixture = Fixture::new("1.0.0");
-
-    let (code, _, stderr) = fixture.script_run(&["release", "status", "--ref", "no-such-ref"]);
-    assert_eq!(code, Some(1));
-    assert!(stderr.contains("cannot resolve ref"), "{stderr}");
-
-    fixture.write("Cargo.toml", &manifest("0.9.0"));
-    let (code, _, stderr) = fixture.script_run(&["release", "status"]);
-    assert_eq!(code, Some(1));
-    assert!(stderr.contains("behind the newest release tag"), "{stderr}");
 }

@@ -67,10 +67,6 @@ fn do_harness_toml_pre_push_matches_verification_set_and_excludes_scheduled() {
         "pre-push must exclude heavy powerset builds"
     );
     assert!(
-        !pre_push_sensors.contains(&"release-manager-e2e"),
-        "pre-push must exclude release-manager-e2e"
-    );
-    assert!(
         !pre_push_sensors.contains(&"publish-npm"),
         "pre-push must exclude publish-npm"
     );

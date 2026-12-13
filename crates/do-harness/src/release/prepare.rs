@@ -1,6 +1,6 @@
 //! Native release preparation: `release prepare <version>` (#824).
 //!
-//! Port of `cmd_prepare` in `scripts/release-manager.sh`, made
+//! The managed-file sweep (#824), ported from the retired shell reference and made
 //! repository-agnostic: the managed file set arrives as the `[release]` table
 //! instead of a hard-coded list. Everything else is the reference's behaviour —
 //! the supersedes check, idempotence, atomic mode-preserving writes, and a

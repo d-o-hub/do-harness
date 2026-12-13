@@ -2153,6 +2153,20 @@ json\:"Machine-readable JSON output"))' \
 ':prepare-version -- The version to apply (`MAJOR.MINOR.PATCH`):_default' \
 && ret=0
 ;;
+(self-test)
+_arguments "${_arguments_options[@]}" : \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
 (notes)
 _arguments "${_arguments_options[@]}" : \
 '--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
@@ -2310,6 +2324,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (prepare)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(self-test)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -3502,6 +3520,10 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
+(self-test)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
 (notes)
 _arguments "${_arguments_options[@]}" : \
 ":: :_do-harness__subcmd__help__subcmd__release__subcmd__notes_commands" \
@@ -4528,6 +4550,7 @@ _do-harness__subcmd__help__subcmd__release_commands() {
 'next:The same derivation as \`status\`, as \`--format text\` (the default) or \`--format json\` for a caller that parses instead of reads' \
 'eligible:Report whether a derived bump clears the batch threshold\: the gate the release workflow consumes before it opens a proposal' \
 'prepare:Apply a version to every file the \`\[release\]\` table declares\: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps' \
+'self-test:Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep\: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout' \
 'notes:Compose, validate, and seed the \`GitHub\` Release body' \
     )
     _describe -t commands 'do-harness help release commands' commands "$@"
@@ -4576,6 +4599,11 @@ _do-harness__subcmd__help__subcmd__release__subcmd__notes__subcmd__self-test_com
 _do-harness__subcmd__help__subcmd__release__subcmd__prepare_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness help release prepare commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__release__subcmd__self-test_commands] )) ||
+_do-harness__subcmd__help__subcmd__release__subcmd__self-test_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help release self-test commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__release__subcmd__status_commands] )) ||
 _do-harness__subcmd__help__subcmd__release__subcmd__status_commands() {
@@ -5238,6 +5266,7 @@ _do-harness__subcmd__release_commands() {
 'next:The same derivation as \`status\`, as \`--format text\` (the default) or \`--format json\` for a caller that parses instead of reads' \
 'eligible:Report whether a derived bump clears the batch threshold\: the gate the release workflow consumes before it opens a proposal' \
 'prepare:Apply a version to every file the \`\[release\]\` table declares\: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps' \
+'self-test:Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep\: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout' \
 'notes:Compose, validate, and seed the \`GitHub\` Release body' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -5255,6 +5284,7 @@ _do-harness__subcmd__release__subcmd__help_commands() {
 'next:The same derivation as \`status\`, as \`--format text\` (the default) or \`--format json\` for a caller that parses instead of reads' \
 'eligible:Report whether a derived bump clears the batch threshold\: the gate the release workflow consumes before it opens a proposal' \
 'prepare:Apply a version to every file the \`\[release\]\` table declares\: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps' \
+'self-test:Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep\: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout' \
 'notes:Compose, validate, and seed the \`GitHub\` Release body' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -5309,6 +5339,11 @@ _do-harness__subcmd__release__subcmd__help__subcmd__notes__subcmd__self-test_com
 _do-harness__subcmd__release__subcmd__help__subcmd__prepare_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness release help prepare commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__release__subcmd__help__subcmd__self-test_commands] )) ||
+_do-harness__subcmd__release__subcmd__help__subcmd__self-test_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness release help self-test commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__release__subcmd__help__subcmd__status_commands] )) ||
 _do-harness__subcmd__release__subcmd__help__subcmd__status_commands() {
@@ -5391,6 +5426,11 @@ _do-harness__subcmd__release__subcmd__notes__subcmd__self-test_commands() {
 _do-harness__subcmd__release__subcmd__prepare_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness release prepare commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__release__subcmd__self-test_commands] )) ||
+_do-harness__subcmd__release__subcmd__self-test_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness release self-test commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__release__subcmd__status_commands] )) ||
 _do-harness__subcmd__release__subcmd__status_commands() {

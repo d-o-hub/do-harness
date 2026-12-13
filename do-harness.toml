@@ -29,7 +29,7 @@ verification = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "d
 # one exact main commit. The expensive coverage and feature-powerset checks run
 # in `scheduled` and the final `release` gate rather than charging every push.
 main = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions"]
-release = ["fmt", "check", "clippy", "deps", "audit", "test", "doctest", "coverage", "powerset", "loc", "skills", "skills-docs", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "release-manager-e2e", "publish-npm", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions"]
+release = ["fmt", "check", "clippy", "deps", "audit", "test", "doctest", "coverage", "powerset", "loc", "skills", "skills-docs", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "publish-npm", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions"]
 # DORA gets its own set so its evidence is addressable (`status --set metrics`)
 # without joining the gating sets. A no-`--set` status check compares against
 # every configured sensor, so a dora-only run's artifact would report
@@ -317,12 +317,12 @@ when-changed = ["**/*.md", "docs/contracts.toml", "crates/do-harness/src/docs_li
 [[sensors]]
 # Documented install pins are the first command an adopter copies; the snippets
 # pinned v0.2.1 for five minor releases because nothing compared them with the
-# workspace. `release-manager.sh prepare` rewrites them; this sensor fails when
-# that did not happen. `docs/releasing.md` is excluded by the script: its old
+# workspace. `do-harness release prepare` rewrites them; this sensor fails when
+# that did not happen. `docs/releasing.md` is excluded by the sensor: its old
 # pins are a historical transcript, not an install instruction.
 name = "docs-pins"
 argv = ["do-harness", "docs", "pins"]
-fix = "run scripts/release-manager.sh prepare <version>, or update the pinned --version in the snippet"
+fix = "run do-harness release prepare <version>, or update the pinned --version in the snippet"
 when-changed = ["README.md", "docs/adoption.md", "docs/contracts.toml", "Cargo.toml", "crates/do-harness/src/docs_pins/**"]
 
 [[sensors]]
@@ -454,25 +454,27 @@ when-changed = [".github/release-notes-template.md", ".github/release.yml", ".gi
 # Executable half of the release-derivation contract: the version a merge cuts
 # is a function of the conventional commits since the last tag. Features take
 # the minor from 0.1.0 onward. Breaking changes take the minor at 0.x and the
-# major from 1.0 onward. `auto-release.yml` calls `release-manager.sh next`
-# on every push to main, so a classifier regression decides the wrong version
+# major from 1.0 onward. `auto-release.yml` calls `do-harness release next` on
+# every push to main, so a classifier regression decides the wrong version
 # silently; this entry pins the rules and the fail-closed guards around them.
+#
+# Native since #679: the proofs ship in the binary (porting contract: a `self-test`
+# subcommand, the pattern `release notes self-test` set), so an adopter runs them
+# in *their* repository, and every proof asserts the accepted answer *and* its
+# refusal, which is what the retired shell self-test proved from the outside. The
+# suite in crates/do-harness/tests/release_*.rs keeps the same cases pinned at the
+# process boundary.
 name = "release-manager"
 timeout = 300
-argv = ["bash", "scripts/release-manager.sh", "--self-test"]
-when-changed = ["Cargo.toml", "integrations/npm/**", ".github/workflows/auto-release.yml", ".github/workflows/release.yml", "docs/releasing.md", "crates/do-harness/src/release/**", "scripts/release-manager.sh", "scripts/lib.sh"]
+argv = ["do-harness", "release", "self-test"]
+when-changed = ["Cargo.toml", "integrations/npm/**", ".github/workflows/auto-release.yml", ".github/workflows/release.yml", "docs/releasing.md", "crates/do-harness/src/release/**", "crates/do-harness/tests/release_derive.rs", "crates/do-harness/tests/release_prepare.rs", "crates/do-harness/tests/release_contract.rs", "do-harness.toml"]
 
-[[sensors]]
-# Release-gated end-to-end control for the release manager, deliberately absent
-# from `verification`: it runs the real `prepare` path (a scratch
-# `git worktree`, real cargo) and asserts `cargo metadata --locked` still
-# succeeds after the bump, which the hermetic `--self-test` cannot prove because
-# it fakes cargo on `PATH`. It needs a checkout, cargo, and a worktree, so it
-# must not gate every pull request.
-name = "release-manager-e2e"
-timeout = 600
-argv = ["bash", "scripts/release-manager.sh", "--e2e"]
-when-changed = ["Cargo.toml", "integrations/npm/**", "man/do-harness.1", "docs/releasing.md", "scripts/release-manager.sh", "scripts/lib.sh"]
+# `release-manager-e2e` is deliberately not replaced by a scratch-worktree test.
+# Its one property was "a bumped tree still resolves with `cargo metadata
+# --locked`", and the release pull request now proves exactly that on the real
+# tree: `prepare` refreshes the lock in `auto-release.yml`, and the pull request
+# it opens is gated by the ordinary verification suite, so a stale lock fails the
+# release before the tag instead of in a worktree that nothing ships from.
 
 [[sensors]]
 # Hermetic half of the npm publisher contract, in the release set only: the
