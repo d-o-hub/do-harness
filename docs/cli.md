@@ -27,7 +27,11 @@ do-harness [GLOBAL OPTIONS] <SUBCOMMAND>
   usage error (exit 2) before any sensor, recording, or evidence write, unless
   `--config <FILE>` names another file.
 - `--config <FILE>`: Explicit path to `do-harness.toml`.
-- `-q, --quiet`: Suppress `PASS`/`WARN` verdict lines and the success footer.
+- `-q, --quiet`: Suppress `PASS`/`WARN` verdict lines, the success footer, and
+  the informational build-stamp warning. A wrapper that cannot thread the flag
+  (a hook, a CI step built from a fixed argv) sets `DO_HARNESS_QUIET=1`
+  instead; both switches only silence output, and neither changes a verdict or
+  skips a comparison a gate depends on.
 - `--output <FILE>`: Default evidence artifact path for `verify` (overrides the
   `--set` default; an explicit `--evidence` still wins).
 - `--dry-run`: Dry run without applying side effects.
@@ -143,6 +147,16 @@ Runs computational sensors defined in `do-harness.toml`.
   reports `PLAN` with `execution = "planned"`, no exit code, and no duration;
   the run exits non-zero and writes no beats, evidence, or in-flight marker.
   `--bless` is rejected because a bless cannot be previewed.
+
+Before any sensor runs, `verify` compares the build stamp the binary carries
+against the commit of the tree it is judging, and warns when they differ: a
+verdict from another commit describes another tree, and file mtimes cannot see
+a branch switch. The comparison runs only when the workspace root *is* a
+`do-harness` source checkout — the manifest at `crates/do-harness/Cargo.toml`
+has to name this package — because a released binary in an adopter's repository
+can never match that repository's `HEAD` and the hint there is unactionable
+(#810, #837). `--quiet` or `DO_HARNESS_QUIET=1` silences it for scripted output;
+silencing skips the comparison, never turns it into a pass.
 
 Exit codes follow the invocation-level doctrine: `0` when every selected sensor
 passed, `1` when a sensor ran and failed, and `2` when the run could not be
