@@ -17,23 +17,13 @@ Exit codes: 0 when every suite passes, 1 when a suite fails or the tools are
 missing under the fail-closed policy.
 """
 
-import importlib
+import importlib.util
 import os
 import pathlib
 import subprocess  # nosec B404
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-
-# One entry per suite, in the order the retired shell wrapper ran them.
-SUITES = (
-    "scripts/test_doc_tools.py",
-    "scripts/tests/test_examples.py",
-    "scripts/tests/test_doc_impact.py",
-    "scripts/tests/test_ci_workflow_costs.py",
-    "scripts/tests/test_docs_review_benchmark.py",
-    "scripts/docs-review-benchmark.py",
-)
 
 INSTALL_HINT = "python3 -m pip install -r scripts/requirements-docs.txt"
 
@@ -43,34 +33,44 @@ def require_tools() -> bool:
     return os.environ.get("CI") == "true" or os.environ.get("DO_HARNESS_REQUIRE_TOOLS") == "1"
 
 
-def importable(module: str) -> bool:
-    """True when the module imports in this interpreter."""
-    try:
-        importlib.import_module(module)
-    except ImportError:
-        return False
-    return True
+def installed(module: str) -> bool:
+    """True when this interpreter can find the module."""
+    return importlib.util.find_spec(module) is not None
 
 
 def docs_parser_available() -> bool:
-    """True when markdown-it-py and a TOML parser import."""
-    return importable("markdown_it") and (importable("tomllib") or importable("tomli"))
+    """True when markdown-it-py and a TOML parser are installed."""
+    return installed("markdown_it") and (installed("tomllib") or installed("tomli"))
 
 
-def run_suite(relative: str) -> bool:
-    """Run one suite from the repository root; report whether it passed."""
-    path = ROOT / relative
-    if not path.is_file():
-        print(f"FAIL: {relative} is missing from the tree", file=sys.stderr)
-        return False
-    # The argv stays a literal list headed by a literal tool name, as in
-    # `scripts/doc_tools/report.py`: Codacy's Opengrep engine reports any other
-    # spelling. `python3` is what the sensor uses to start this script.
-    result = subprocess.run(["python3", str(path)], cwd=ROOT, check=False)  # nosec B603 B607
-    if result.returncode != 0:
-        print(f"FAIL: {relative} exited {result.returncode}", file=sys.stderr)
-        return False
-    return True
+def run_suites() -> list[str]:
+    """Run the suites from the repository root; name the steps that failed."""
+    # Both argv lists stay fully literal: Codacy's Opengrep engine reports a
+    # `subprocess` call built from variables. `python3` is what the sensor uses
+    # to start this script, and unittest fails on a suite missing from the tree.
+    tests = subprocess.run(  # nosec B603 B607
+        [
+            "python3",
+            "-m",
+            "unittest",
+            "scripts/test_doc_tools.py",
+            "scripts/tests/test_examples.py",
+            "scripts/tests/test_doc_impact.py",
+            "scripts/tests/test_ci_workflow_costs.py",
+            "scripts/tests/test_docs_review_benchmark.py",
+        ],
+        cwd=ROOT,
+        check=False,
+    )
+    benchmark = subprocess.run(  # nosec B603 B607
+        ["python3", "scripts/docs-review-benchmark.py"], cwd=ROOT, check=False
+    )
+    failures = []
+    if tests.returncode != 0:
+        failures.append("unit suites")
+    if benchmark.returncode != 0:
+        failures.append("review-packet benchmark")
+    return failures
 
 
 def main() -> int:
@@ -88,7 +88,7 @@ def main() -> int:
         )
         return 0
 
-    failures = [relative for relative in SUITES if not run_suite(relative)]
+    failures = run_suites()
     if failures:
         print(
             "check_docs_tooling FAIL: "
@@ -99,7 +99,7 @@ def main() -> int:
         )
         return 1
 
-    print(f"check_docs_tooling OK: {len(SUITES)} documentation-tooling suite(s) passed")
+    print("check_docs_tooling OK: the documentation-tooling suites passed")
     return 0
 
 
