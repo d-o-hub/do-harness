@@ -166,10 +166,19 @@ fn scan_generic_workspace_discovers_packages_and_apps() {
         "export const noise = 2;\n",
     )
     .unwrap();
+    std::fs::write(
+        root.join("packages/contracts/src/build.py"),
+        "print('build')\n",
+    )
+    .unwrap();
 
     let scope = LocScope::resolve(root, None, &[], &[]);
     assert_eq!(scope.roots, vec!["packages", "apps", "src", "crates"]);
-    assert_eq!(scope.exts, vec!["ts", "tsx", "js", "jsx", "rs"]);
+    assert_eq!(
+        scope.exts,
+        vec!["ts", "tsx", "js", "jsx", "rs", "py", "css"],
+        "a generic workspace measures the languages a mixed tree holds"
+    );
 
     let infos = scan(root, &scope).unwrap();
     let paths: Vec<&str> = infos.iter().map(|info| info.path.as_str()).collect();
@@ -177,8 +186,48 @@ fn scan_generic_workspace_discovers_packages_and_apps() {
         paths,
         vec![
             "apps/web/src/index.tsx",
+            "packages/contracts/src/build.py",
             "packages/contracts/src/evidence-framing.ts"
         ]
+    );
+}
+
+/// A `[loc]` table declares the scope once, and it beats the language defaults
+/// while a CLI flag still beats the table.
+#[test]
+fn the_loc_table_declares_the_scope_and_flags_still_win() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("cli")).unwrap();
+    std::fs::create_dir_all(root.join("scripts")).unwrap();
+    std::fs::write(
+        root.join("do-harness.toml"),
+        "language = \"generic\"\n\n[loc]\nroots = [\"cli\", \"scripts\"]\nexts = [\"rs\", \"py\"]\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("cli/main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(root.join("scripts/build.py"), "print('x')\n").unwrap();
+
+    let scope = LocScope::resolve(root, None, &[], &[]);
+    assert_eq!(scope.roots, vec!["cli", "scripts"]);
+    assert_eq!(scope.exts, vec!["rs", "py"]);
+    assert!(
+        scope.roots_explicit,
+        "a declared scope is a claim: matching nothing there is an error"
+    );
+    let paths: Vec<String> = scan(root, &scope)
+        .unwrap()
+        .into_iter()
+        .map(|info| info.path)
+        .collect();
+    assert_eq!(paths, vec!["cli/main.rs", "scripts/build.py"]);
+
+    let overridden = LocScope::resolve(root, None, &["scripts".to_string()], &[]);
+    assert_eq!(overridden.roots, vec!["scripts"]);
+    assert_eq!(
+        overridden.exts,
+        vec!["rs", "py"],
+        "a CLI root override keeps the table's extensions"
     );
 }
 

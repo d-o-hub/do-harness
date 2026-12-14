@@ -1679,13 +1679,35 @@ threshold, `FAIL` above the ceiling), and the code/test split when an inline
   resolved scope matches no file at all (the sensor gate).
 - `--format <Format>`: Output format (`text` or `json`).
 
-By default, source discovery follows the workspace `language` declared in `do-harness.toml`
-(`generic`/`node`/`web` scan conventional `packages/`, `apps/`, `src/`, `crates/` roots for `ts`, `tsx`, `js`, `jsx`, `rs` files; `rust` scans `src/` and `crates/` for `rs`). Configured `--dir` and `--ext` options in the `loc` sensor's `argv`, or the same flags passed on the CLI, override these defaults.
+Source discovery resolves from four sources, first match winning: the `--dir`
+and `--ext` flags, the `[loc]` table, the `loc` sensor's `argv`, then the
+workspace `language`. The language defaults are also the `--help` footer:
+`rust` scans `src/` and `crates/` for `rs`; `node` and `web` scan `packages/`,
+`apps/`, `src/`, `crates/` for `ts`, `tsx`, `js`, `jsx`, `rs`; `generic` scans
+the same roots for those plus `py` and `css`, because that is the polyglot pack
+and a mixed tree holds Python and stylesheets too.
 The `CODE:`/`TEST:` split and item density hints are emitted for Rust files (`*.rs`).
 The `loc` *sensor* is what carries the ceiling to other trees, and it must run
 the **native gate**: plain `do-harness loc` reports and exits 0, while
 `do-harness loc --strict` exits 1 when any scanned file is over the ceiling.
-A repository with a front-end scopes the scan from `do-harness.toml`:
+A repository whose sources live somewhere else declares the scope once, in the
+`[loc]` table, instead of repeating flags on every invocation:
+
+<!-- example: id=cli_loc_table_toml classification=parser-check-only reason="Sample [loc] table" -->
+```toml
+[loc]
+roots = ["cli", "web", "scripts"]
+exts = ["rs", "ts", "py", "css"]
+```
+
+The table is optional and both keys are independent: declare only `roots` and
+the language's extensions still apply, and declare only `exts` to widen what the
+default roots measure. A declared root is a claim that sources live there, so a
+`[loc]` scope that matches nothing fails like an explicit `--dir` does; roots
+must be repository-relative and may not escape the root or carry `..`.
+
+A configured sensor keeps working unchanged, and its `argv` still overrides the
+table:
 
 <!-- example: id=cli_loc_toml classification=parser-check-only reason="Sample loc sensor TOML snippet" -->
 ```toml
@@ -1718,8 +1740,9 @@ error: the bare command prints `no source files matching …; nothing to measure
 with `FINDINGS: 0` and exits 0, so a query loop and a plain adopter command keep
 working. `--strict` is the gate, and a gate that measured no file proves
 nothing, so it exits 1 with `loc measured no source files, so the ceiling gate
-proved nothing`; scope such a repository with `--dir`/`--ext`, or with the
-sensor `argv` shown above, and the gate becomes meaningful again.
+proved nothing`; scope such a repository with the `[loc]` table, with
+`--dir`/`--ext`, or with the sensor `argv` shown above, and the gate becomes
+meaningful again.
 
 ### `split`
 <!-- BEGIN GENERATED: cli-contract split -->

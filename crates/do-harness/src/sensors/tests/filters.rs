@@ -109,6 +109,7 @@ fn verify_with_no_effective_sensors_succeeds() {
         pr: crate::pr::author_policy::PrConfig::default(),
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
+        loc: crate::config::LocConfig::default(),
         language: Some("generic".to_owned()),
         hooks: HooksConfig {
             pre_commit: vec![],

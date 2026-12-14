@@ -59,6 +59,22 @@ impl Fixture {
         fs::write(self.root.join(file), body).expect("write fixture");
     }
 
+    /// A fixture that declares its scope in `[loc]`, the way a polyglot
+    /// repository records it once instead of repeating flags.
+    fn declared(name: &str, roots: &str, exts: &str) -> Self {
+        let root = workspace_root().join(format!("target/loc-gate-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("create scope");
+        fs::write(
+            root.join("do-harness.toml"),
+            format!(
+                "schema-version = 1\nlanguage = \"generic\"\n\n[loc]\nroots = [{roots}]\nexts = [{exts}]\n"
+            ),
+        )
+        .expect("write config");
+        Self { root }
+    }
+
     /// A fixture whose sources live outside the default Rust roots, the way a
     /// polyglot repository lays them out (`scripts/`, `web/`, `cli/`).
     fn polyglot(name: &str) -> Self {
@@ -195,6 +211,42 @@ fn the_strict_gate_refuses_a_scan_that_measured_nothing() {
     assert!(
         combined.contains("measured no source files"),
         "the failure explains why an empty scan is red: {combined}"
+    );
+}
+
+#[test]
+fn a_loc_table_declares_the_scope_the_gate_measures() {
+    let fixture = Fixture::declared("declared", "\"cli\", \"web\"", "\"rs\", \"py\"");
+    fs::create_dir_all(fixture.root.join("cli")).expect("create cli");
+    fixture.write("cli/big.rs", 600);
+    fs::create_dir_all(fixture.root.join("web")).expect("create web");
+    fs::write(fixture.root.join("web/tool.py"), "print('x')\n").expect("write python");
+
+    let output = fixture.run(true);
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "the declared scope is what the gate measures; stdout+stderr:\n{combined}"
+    );
+    assert!(
+        combined.contains("cli/big.rs"),
+        "the over-limit file under a declared root is named: {combined}"
+    );
+
+    let output = fixture.run(false);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "the query reports the same scope: {stdout}"
+    );
+    assert!(
+        stdout.contains("web/tool.py"),
+        "the declared extension set reaches Python: {stdout}"
     );
 }
 

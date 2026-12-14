@@ -6,8 +6,10 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+pub mod loc;
 pub mod release;
 
+pub use loc::LocConfig;
 pub use release::ReleaseConfig;
 
 /// Schema version of `do-harness.toml` this binary understands.
@@ -105,6 +107,13 @@ pub struct Config {
     /// a file list when nothing is declared.
     #[serde(default, skip_serializing_if = "release_is_empty")]
     pub release: ReleaseConfig,
+    /// Source scope for `do-harness loc`: the roots and extensions this
+    /// repository measures, declared once instead of repeated as flags.
+    ///
+    /// Optional and empty by default, so a config written before the table
+    /// existed parses unchanged; the language defaults apply when it is absent.
+    #[serde(default, skip_serializing_if = "LocConfig::is_empty")]
+    pub loc: LocConfig,
 }
 
 /// `skip_serializing_if` predicate for an unconfigured `[release]` table.
@@ -412,6 +421,7 @@ pub fn rust_default() -> Config {
         pr: crate::pr::author_policy::PrConfig::default(),
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
+        loc: crate::config::LocConfig::default(),
     }
 }
 

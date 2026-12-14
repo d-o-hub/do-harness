@@ -182,6 +182,7 @@ pub fn generate_go_config(sensors: &[SensorSpec]) -> Result<String> {
         pr: crate::pr::author_policy::PrConfig::default(),
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
+        loc: crate::config::LocConfig::default(),
     };
     let body = toml::to_string(&cfg).context("failed to render generated config")?;
     Ok(format!(

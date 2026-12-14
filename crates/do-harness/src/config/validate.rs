@@ -25,6 +25,7 @@ impl Config {
             }
         }
         self.validate_release()?;
+        self.validate_loc()?;
         let known: Vec<&str> = self
             .effective_sensors()
             .iter()
@@ -197,6 +198,37 @@ fn validate_globs(sensor: &str, field: &str, patterns: &[String]) -> Result<()> 
 }
 
 impl Config {
+    /// Rejects a `[loc]` scope that cannot be resolved inside the repository.
+    ///
+    /// The scope reaches the filesystem as `root.join(dir)`, so an absolute
+    /// entry or one carrying `..` measures files this repository does not own.
+    /// Both are configuration errors, not silent widening of the ceiling.
+    fn validate_loc(&self) -> Result<()> {
+        for root in &self.loc.roots {
+            let candidate = std::path::Path::new(root);
+            if root.trim().is_empty() {
+                anyhow::bail!("[loc] roots declares an empty directory");
+            }
+            if candidate.has_root() {
+                anyhow::bail!(
+                    "[loc] root '{root}' is absolute or rooted; roots are repository-relative"
+                );
+            }
+            if candidate
+                .components()
+                .any(|component| component == std::path::Component::ParentDir)
+            {
+                anyhow::bail!("[loc] root '{root}' escapes the repository; use a relative path");
+            }
+        }
+        for ext in &self.loc.exts {
+            if ext.trim().trim_start_matches('.').is_empty() {
+                anyhow::bail!("[loc] exts declares an empty extension");
+            }
+        }
+        Ok(())
+    }
+
     /// Rejects a `[release]` table whose targets cannot do what they claim.
     ///
     /// The check is fail-closed in the same spirit as the parser: a target that
