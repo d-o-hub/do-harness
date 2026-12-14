@@ -9,8 +9,11 @@
 //! the `skills` surface: the check reads the local tree, hashes it, and compares
 //! it with the pin. It never fetches, never writes, and never inspects a skill
 //! the manifest does not name. The commit and the digest are the anchors; a
-//! version string is informational and is never compared. A missing or empty
-//! manifest is a usage error (exit `2`), never a green "nothing to check".
+//! version string is informational and is never compared. A repository that
+//! does not manage shared skills has no manifest, so an absent manifest is an
+//! informational pass (exit `0`) unless `--strict` asks for the usage error
+//! (exit `2`): installing skills the ordinary way must not make the bare check
+//! red.
 
 use std::collections::HashSet;
 use std::fs;
@@ -313,26 +316,37 @@ fn ensure_within_root(root: &Path, directory: &Path, skill: &ManagedSkill) -> Re
 
 /// Runs `do-harness skills drift`.
 ///
-/// Exit codes are the verdict: `0` when every managed skill matches its pin,
-/// `1` when at least one skill drifted or is missing, and `2` when there is no
-/// usable manifest or a managed tree cannot be read. A missing manifest is a
-/// usage error rather than a vacuous pass: the command only exists to check
-/// pins, so "nothing to check" must not read as green.
+/// Exit codes are the verdict: `0` when every managed skill matches its pin (or
+/// when there is no manifest and `--strict` was not passed), `1` when at least
+/// one skill drifted or is missing, and `2` when the manifest is unusable
+/// (absent under `--strict`, unreadable, or invalid) or a managed tree cannot be
+/// read. An absent manifest is the ordinary case for a repository that installs
+/// skills without pinning them, so it passes with "nothing to check"; `--strict`
+/// is how a gate that requires a manifest turns that absence into a failure.
 ///
 /// # Errors
 ///
-/// Returns [`CliError::Usage`] when the manifest is absent, unreadable, or
-/// invalid (including one that lists no skills), when a managed tree cannot be
-/// hashed, and when a managed path resolves outside the repository root;
-/// returns [`CliError::Verify`] when a managed skill no longer matches its
-/// pinned digest.
-pub fn run(root: &Path, override_path: Option<&Path>, format: Format) -> Result<(), CliError> {
+/// Returns [`CliError::Usage`] when the manifest is absent under `--strict`,
+/// unreadable, or invalid (including one that lists no skills), when a managed
+/// tree cannot be hashed, and when a managed path resolves outside the
+/// repository root; returns [`CliError::Verify`] when a managed skill no longer
+/// matches its pinned digest.
+pub fn run(
+    root: &Path,
+    override_path: Option<&Path>,
+    strict: bool,
+    format: Format,
+) -> Result<(), CliError> {
     let path = manifest_path(root, override_path);
     let display = display_path(root, &path);
     if !path.is_file() {
-        return Err(CliError::Usage(anyhow::anyhow!(
-            "no skills manifest at {display}; add [[skills]] entries with pinned commit and content_sha256, or drop the skills-drift check"
-        )));
+        if strict {
+            return Err(CliError::Usage(anyhow::anyhow!(
+                "no skills manifest at {display}; add [[skills]] entries with pinned commit and content_sha256, or drop the skills-drift check (drop --strict to treat an absent manifest as nothing to check)"
+            )));
+        }
+        emit_unmanaged(&display, format);
+        return Ok(());
     }
 
     let text = fs::read_to_string(&path)
@@ -364,6 +378,29 @@ fn display_path(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Prints the report for a repository with no manifest: nothing to check.
+///
+/// The shape matches a checked run with zero managed skills, so a consumer
+/// parses one document either way; `manifest_present` is what distinguishes
+/// "no manifest" from "manifest that manages nothing" (which stays a usage
+/// error, because it declares an intent the check cannot honour).
+fn emit_unmanaged(display: &str, format: Format) {
+    match format {
+        Format::Json => println!(
+            "{}",
+            serde_json::json!({
+                "schema_version": 1,
+                "manifest": display,
+                "manifest_present": false,
+                "managed": 0,
+                "drifted": 0,
+                "skills": [],
+            })
+        ),
+        Format::Text => println!("no manifest at {display}; nothing to check"),
+    }
+}
+
 /// Prints the report in the requested format.
 fn emit(report: &Report, format: Format) {
     match format {
@@ -372,6 +409,7 @@ fn emit(report: &Report, format: Format) {
             serde_json::json!({
                 "schema_version": 1,
                 "manifest": report.manifest,
+                "manifest_present": true,
                 "managed": report.skills.len(),
                 "drifted": report.drifted(),
                 "skills": report.skills,

@@ -8,6 +8,7 @@ use clap::{ArgAction, Args, Subcommand, ValueHint};
 
 use crate::report::Format;
 
+pub use super::skills_action::SkillsAction;
 pub use super::trace_action::TraceAction;
 /// Arguments for `do-harness cleanup`.
 #[derive(Debug, Args)]
@@ -235,44 +236,6 @@ pub enum HookAction {
     Guard,
 }
 
-/// Available progressive-disclosure skill actions.
-#[derive(Debug, Subcommand)]
-pub enum SkillsAction {
-    /// Rank skills by relevance to a query using metadata only.
-    Suggest {
-        /// Task description to match against skill metadata.
-        #[arg(long, value_name = "TEXT")]
-        query: String,
-        /// Maximum number of candidates to return.
-        #[arg(long, default_value_t = 5, value_name = "N")]
-        limit: usize,
-        /// Output format.
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
-    },
-    /// Check manifest-managed shared skills against their pinned digests.
-    Drift {
-        /// Manifest to read; defaults to `.agents/skills-manifest.toml`.
-        #[arg(long, value_hint = ValueHint::FilePath, value_name = "FILE")]
-        manifest: Option<PathBuf>,
-        /// Output format.
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
-    },
-    /// Check that `docs/skills.md` documents exactly the skills in the tree;
-    /// `--fix` rebuilds the catalog table.
-    Docs {
-        /// Rebuild the catalog table from skill frontmatter, keeping stated
-        /// purposes and leaving new rows empty for the author to fill.
-        #[arg(long)]
-        fix: bool,
-        /// Output format.
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
-    },
-    /// Replace only the installed skill-creator structure validator.
-    RefreshValidator,
-}
 /// Available impact-gated feedback actions.
 #[derive(Debug, Subcommand)]
 pub enum FeedbackAction {

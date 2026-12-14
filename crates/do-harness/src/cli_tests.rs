@@ -253,7 +253,9 @@ fn skills_drift_parses_manifest_and_format() {
     ])
     .expect("skills drift parses");
     if let Command::Skills {
-        action: SkillsAction::Drift { manifest, format },
+        action: SkillsAction::Drift {
+            manifest, format, ..
+        },
     } = parsed.command
     {
         assert_eq!(manifest, Some(PathBuf::from("custom.toml")));
@@ -265,7 +267,9 @@ fn skills_drift_parses_manifest_and_format() {
     let defaulted =
         Cli::try_parse_from(["do-harness", "skills", "drift"]).expect("flags have defaults");
     if let Command::Skills {
-        action: SkillsAction::Drift { manifest, format },
+        action: SkillsAction::Drift {
+            manifest, format, ..
+        },
     } = defaulted.command
     {
         assert_eq!(

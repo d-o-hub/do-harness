@@ -13,6 +13,7 @@ mod invariants_action;
 mod learn;
 mod loc_help;
 mod release_actions;
+mod skills_action;
 mod trace_action;
 pub use actions::VerifyArgs;
 pub use actions::{

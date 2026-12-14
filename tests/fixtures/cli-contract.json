@@ -2003,6 +2003,22 @@
           "index": null
         },
         {
+          "id": "strict",
+          "kind": "option",
+          "short": null,
+          "long": "strict",
+          "value_names": [
+            "STRICT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Fail (exit 2) when no manifest exists instead of passing with \"nothing to check\"",
+          "index": null
+        },
+        {
           "id": "format",
           "kind": "option",
           "short": null,
