@@ -72,6 +72,16 @@ impl Sandbox {
             .output()
             .unwrap()
     }
+
+    /// Runs `skills drift --strict` in its default text format.
+    fn drift_strict(&self) -> Output {
+        bin::harness()
+            .arg("--root")
+            .arg(&self.root)
+            .args(["skills", "drift", "--strict"])
+            .output()
+            .unwrap()
+    }
 }
 
 /// Parses the JSON report a successful or drifted run prints.
@@ -224,14 +234,44 @@ fn absolute_override_manifest_is_reported_verbatim() {
 }
 
 #[test]
-fn absent_manifest_is_a_usage_error() {
+fn absent_manifest_is_an_informational_pass() {
     let sandbox = Sandbox::new(None);
 
     let output = sandbox.drift();
     assert_eq!(
         output.status.code(),
+        Some(0),
+        "a repository that pins no shared skills has nothing to drift: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report = report(&output);
+    assert_eq!(report["manifest_present"], false);
+    assert_eq!(report["managed"], 0);
+    assert_eq!(report["drifted"], 0);
+    assert_eq!(report["skills"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        report["manifest"], ".agents/skills-manifest.toml",
+        "the report names the manifest the check looked for"
+    );
+
+    let text = sandbox.drift_text();
+    assert_eq!(text.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&text.stdout);
+    assert!(
+        stdout.contains("nothing to check") && stdout.contains(".agents/skills-manifest.toml"),
+        "the informational pass says why nothing was checked: {stdout}"
+    );
+}
+
+#[test]
+fn absent_manifest_under_strict_is_a_usage_error() {
+    let sandbox = Sandbox::new(None);
+
+    let output = sandbox.drift_strict();
+    assert_eq!(
+        output.status.code(),
         Some(2),
-        "an invoked check with nothing to check must not read as green"
+        "--strict makes a required manifest's absence a usage error"
     );
     assert!(
         String::from_utf8_lossy(&output.stderr).contains(".agents/skills-manifest.toml"),

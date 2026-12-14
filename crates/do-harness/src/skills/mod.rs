@@ -42,7 +42,11 @@ pub fn run(root: &Path, action: SkillsAction) -> Result<(), CliError> {
         SkillsAction::RefreshValidator => crate::init::refresh_skill_creator_validator(root)
             .map(|_| println!("Refreshed .agents/skills/skill-creator/scripts/quick_validate.py"))
             .map_err(CliError::Usage),
-        SkillsAction::Drift { manifest, format } => drift::run(root, manifest.as_deref(), format),
+        SkillsAction::Drift {
+            manifest,
+            strict,
+            format,
+        } => drift::run(root, manifest.as_deref(), strict, format),
         SkillsAction::Docs { fix, format } => {
             docs::run(root, fix, format).map_err(|error| match error {
                 docs::DocsError::Violation(message) => CliError::Verify(anyhow::anyhow!(message)),

@@ -3049,6 +3049,7 @@ the load-all, deterministic-only, and deterministic+selector arms.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--manifest <FILE>` | no | — | — | Manifest to read; defaults to `.agents/skills-manifest.toml` |
+| `--strict` | no | — | — | Fail (exit 2) when no manifest exists instead of passing with "nothing to check" |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 <!-- END GENERATED: cli-contract skills drift -->
 Shared skills are copied between repositories
@@ -3098,16 +3099,39 @@ do-harness skills drift                  # text: one line per managed skill
 do-harness skills drift --format json    # schema_version 1 report
 ```
 
-Exit codes are the verdict: `0` every managed skill matches its pin, `1` at
-least one drifted or is missing (the report names the skill and its path), `2`
-the manifest is absent, unreadable, or invalid (including one that lists no
+Exit codes are the verdict: `0` every managed skill matches its pin — or there
+is no manifest at all and `--strict` was not passed — `1` at least one drifted
+or is missing (the report names the skill and its path), `2` the manifest is
+absent under `--strict`, unreadable, or invalid (including one that lists no
 skills), or a managed tree cannot be described — unreadable, containing a
-non-UTF-8 file name, or resolving outside the repository root. A missing
-manifest is deliberately an error rather than a vacuous pass, and the check
-stays offline and check-only: it never fetches, never writes, and never
-inspects a skill the manifest does not name. Adopters who
-wire it in as a sensor should declare the manifest under `coverage-inputs`, so
-a changed pin invalidates stale evidence instead of hiding behind it.
+non-UTF-8 file name, or resolving outside the repository root.
+
+A repository that installs skills the ordinary way (`.agents/skills/<name>/`)
+manages none of them from an upstream, so it has no manifest; the bare command
+then prints `no manifest at .agents/skills-manifest.toml; nothing to check` and
+exits `0`. Pass `--strict` where the manifest is required and its absence must
+fail the gate. The manifest that is present but lists no `[[skills]]` entry
+stays an error either way: it declares managed skills and then names none, so
+nothing about it can be honoured. `do-harness skills drift --help` prints a
+minimal manifest, and both formats report the same verdict:
+
+<!-- example: id=cli_skills_drift_none classification=illustrative reason="Skills drift report with no manifest" -->
+```json
+{
+  "schema_version": 1,
+  "manifest": ".agents/skills-manifest.toml",
+  "manifest_present": false,
+  "managed": 0,
+  "drifted": 0,
+  "skills": []
+}
+```
+
+The check stays offline and check-only: it never fetches, never writes, and
+never inspects a skill the manifest does not name. Adopters who wire it in as a
+sensor should declare the manifest under `coverage-inputs`, so a changed pin
+invalidates stale evidence instead of hiding behind it, and should pass
+`--strict` when the repository is expected to keep a manifest.
 
 `crates/do-harness/src/skills/tests/drift_cases.rs` covers the digest,
 validation, and status rules; `crates/do-harness/tests/skills_drift.rs` drives
