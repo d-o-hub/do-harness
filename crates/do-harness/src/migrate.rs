@@ -51,6 +51,25 @@ impl MigrationPlan {
     }
 }
 
+/// The document `migrate --format json` prints.
+///
+/// `from`/`to`/`changes`/`conflicts`/`applicable` stay top-level because they
+/// describe the plan, and a preview and a write of the same file print the same
+/// plan. `schema_version` and `applied` are added here: the first is the version
+/// the configuration declared when it was read, so a caller gates on one field;
+/// the second says whether this run wrote the changes, so a preview can never be
+/// mistaken for an applied migration.
+#[derive(Debug, Clone, Serialize)]
+pub struct Report<'a> {
+    /// Schema version the configuration declared before the plan ran.
+    pub schema_version: u32,
+    /// Whether this run wrote the plan to disk.
+    pub applied: bool,
+    /// The plan, flattened into this document.
+    #[serde(flatten)]
+    pub plan: &'a MigrationPlan,
+}
+
 /// Runs `do-harness migrate`.
 ///
 /// # Errors
@@ -89,11 +108,7 @@ pub async fn run(
             )));
         }
         if plan.is_noop() {
-            println!(
-                "{} is already at schema version {}",
-                path.display(),
-                plan.from
-            );
+            report_noop(&path, &plan, format, true);
             return Ok(());
         }
         let migrated = apply(&original, &plan).map_err(CliError::Usage)?;
@@ -114,7 +129,13 @@ pub async fn run(
                 path.display()
             ))
         })?;
-        print_plan(&plan, format, "applied");
+        print_plan(&plan, format, true);
+        // `--format json` promises one parseable document: doctor's report is
+        // prose, so the caller runs it after a JSON migration instead of
+        // receiving two documents glued together.
+        if format == Format::Json {
+            return Ok(());
+        }
         // Chain into doctor: the migration is only useful if the workspace it
         // describes is healthy. A non-git workspace has no hooks to check; say
         // so instead of failing a successful migration.
@@ -132,14 +153,10 @@ pub async fn run(
     }
     let _ = diff;
     if plan.is_noop() {
-        println!(
-            "{} is already at schema version {}",
-            path.display(),
-            plan.from
-        );
+        report_noop(&path, &plan, format, false);
         return Ok(());
     }
-    print_plan(&plan, format, "planned");
+    print_plan(&plan, format, false);
     Ok(())
 }
 
@@ -291,9 +308,38 @@ fn first_table_line(text: &str) -> usize {
         .unwrap_or_else(|| text.lines().count())
 }
 
-fn print_plan(plan: &MigrationPlan, format: Format, verb: &str) {
+/// Reports a plan that needs no change.
+///
+/// The success prose belongs to `--write`, which is the run that could have had
+/// an effect: every preview prints the empty diff instead, so "already current"
+/// is readable without parsing prose (`0 change(s)` in text, `"changes": []`
+/// with `--format json`). A `--write` under `--format json` prints the same
+/// document, because prose in a JSON run is not parseable at all.
+fn report_noop(path: &Path, plan: &MigrationPlan, format: Format, write: bool) {
+    if write && format == Format::Text {
+        println!(
+            "{} is already at schema version {}",
+            path.display(),
+            plan.from
+        );
+        return;
+    }
+    print_plan(plan, format, false);
+}
+
+/// Prints the plan as an empty-or-populated diff.
+///
+/// `applied` distinguishes the run that wrote the file from the preview of the
+/// same plan; the text verb is derived from it so the two cannot disagree.
+fn print_plan(plan: &MigrationPlan, format: Format, applied: bool) {
+    let verb = if applied { "applied" } else { "planned" };
     if format == Format::Json {
-        if let Ok(json) = crate::report::json_pretty(plan) {
+        let report = Report {
+            schema_version: plan.from,
+            applied,
+            plan,
+        };
+        if let Ok(json) = crate::report::json_pretty(&report) {
             println!("{json}");
         }
         return;
@@ -375,6 +421,28 @@ mod tests {
         assert!(
             apply(text, &plan).is_ok(),
             "apply itself is still deterministic"
+        );
+    }
+
+    #[test]
+    fn the_json_report_keeps_the_plan_keys_top_level() {
+        let plan = plan("schema-version = 1\n").unwrap();
+        let report = Report {
+            schema_version: plan.from,
+            applied: false,
+            plan: &plan,
+        };
+        let value = serde_json::to_value(&report).unwrap();
+        assert_eq!(value["schema_version"], 1);
+        assert_eq!(value["applied"], false);
+        assert_eq!(value["from"], 1);
+        assert_eq!(value["to"], CONFIG_SCHEMA_VERSION);
+        assert_eq!(value["changes"], serde_json::json!([]));
+        assert_eq!(value["conflicts"], serde_json::json!([]));
+        assert_eq!(value["applicable"], true);
+        assert!(
+            value.get("plan").is_none(),
+            "the plan is flattened, not nested: {value}"
         );
     }
 

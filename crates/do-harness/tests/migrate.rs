@@ -114,6 +114,63 @@ fn a_current_file_is_a_noop() {
 }
 
 #[test]
+fn diff_of_a_current_file_prints_an_empty_diff() {
+    let (_dir, root) = fixture("schema-version = 1\nlanguage = \"generic\"\n");
+
+    for args in [vec!["migrate", "--diff"], vec!["migrate"]] {
+        let (code, stdout, stderr) = run(harness(&root).args(args.clone()));
+        assert_eq!(code, Some(0), "{stderr}");
+        assert!(
+            !stdout.contains("already at schema version"),
+            "the success prose belongs to --write; `{args:?}` printed: {stdout}"
+        );
+        assert!(
+            stdout.contains("schema version 1 -> 1 (planned, 0 change(s))"),
+            "`{args:?}` must preview an empty diff: {stdout}"
+        );
+    }
+}
+
+#[test]
+fn diff_json_of_a_current_file_reports_zero_changes() {
+    let (_dir, root) = fixture("schema-version = 1\nlanguage = \"generic\"\n");
+    let (code, stdout, stderr) = run(harness(&root).args(["migrate", "--format", "json"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).expect("migrate json");
+    assert_eq!(report["schema_version"], serde_json::json!(1));
+    assert_eq!(report["applied"], serde_json::json!(false));
+    assert_eq!(report["changes"], serde_json::json!([]));
+    assert_eq!(report["conflicts"], serde_json::json!([]));
+    assert_eq!(report["from"], serde_json::json!(1));
+    assert_eq!(report["to"], serde_json::json!(1));
+
+    // `--write` on a current file changes nothing, so it is not an application
+    // either: the document stays machine-readable rather than turning to prose.
+    let (code, stdout, stderr) =
+        run(harness(&root).args(["migrate", "--write", "--format", "json"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).expect("migrate json");
+    assert_eq!(report["applied"], serde_json::json!(false));
+    assert_eq!(report["changes"], serde_json::json!([]));
+}
+
+#[test]
+fn write_json_marks_the_plan_applied() {
+    let (_dir, root) = fixture(V0_CONFIG);
+    let (code, stdout, stderr) =
+        run(harness(&root).args(["migrate", "--write", "--format", "json"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let report: Value = serde_json::from_str(&stdout).expect("migrate json");
+    assert_eq!(report["applied"], serde_json::json!(true));
+    assert_eq!(report["schema_version"], serde_json::json!(0));
+    assert!(
+        !report["changes"].as_array().expect("changes").is_empty(),
+        "the applied plan names its changes: {report}"
+    );
+    assert!(read_config(&root).contains("schema-version = 1"));
+}
+
+#[test]
 fn a_missing_config_is_a_usage_error() {
     let dir = tempfile::tempdir().unwrap();
     let (code, _stdout, stderr) = run(harness(dir.path()).args(["migrate", "--diff"]));
