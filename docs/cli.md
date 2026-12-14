@@ -1637,7 +1637,7 @@ prints the block without writing.
 | `--ext <EXT>` (repeatable) | no | — | — | Scan extension (repeatable or comma-separated, e.g. rs, ts, tsx) |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 | `--warn` | no | — | — | Show only files at or above the 450-line decomposition threshold |
-| `--strict` | no | — | — | Fail (exit 1) when any measured file exceeds the 500-line ceiling. This is the gate the `loc` sensor runs; without it the command only reports |
+| `--strict` | no | — | — | Fail (exit 1) when any measured file exceeds the 500-line ceiling, or when the resolved scope matches no file at all. This is the gate the `loc` sensor runs; without it the command only reports |
 | `[PATH]` (repeatable) | no | — | — | Files or directories to measure (default: scan workspace roots) |
 <!-- END GENERATED: cli-contract loc -->
 Report line-of-code state against the 500-line invariant: one line per file with
@@ -1649,7 +1649,8 @@ threshold, `FAIL` above the ceiling), and the code/test split when an inline
 - `--dir <DIR>`: Scan this directory, relative to the workspace root (repeatable or comma-separated).
 - `--ext <EXT>`: Scan this extension (repeatable or comma-separated, e.g. rs, ts, tsx).
 - `--warn`: Show only files at or above the decomposition threshold.
-- `--strict`: Exit 1 when any measured file exceeds the ceiling (the sensor gate).
+- `--strict`: Exit 1 when any measured file exceeds the ceiling, or when the
+  resolved scope matches no file at all (the sensor gate).
 - `--format <Format>`: Output format (`text` or `json`).
 
 By default, source discovery follows the workspace `language` declared in `do-harness.toml`
@@ -1683,6 +1684,16 @@ always pruned. The text output is `FAIL:`/`WARN:`-bearing rows followed by a
 trailing `FINDINGS: <n>`, which stays the ratchet's input; `--format json`
 stays one parseable value (no marker line), and `SPAN:`/`CODE:`/`TEST:` hints
 are emitted for Rust files only.
+
+The default roots describe *this* workspace's layout (`src/` and `crates/`), not
+every repository's. A polyglot tree that keeps its sources in `cli/`, `web/`, or
+`scripts/` therefore matches nothing there, and that is a report rather than an
+error: the bare command prints `no source files matching …; nothing to measure`
+with `FINDINGS: 0` and exits 0, so a query loop and a plain adopter command keep
+working. `--strict` is the gate, and a gate that measured no file proves
+nothing, so it exits 1 with `loc measured no source files, so the ceiling gate
+proved nothing`; scope such a repository with `--dir`/`--ext`, or with the
+sensor `argv` shown above, and the gate becomes meaningful again.
 
 ### `split`
 <!-- BEGIN GENERATED: cli-contract split -->
