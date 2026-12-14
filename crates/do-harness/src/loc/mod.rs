@@ -183,10 +183,18 @@ pub fn collect_source_files(dir: &Path, exts: &[String], out: &mut Vec<PathBuf>)
 
 /// Measures source files matching `scope` under `<root>`.
 ///
+/// A scan of the *default* roots that finds nothing is not an error: the
+/// defaults describe this workspace's layout, and a repository laid out
+/// differently (a polyglot tree whose sources live in `cli/`, `web/`, or
+/// `scripts/`) has no matching file there while being perfectly healthy. It
+/// returns an empty measurement, and the caller decides what an empty scan
+/// means for the gate it implements. Explicit roots are a claim that sources
+/// live there, so an empty explicit scan stays an error.
+///
 /// # Errors
 ///
-/// Returns an error when explicit roots do not exist, when no source files are found,
-/// or when a file cannot be read.
+/// Returns an error when explicit roots do not exist, when an explicit scan
+/// finds no source files, or when a file cannot be read.
 pub fn scan(root: &Path, scope: &LocScope) -> Result<Vec<FileLocInfo>> {
     if scope.roots_explicit {
         for dir in &scope.roots {
@@ -206,16 +214,13 @@ pub fn scan(root: &Path, scope: &LocScope) -> Result<Vec<FileLocInfo>> {
     }
 
     if files.is_empty() {
-        let roots_str = scope
-            .roots
-            .iter()
-            .map(|r| format!("{}/{r}", root.display()))
-            .collect::<Vec<_>>()
-            .join(" or ");
+        if !scope.roots_explicit {
+            return Ok(Vec::new());
+        }
         bail!(
             "no source files matching extension(s) ({}) under {}; pass explicit file/directory paths or use --root / --ext",
             scope.exts.join(", "),
-            roots_str
+            scope.roots_summary(root)
         );
     }
     files.sort();
@@ -254,23 +259,59 @@ pub fn collect_paths(root: &Path, paths: &[PathBuf], exts: &[String]) -> Result<
     files.iter().map(|file| measure(root, file)).collect()
 }
 
+/// What one `loc` run measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocOutcome {
+    /// Files measured, after scope resolution.
+    pub scanned: usize,
+    /// Measured files above the ceiling, before any `--warn` filtering.
+    pub over_limit: usize,
+}
+
+/// The `--strict` verdict for one run, or `None` when the gate is satisfied.
+///
+/// Two failures share the exit code: a measured file over the ceiling, and a
+/// scan that measured nothing at all. The second is not a vacuous corner case
+/// but the ordinary way this gate silently stops gating — default roots that
+/// describe another layout, a mistyped `--ext`, an adopter's `when-changed`
+/// that never selects it — so it fails closed with a message that names the
+/// remedy rather than a green run over an empty inventory.
+#[must_use]
+pub fn gate_failure(outcome: LocOutcome, strict: bool) -> Option<String> {
+    if !strict {
+        return None;
+    }
+    if outcome.scanned == 0 {
+        return Some(
+            "loc measured no source files, so the ceiling gate proved nothing; pass --dir/--ext or explicit paths for a tree laid out differently"
+                .to_owned(),
+        );
+    }
+    (outcome.over_limit > 0).then(|| {
+        format!(
+            "{} file(s) exceed the {MAX_LINES}-line ceiling",
+            outcome.over_limit
+        )
+    })
+}
+
 /// Runs `do-harness loc`.
 ///
 /// The command reports by default: it never fails on an over-limit file, so a
-/// query loop keeps working. `--strict` turns it into the ceiling gate — the
-/// caller fails when the returned over-limit count is non-zero — which is how
-/// the `loc` sensor runs it: natively, so no POSIX shell is needed on any host.
-/// With no arguments it measures the whole workspace scope; with `--warn` it
-/// narrows to the decomposition band, and with explicit paths it reports
-/// exactly those.
+/// query loop keeps working, and a default scope that matches no file is a
+/// report too — the empty scan is printed with `FINDINGS: 0` rather than
+/// failing a repository whose sources simply live elsewhere. `--strict` turns
+/// the report into the ceiling gate; the caller fails on a non-zero
+/// [`LocOutcome::over_limit`], or on [`LocOutcome::scanned`] being zero, because
+/// a gate that measured nothing has not proved anything. That is how the `loc`
+/// sensor runs it: natively, so no POSIX shell is needed on any host. With no
+/// arguments it measures the whole workspace scope; with `--warn` it narrows to
+/// the decomposition band, and with explicit paths it reports exactly those.
 ///
 /// # Errors
 ///
 /// Returns an error when the scope cannot be read (see [`scan`] and
 /// [`collect_paths`]).
-///
-/// Returns the number of measured files over the ceiling, before any `--warn`
-/// filtering.
 pub fn run(
     root: &Path,
     config_path: Option<&Path>,
@@ -279,7 +320,7 @@ pub fn run(
     cli_roots: &[String],
     cli_exts: &[String],
     paths: &[PathBuf],
-) -> Result<usize> {
+) -> Result<LocOutcome> {
     let scope = LocScope::resolve(root, config_path, cli_roots, cli_exts);
     let all = if paths.is_empty() {
         scan(root, &scope)?
@@ -312,7 +353,13 @@ pub fn run(
                     status_label(info.status)
                 );
             }
-            if warn_only && infos.is_empty() {
+            if scanned == 0 {
+                println!(
+                    "no source files matching extension(s) ({}) under {}; nothing to measure (pass --dir/--ext or explicit paths to scope the scan)",
+                    scope.exts.join(", "),
+                    scope.roots_summary(root)
+                );
+            } else if warn_only && infos.is_empty() {
                 println!("OK: no file at or above {WARN_THRESHOLD} lines ({scanned} scanned).");
             }
             // The ratchet reads this marker; keep it on the text format only so
@@ -321,7 +368,10 @@ pub fn run(
         }
         Format::Json => println!("{}", serde_json::to_string(&infos)?),
     }
-    Ok(over_limit)
+    Ok(LocOutcome {
+        scanned,
+        over_limit,
+    })
 }
 
 #[cfg(test)]
