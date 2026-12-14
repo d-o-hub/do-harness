@@ -21,6 +21,28 @@ the same shape the release pipeline accepts for the CLI. Shared CLI
 implementation that is not part of a versioned pack follows the CLI tag;
 pack-owned generators and shipped files are listed in the gate's owner map.
 
+## The CLI version string
+
+Cargo records the CLI version as `MAJOR.MINOR.PATCH`; releases are tagged
+`vMAJOR.MINOR.PATCH`. One `v` is enough to break a pin check that compares the
+two strings directly, so the binary publishes both spellings and states which is
+which:
+
+- `do-harness --version`, `do-harness -V`, and `do-harness version` all print
+  `do-harness <semver> (<commit> <date>)`, for example
+  `do-harness 0.11.0 (c672d1a 2026-12-11)`.
+- `do-harness version --format json` prints
+  `{ name, version, tag, commit, commit_date, dirty, sdk_schema_version }`, where
+  `version` is the bare semver (`0.11.0`) and `tag` is the release form
+  (`v0.11.0`).
+
+**Normalization rule:** `tag` is `version` prefixed with `v`, always and only.
+A check that compares against a published tag uses `tag` and strips nothing; a
+check that compares against a Cargo, npm, or Python version field uses `version`
+and adds nothing. Do not strip the prefix from a tag inside an adopter's script:
+that is the comparison this field exists to make unnecessary, and a stripped
+value silently accepts a tag that is not this build.
+
 ## The adoption-contract version
 
 The adoption contract is the `do-harness.toml` schema adopters depend on. Its
