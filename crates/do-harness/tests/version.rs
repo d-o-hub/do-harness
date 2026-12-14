@@ -54,6 +54,11 @@ fn version_json_format() {
         value["version"],
         serde_json::json!(env!("CARGO_PKG_VERSION"))
     );
+    assert_eq!(
+        value["tag"],
+        serde_json::json!(format!("v{}", env!("CARGO_PKG_VERSION"))),
+        "the JSON carries the release tag form next to the bare semver"
+    );
     assert!(value.get("commit").is_some());
     assert!(value.get("commit_date").is_some());
     assert!(value.get("dirty").is_some());

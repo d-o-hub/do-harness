@@ -46,7 +46,13 @@ Print the binary's identity: name, version, commit, commit date, and whether the
 working tree was dirty when it was built.
 
 - `--format <Format>`: Output format (`text` or `json`); the JSON shape is
-  `{ name, version, commit, commit_date, dirty }`.
+  `{ name, version, tag, commit, commit_date, dirty, sdk_schema_version }`.
+
+`--version`, `-V`, and the `version` subcommand print the same text. Both
+spellings of the version are published so a pin check never has to guess:
+`version` is the bare semver Cargo records (`0.11.0`) and `tag` is the release
+form the tags use (`v0.11.0`). Compare a `vX.Y.Z` pin against `tag`, and strip
+nothing; see [versioning.md](versioning.md#the-cli-version-string) for the rule.
 
 `doctor` compares the same information against the state database to flag a
 binary that predates the schema.
