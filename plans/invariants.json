@@ -523,8 +523,8 @@
           },
           {
             "sensor": "skills-docs",
-            "native_target": "native skills-docs check",
-            "status": "planned"
+            "native_target": "do-harness skills docs (#799, ported); the `scripts/check-skills-docs.sh` wrapper is retired and its Python documentation-tooling suites run as the `docs-tooling` sensor",
+            "status": "native"
           },
           {
             "sensor": "docs-sync",
@@ -690,6 +690,10 @@
           {
             "sensor": "machete",
             "wontfix": "cargo-machete is an external developer tool"
+          },
+          {
+            "sensor": "docs-tooling",
+            "wontfix": "the Python `scripts/doc_tools` parity suites, split out of `scripts/check-skills-docs.sh` when the drift gate went native (#799): Python is that implementation's own runtime, not a shell substitute, so the driver (`scripts/check_docs_tooling.py`) needs no POSIX shell and keeps the shared SKIP-locally / fail-closed-under-CI-true policy. There is no native target while the Python implementation the suites guard still ships"
           }
         ]
       }

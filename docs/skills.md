@@ -131,7 +131,7 @@ tamper-evident skill inputs.
 
 ## Auto-update (no stale docs)
 
-`scripts/check-skills-docs.sh` keeps this page and the `README.md` Skills
+`do-harness skills docs` keeps this page and the `README.md` Skills
 section honest without loading a single skill body: it compares frontmatter
 `name:` lines against the catalog table above, verifies every repo-relative
 path named here exists, and checks the README pointer. After adding,

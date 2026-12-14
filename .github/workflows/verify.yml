@@ -255,10 +255,10 @@ jobs:
           # check-yamllint.sh / check-actionlint.sh fail closed when CI=true;
           # cargo-audit, cargo-deny, shellcheck, actionlint, yamllint,
           # markdownlint-cli2, and the docs tooling are installed above.
-          # docs-sync/docs-examples/docs-links run `python3 scripts/docs.py
-          # <subcommand> --check`; docs-examples executes the release binary
-          # built above, and all three need markdown-it-py, installed just
-          # above. check-skills-docs.sh needs markdown-it-py too.
+          # docs-sync/docs-examples/docs-links are native checks; docs-examples
+          # executes the release binary built above. check_docs_tooling.py runs
+          # the Python documentation-tooling suites and needs markdown-it-py,
+          # installed just above.
           CI: "true"
           # Belt and braces: missing tools fail even if CI=true is dropped.
           DO_HARNESS_REQUIRE_TOOLS: "1"
