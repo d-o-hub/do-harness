@@ -243,7 +243,7 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
             format,
         } => status::run(root, config_path.as_deref(), set, evidence, format, since).await,
         Command::Loc(args) => {
-            let over = loc::run(
+            let outcome = loc::run(
                 root,
                 config_path.as_deref(),
                 args.format,
@@ -253,13 +253,10 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
                 &args.paths,
             )
             .map_err(CliError::Usage)?;
-            if args.strict && over > 0 {
-                return Err(CliError::Verify(anyhow::anyhow!(
-                    "{over} file(s) exceed the {}-line ceiling",
-                    loc::MAX_LINES
-                )));
+            match loc::gate_failure(outcome, args.strict) {
+                Some(message) => Err(CliError::Verify(anyhow::anyhow!(message))),
+                None => Ok(()),
             }
-            Ok(())
         }
         Command::Split(args) => split::run(root, &args.file, args.dry_run, args.target.as_deref())
             .map_err(CliError::Usage),

@@ -137,6 +137,19 @@ impl LocScope {
             roots_explicit,
         }
     }
+
+    /// Human-readable rendering of the resolved roots under `root`.
+    ///
+    /// One spelling shared by the empty-scan report and the explicit-root
+    /// error, so a caller comparing the two messages sees the same scope.
+    #[must_use]
+    pub fn roots_summary(&self, root: &Path) -> String {
+        self.roots
+            .iter()
+            .map(|dir| format!("{}/{dir}", root.display()))
+            .collect::<Vec<_>>()
+            .join(" or ")
+    }
 }
 
 /// Helper reading language and `loc` sensor argv from `do-harness.toml`.

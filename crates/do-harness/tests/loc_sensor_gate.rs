@@ -59,6 +59,23 @@ impl Fixture {
         fs::write(self.root.join(file), body).expect("write fixture");
     }
 
+    /// A fixture whose sources live outside the default Rust roots, the way a
+    /// polyglot repository lays them out (`scripts/`, `web/`, `cli/`).
+    fn polyglot(name: &str) -> Self {
+        let root = workspace_root().join(format!("target/loc-gate-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (file, body) in [
+            ("scripts/tool.py", "print('hi')\n"),
+            ("web/theme.css", "body { color: black; }\n"),
+            ("cli/main.rs", "fn main() {}\n"),
+        ] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().expect("fixture parent")).expect("create scope");
+            fs::write(&path, body).expect("write fixture");
+        }
+        Self { root }
+    }
+
     fn run(&self, strict: bool) -> std::process::Output {
         let mut command = bin::harness();
         command.arg("--root").arg(&self.root).arg("loc");
@@ -131,6 +148,53 @@ fn the_report_only_query_still_exits_zero() {
     assert!(
         String::from_utf8_lossy(&output.stdout).contains("FINDINGS: 1"),
         "the query must still report the finding for the ratchet"
+    );
+}
+
+#[test]
+fn bare_loc_passes_when_the_default_roots_match_nothing() {
+    let fixture = Fixture::polyglot("empty-scan");
+
+    let output = fixture.run(false);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "plain `loc` must not fail a repository whose sources live outside the default \
+         roots; stdout+stderr:\n{stdout}{stderr}"
+    );
+    assert!(
+        stderr.is_empty(),
+        "an empty scan is a report, not an error: {stderr}"
+    );
+    assert!(
+        stdout.contains("no source files matching"),
+        "the report names the scope that matched nothing: {stdout}"
+    );
+    assert!(
+        stdout.contains("FINDINGS: 0"),
+        "the ratchet still gets its marker: {stdout}"
+    );
+}
+
+#[test]
+fn the_strict_gate_refuses_a_scan_that_measured_nothing() {
+    let fixture = Fixture::polyglot("vacuous");
+
+    let output = fixture.run(true);
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "a ceiling gate that measured no file must not read as green; stdout+stderr:\n{combined}"
+    );
+    assert!(
+        combined.contains("measured no source files"),
+        "the failure explains why an empty scan is red: {combined}"
     );
 }
 
