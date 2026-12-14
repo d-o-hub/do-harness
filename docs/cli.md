@@ -27,7 +27,11 @@ do-harness [GLOBAL OPTIONS] <SUBCOMMAND>
   usage error (exit 2) before any sensor, recording, or evidence write, unless
   `--config <FILE>` names another file.
 - `--config <FILE>`: Explicit path to `do-harness.toml`.
-- `-q, --quiet`: Suppress `PASS`/`WARN` verdict lines and the success footer.
+- `-q, --quiet`: Suppress `PASS`/`WARN` verdict lines, the success footer, and
+  the informational build-stamp warning. A wrapper that cannot thread the flag
+  (a hook, a CI step built from a fixed argv) sets `DO_HARNESS_QUIET=1`
+  instead; both switches only silence output, and neither changes a verdict or
+  skips a comparison a gate depends on.
 - `--output <FILE>`: Default evidence artifact path for `verify` (overrides the
   `--set` default; an explicit `--evidence` still wins).
 - `--dry-run`: Dry run without applying side effects.
@@ -46,7 +50,13 @@ Print the binary's identity: name, version, commit, commit date, and whether the
 working tree was dirty when it was built.
 
 - `--format <Format>`: Output format (`text` or `json`); the JSON shape is
-  `{ name, version, commit, commit_date, dirty }`.
+  `{ name, version, tag, commit, commit_date, dirty, sdk_schema_version }`.
+
+`--version`, `-V`, and the `version` subcommand print the same text. Both
+spellings of the version are published so a pin check never has to guess:
+`version` is the bare semver Cargo records (`0.11.0`) and `tag` is the release
+form the tags use (`v0.11.0`). Compare a `vX.Y.Z` pin against `tag`, and strip
+nothing; see [versioning.md](versioning.md#the-cli-version-string) for the rule.
 
 `doctor` compares the same information against the state database to flag a
 binary that predates the schema.
@@ -143,6 +153,16 @@ Runs computational sensors defined in `do-harness.toml`.
   reports `PLAN` with `execution = "planned"`, no exit code, and no duration;
   the run exits non-zero and writes no beats, evidence, or in-flight marker.
   `--bless` is rejected because a bless cannot be previewed.
+
+Before any sensor runs, `verify` compares the build stamp the binary carries
+against the commit of the tree it is judging, and warns when they differ: a
+verdict from another commit describes another tree, and file mtimes cannot see
+a branch switch. The comparison runs only when the workspace root *is* a
+`do-harness` source checkout — the manifest at `crates/do-harness/Cargo.toml`
+has to name this package — because a released binary in an adopter's repository
+can never match that repository's `HEAD` and the hint there is unactionable
+(#810, #837). `--quiet` or `DO_HARNESS_QUIET=1` silences it for scripted output;
+silencing skips the comparison, never turns it into a pass.
 
 Exit codes follow the invocation-level doctrine: `0` when every selected sensor
 passed, `1` when a sensor ran and failed, and `2` when the run could not be
@@ -735,8 +755,20 @@ Brings `do-harness.toml` to the current configuration schema
 `--diff` (the default) prints the plan and writes nothing. `--write` applies
 it, re-parses the result with the real config parser before accepting it, and
 then runs `doctor` (reported, not promoted: a migration does not fix unrelated
-workspace health). `--format json` emits `{from, to, changes, conflicts,
-applicable}`. `doctor` reports an outdated schema version as a failure with the
+workspace health).
+
+`--format json` emits one document — `{schema_version, applied, from, to,
+changes, conflicts, applicable}` — where `schema_version` is the version the
+configuration declared when it was read and `applied` says whether this run
+wrote the changes. A JSON migration therefore prints no doctor prose; run
+`do-harness doctor` afterwards when the health report is wanted.
+
+A configuration that is already current is not a special case for a diff: the
+preview prints the empty plan (`schema version 1 -> 1 (planned, 0 change(s))`,
+or `"changes": []` with `"applied": false`), so a script gates on the plan
+instead of parsing prose. The `is already at schema version 1` confirmation
+belongs to a text `--write` run, which is the run that could have had an
+effect. `doctor` reports an outdated schema version as a failure with the
 `migrate --write` command, and a newer one as a failure that says to upgrade.
 
 ### `task`

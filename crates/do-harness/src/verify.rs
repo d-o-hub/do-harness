@@ -100,7 +100,9 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
     // source checkout: a release binary's build commit can never equal a
     // consumer workspace's HEAD, so there the warning would fire on every run
     // with unactionable rebuild advice (#810).
-    if crate::binary::is_harness_source_tree(root) {
+    if crate::binary::build_stamp_warning_allowed(opts.quiet)
+        && crate::binary::is_harness_source_tree(root)
+    {
         if let Some(warning) = crate::binary::build_stamp_warning(
             crate::version::VersionInfo::current().commit,
             crate::binary::head_commit(root).as_deref(),

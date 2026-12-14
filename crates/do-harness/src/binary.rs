@@ -123,6 +123,13 @@ fn search_path(path: Option<OsString>, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+/// Environment switch that silences informational warnings.
+///
+/// `--quiet` is the documented way to silence them; a script that runs the
+/// binary through a wrapper which cannot thread the flag (a hook, a CI step
+/// built from a fixed argv) sets this instead.
+pub const QUIET_ENV: &str = "DO_HARNESS_QUIET";
+
 /// Whether `root` is a do-harness source checkout.
 ///
 /// The build-stamp comparison is only meaningful when the binary verifies the
@@ -131,9 +138,33 @@ fn search_path(path: Option<OsString>, names: &[&str]) -> Option<PathBuf> {
 /// `HEAD`, so warning there fires on every run for every binary user and
 /// trains them to ignore warnings (#810). The comparison is therefore gated
 /// on the tree under test carrying the harness sources.
+///
+/// The path alone is not enough: an adopter may hold a `crates/do-harness`
+/// directory of its own, and matching that path would resurrect the noise in
+/// exactly the repositories that cannot act on it. The manifest also has to
+/// name this package, so the gate answers "is this the harness's own tree"
+/// rather than "does this tree look like one".
 #[must_use]
 pub fn is_harness_source_tree(root: &Path) -> bool {
-    root.join("crates/do-harness/Cargo.toml").is_file()
+    let manifest = root.join("crates/do-harness/Cargo.toml");
+    std::fs::read_to_string(manifest).is_ok_and(|text| {
+        text.lines()
+            .any(|line| line.trim() == format!("name = \"{}\"", env!("CARGO_PKG_NAME")))
+    })
+}
+
+/// Whether a build-stamp warning may be printed for this invocation.
+///
+/// Suppression is not a freshness claim: the comparison is skipped, never
+/// turned into a pass, and nothing else about the run changes.
+#[must_use]
+pub fn build_stamp_warning_allowed(quiet: bool) -> bool {
+    build_stamp_warning_allowed_with(quiet, std::env::var(QUIET_ENV).ok().as_deref())
+}
+
+/// Testable core of [`build_stamp_warning_allowed`].
+fn build_stamp_warning_allowed_with(quiet: bool, env: Option<&str>) -> bool {
+    !quiet && !matches!(env, Some("1" | "true"))
 }
 
 /// The commit the tree under test is on, or `None` when git cannot answer.
@@ -362,10 +393,42 @@ mod tests {
     fn a_harness_source_checkout_is_detected() {
         let (temp, root) = fake_repo();
         std::fs::create_dir_all(root.join("crates/do-harness")).unwrap();
-        std::fs::write(root.join("crates/do-harness/Cargo.toml"), "[package]\n").unwrap();
+        std::fs::write(
+            root.join("crates/do-harness/Cargo.toml"),
+            format!("[package]\nname = \"{}\"\n", env!("CARGO_PKG_NAME")),
+        )
+        .unwrap();
         std::fs::write(root.join("Cargo.toml"), "[workspace]\n").unwrap();
         assert!(is_harness_source_tree(&root));
         drop(temp);
+    }
+
+    #[test]
+    fn a_foreign_crate_at_the_harness_path_is_not_a_source_tree() {
+        let (temp, root) = fake_repo();
+        std::fs::create_dir_all(root.join("crates/do-harness")).unwrap();
+        std::fs::write(
+            root.join("crates/do-harness/Cargo.toml"),
+            "[package]\nname = \"someone-elses-crate\"\n",
+        )
+        .unwrap();
+        assert!(
+            !is_harness_source_tree(&root),
+            "the path alone must not resurrect the rebuild hint in a consumer tree"
+        );
+        drop(temp);
+    }
+
+    #[test]
+    fn quiet_or_the_env_switch_silences_the_build_stamp_warning() {
+        assert!(build_stamp_warning_allowed_with(false, None));
+        assert!(!build_stamp_warning_allowed_with(true, None));
+        assert!(!build_stamp_warning_allowed_with(false, Some("1")));
+        assert!(!build_stamp_warning_allowed_with(false, Some("true")));
+        assert!(
+            build_stamp_warning_allowed_with(false, Some("0")),
+            "only a truthy switch suppresses the warning"
+        );
     }
 
     #[test]
