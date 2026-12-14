@@ -741,8 +741,20 @@ Brings `do-harness.toml` to the current configuration schema
 `--diff` (the default) prints the plan and writes nothing. `--write` applies
 it, re-parses the result with the real config parser before accepting it, and
 then runs `doctor` (reported, not promoted: a migration does not fix unrelated
-workspace health). `--format json` emits `{from, to, changes, conflicts,
-applicable}`. `doctor` reports an outdated schema version as a failure with the
+workspace health).
+
+`--format json` emits one document — `{schema_version, applied, from, to,
+changes, conflicts, applicable}` — where `schema_version` is the version the
+configuration declared when it was read and `applied` says whether this run
+wrote the changes. A JSON migration therefore prints no doctor prose; run
+`do-harness doctor` afterwards when the health report is wanted.
+
+A configuration that is already current is not a special case for a diff: the
+preview prints the empty plan (`schema version 1 -> 1 (planned, 0 change(s))`,
+or `"changes": []` with `"applied": false`), so a script gates on the plan
+instead of parsing prose. The `is already at schema version 1` confirmation
+belongs to a text `--write` run, which is the run that could have had an
+effect. `doctor` reports an outdated schema version as a failure with the
 `migrate --write` command, and a newer one as a failure that says to upgrade.
 
 ### `task`
