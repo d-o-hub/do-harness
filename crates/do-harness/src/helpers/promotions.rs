@@ -276,6 +276,8 @@ pub fn run(root: &Path) -> Result<(), HelperError> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
     use super::*;
 
     const STATUS_HOLD: &str = "> **Status:** decided via spike (2026-09-12); `chore-mcp-promotion` decided off-by-default";
@@ -320,7 +322,7 @@ mod tests {
     #[test]
     fn default_features_reads_the_one_line_list() {
         let manifest = "[features]\ndefault = []\nagt-governance = [\"dep:agent-governance\"]\n";
-        assert!(default_features(manifest).is_empty());
+        assert_eq!(default_features(manifest), Vec::<String>::new());
 
         let on = "[features]\ndefault = [\"agt-governance\", \"mcp-surface\"]\n";
         assert_eq!(
@@ -330,7 +332,7 @@ mod tests {
 
         // A later section ends the read, as the reference's `sed` range did.
         let other = "[features]\nx = [\"a\"]\n[dependencies]\ndefault = [\"b\"]\n";
-        assert!(default_features(other).is_empty());
+        assert_eq!(default_features(other), Vec::<String>::new());
     }
 
     #[test]
