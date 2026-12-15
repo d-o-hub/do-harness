@@ -1766,7 +1766,7 @@ the tool cannot make compile are refused with a reason.
 <!-- BEGIN GENERATED: cli-contract helpers -->
 `do-harness helpers [OPTIONS] <COMMAND>`
 
-Subcommands: `commitlint`, `deps`, `audit`, `privacy`, `magic-numbers`.
+Subcommands: `commitlint`, `deps`, `audit`, `privacy`, `promotions`, `magic-numbers`.
 <!-- END GENERATED: cli-contract helpers -->
 Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers).
 Pure-Rust subcommands; the commitlint/deps/audit POSIX shell scripts remain as
@@ -1832,6 +1832,21 @@ verbatim, so a contact address in them would republish somebody's details
 allowed; anything else is reported as `path:line: real or non-example email
 address '<address>' found`. Findings exit 1, a clean scan exits 0 with
 `FINDINGS: 0`, and a root that cannot be walked exits 2 without the marker.
+
+#### `helpers promotions`
+
+<!-- BEGIN GENERATED: cli-contract helpers promotions -->
+`do-harness helpers promotions [OPTIONS]`
+<!-- END GENERATED: cli-contract helpers promotions -->
+A promotion decision recorded in an epic and the shipped Cargo defaults are one
+fact with two homes, and they drift apart quietly (check-promotions sensor). The
+gate is hermetic and decision-agnostic: every `*-promotion` row must resolve to a
+`hold` or `promote` verdict, a `hold` must match an off-by-default feature, a
+`promote` a default-enabled one, and the AGT decision must stay mirrored in
+`plans/invariants.json`. It deliberately does not re-derive GA — that verdict
+needs the network and the GA watch exits 0 on every verdict, so the dated live
+verdict stays recorded epic evidence. Disagreements print `FAIL:` and exit 1;
+a coherent catalog prints `check-promotion-decisions OK.` and exits 0.
 
 ### `maintenance`
 <!-- BEGIN GENERATED: cli-contract maintenance -->

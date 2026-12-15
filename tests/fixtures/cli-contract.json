@@ -3533,6 +3533,7 @@
         "deps",
         "audit",
         "privacy",
+        "promotions",
         "magic-numbers"
       ],
       "invocable": false
@@ -3634,6 +3635,15 @@
       "path": "helpers privacy",
       "about": "Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)",
       "usage": "do-harness helpers privacy [OPTIONS]",
+      "aliases": [],
+      "args": [],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "helpers promotions",
+      "about": "Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)",
+      "usage": "do-harness helpers promotions [OPTIONS]",
       "aliases": [],
       "args": [],
       "subcommands": [],

@@ -397,6 +397,9 @@ pub enum HelpersAction {
     /// Non-placeholder email addresses in the shipped templates, skills, or
     /// `AGENTS.md` (privacy sensor).
     Privacy,
+    /// Coherence gate for recorded `*-promotion` decisions against the shipped
+    /// guardian-proxy default features (check-promotions sensor).
+    Promotions,
     /// Numeric literals that carry meaning must be named constants
     /// (magic-numbers sensor).
     MagicNumbers {

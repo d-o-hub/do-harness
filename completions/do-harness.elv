@@ -1118,6 +1118,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
             cand privacy 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)'
+            cand promotions 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)'
             cand magic-numbers 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1172,6 +1173,18 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;helpers;promotions'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;helpers;magic-numbers'= {
             cand --limit 'Findings printed before the count; `0` prints every finding'
             cand --root 'Workspace root override (default: walk up from cwd)'
@@ -1190,6 +1203,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
             cand privacy 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)'
+            cand promotions 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)'
             cand magic-numbers 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1200,6 +1214,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;helpers;help;audit'= {
         }
         &'do-harness;helpers;help;privacy'= {
+        }
+        &'do-harness;helpers;help;promotions'= {
         }
         &'do-harness;helpers;help;magic-numbers'= {
         }
@@ -2454,6 +2470,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
             cand privacy 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)'
+            cand promotions 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)'
             cand magic-numbers 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)'
         }
         &'do-harness;help;helpers;commitlint'= {
@@ -2463,6 +2480,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;helpers;audit'= {
         }
         &'do-harness;help;helpers;privacy'= {
+        }
+        &'do-harness;help;helpers;promotions'= {
         }
         &'do-harness;help;helpers;magic-numbers'= {
         }
