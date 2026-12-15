@@ -361,6 +361,7 @@ async fn denied_call_maps_to_tool_error_with_audit() {
 mod audit_required;
 mod generic_errors;
 mod security;
+mod upstream_replies;
 
 /// Adds `Authorization: Bearer <token>` to an existing MCP request.
 fn with_bearer(mut request: Request<AxumBody>, token: &str) -> Request<AxumBody> {
