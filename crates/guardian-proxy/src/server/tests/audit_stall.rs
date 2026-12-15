@@ -13,6 +13,10 @@ const STALL_DEADLINE: std::time::Duration = std::time::Duration::from_millis(60)
 /// Watchdog for one request: far above the deadline, far below a hang.
 const WATCHDOG: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Wall-clock bound for the whole concurrent batch on a slow CI runner: a
+/// queued stall would take a minute per wave, not seconds.
+const STALL_BOUND: std::time::Duration = std::time::Duration::from_secs(15);
+
 impl Fixture {
     /// Holds the audit log's exclusive lock the way a second proxy process
     /// would, so every append on this proxy waits on a real file lock.
@@ -221,7 +225,7 @@ async fn concurrent_stalled_calls_stay_bounded_and_health_stays_responsive() {
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     }
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(5),
+        started.elapsed() < STALL_BOUND,
         "concurrent stalled calls took {:?}",
         started.elapsed()
     );

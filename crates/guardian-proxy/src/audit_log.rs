@@ -186,6 +186,17 @@ fn tail_from_handle(file: &mut std::fs::File, path: &Path) -> Result<tail::Tail>
 /// Interval between lock attempts while a deadline is pending.
 const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(2);
 
+/// Windows reports a denied `LockFileEx` as `ERROR_LOCK_VIOLATION` (os error
+/// 33) rather than as `WouldBlock`; both spellings mean "another writer holds
+/// the lock", and no Unix lock call returns 33.
+const LOCK_BUSY_OS_ERROR: i32 = 33;
+
+/// Whether a failed lock attempt means the file is held by another writer.
+fn lock_is_busy(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::WouldBlock
+        || error.raw_os_error() == Some(LOCK_BUSY_OS_ERROR)
+}
+
 /// Takes the exclusive lock, waiting until `deadline` when one is given.
 ///
 /// Returns `false` when the deadline passed with the lock still held by another
@@ -204,7 +215,7 @@ fn lock(file: &std::fs::File, path: &Path, deadline: Option<std::time::Instant>)
     loop {
         match fs2::FileExt::try_lock_exclusive(file) {
             Ok(()) => return Ok(true),
-            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+            Err(err) if lock_is_busy(&err) => {
                 if std::time::Instant::now() >= deadline {
                     return Ok(false);
                 }
