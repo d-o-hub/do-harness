@@ -16,7 +16,7 @@ name: issue-link-check
 # verdict.
 on:
   pull_request:
-    types: [opened, reopened, edited]
+    types: [opened, reopened, edited, synchronize]
 
 permissions:
   contents: read
@@ -36,6 +36,8 @@ jobs:
       - name: Verify issue reference and branch naming
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           # A fork's token is read-only under `pull_request`, so the explanatory
@@ -50,7 +52,36 @@ jobs:
           head_ref="$(printf '%s' "$pr_json" | jq -r '.headRefName')"
           cross_repo="$(printf '%s' "$pr_json" | jq -r '.isCrossRepository')"
 
-          # 1. Issue reference. Accept the standard GitHub closing keywords plus
+          # Branch naming — enforced for external (fork) PRs, whose authors
+          #    cannot know internal tooling conventions. Accepted patterns:
+          #    feat/ fix/ chore/ docs/ (with an optional issue-<n> segment) and
+          #    the harness tooling branches issue-<n>-<slug> /
+          #    task-<n>-<slug>.
+          if [ "$cross_repo" = "true" ]; then
+            case "$head_ref" in
+              feat/*|fix/*|chore/*|docs/*) ;;
+              issue-[0-9]*-*|task-[0-9]*-*) ;;
+              *)
+                echo "issue-link-check: fork branch '$head_ref' violates documented naming" >&2
+                echo "Accepted: feat/, fix/, chore/, docs/ (optionally feat/<n>-<slug>), or issue-<n>-<slug>/task-<n>-<slug>." >&2
+                exit 1
+                ;;
+            esac
+            echo "issue-link-check: branch naming ok."
+          fi
+
+          # Use the PR author, since a maintainer may edit a bot's PR.
+          # Release proposals can also be opened under a maintainer account.
+          tag="${head_ref#release/}"
+          if [[ "$AUTHOR_TYPE" == Bot ]] ||
+             [[ "$SAME_REPO" == true && "$head_ref" =~ ^release/v[0-9]+[.][0-9]+[.][0-9]+$ &&
+                "$PR_TITLE" == "chore(release): $tag" &&
+                "$body" == "Automated release preparation for \`$tag\`"* ]]; then
+            echo "issue-link-check: automated PR #${PR_NUMBER} needs no issue."
+            exit 0
+          fi
+
+          # Issue reference. Accept the standard GitHub closing keywords plus
           #    `Refs` (used for partial implementation), for this repo or as
           #    `owner/repo#<n>` for a cross-repo reference.
           issue_ref_found=0
@@ -72,7 +103,7 @@ jobs:
                 "$marker
 
           This PR does not reference an issue. Per CONTRIBUTING.md the project
-          follows an issue-first workflow: every PR must link a triaged issue.
+          follows an issue-first workflow: manual PRs must link a triaged issue.
 
           Add a trailer to the PR body, e.g. \`Closes #123\` (completed work) or
           \`Refs #123\` (partial work), then update the PR."
@@ -93,21 +124,3 @@ jobs:
             fi
           fi
           echo "issue-link-check: issue reference present."
-
-          # 2. Branch naming — enforced for external (fork) PRs, whose authors
-          #    cannot know internal tooling conventions. Accepted patterns:
-          #    feat/ fix/ chore/ docs/ (with an optional issue-<n> segment) and
-          #    the harness tooling branches issue-<n>-<slug> /
-          #    task-<n>-<slug>.
-          if [ "$cross_repo" = "true" ]; then
-            case "$head_ref" in
-              feat/*|fix/*|chore/*|docs/*) ;;
-              issue-[0-9]*-*|task-[0-9]*-*) ;;
-              *)
-                echo "issue-link-check: fork branch '$head_ref' violates documented naming" >&2
-                echo "Accepted: feat/, fix/, chore/, docs/ (optionally feat/<n>-<slug>), or issue-<n>-<slug>/task-<n>-<slug>." >&2
-                exit 1
-                ;;
-            esac
-            echo "issue-link-check: branch naming ok."
-          fi

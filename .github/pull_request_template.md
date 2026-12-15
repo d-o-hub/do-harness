@@ -4,7 +4,7 @@ Describe the change in one sentence, then explain why it is needed.
 
 ## Issue link
 
-Every PR must reference a triaged issue (see CONTRIBUTING.md). Use a trailer
+Manual PRs must reference a triaged issue (see CONTRIBUTING.md). Use a trailer
 in the PR body:
 
 - `Closes #<n>` — this PR fully implements the issue and will close it on merge.

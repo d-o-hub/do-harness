@@ -132,9 +132,8 @@ jobs:
           # artifacts from the previous gate instead of paying for a cold tree.
           key: auto-release-${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: Build the harness CLI this gate runs
-        # `$GITHUB_PATH` applies to the steps *after* this one, which is where
-        # both the direct calls and `prepare`'s declared `do-harness man man` step
-        # resolve it from.
+        # Later steps use this binary for derivation and preparation.
+        # The man-page command rebuilds after the manifest bump.
         run: |
           set -euo pipefail
           cargo build -p do-harness --bin do-harness
@@ -228,6 +227,8 @@ jobs:
         run: |
           set -euo pipefail
           do-harness release prepare "${{ steps.derive.outputs.next }}"
+          # Check the generated page before publishing the proposal.
+          cargo test --locked -p do-harness --test man_sync
           # The curated release-notes header for this version, seeded as a copy of
           # the template so the published body is unchanged unless a maintainer
           # edits it during review. It has to be in *this* commit: the `release`

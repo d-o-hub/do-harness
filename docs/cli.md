@@ -2123,7 +2123,8 @@ declares — the step a release pull request otherwise performs by hand.
 command = ["cargo", "metadata", "--format-version", "1"]
 
 [release.man-page]
-command = ["do-harness", "man", "man"]
+# The CLI running prepare still embeds the previous version.
+command = ["cargo", "run", "--locked", "-p", "do-harness", "--bin", "do-harness", "--", "man", "man"]
 
 [[release.targets]]
 path = "Cargo.toml"
