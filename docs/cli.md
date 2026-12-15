@@ -1848,6 +1848,25 @@ needs the network and the GA watch exits 0 on every verdict, so the dated live
 verdict stays recorded epic evidence. Disagreements print `FAIL:` and exit 1;
 a coherent catalog prints `check-promotion-decisions OK.` and exits 0.
 
+#### `helpers untrusted-ingest`
+
+<!-- BEGIN GENERATED: cli-contract helpers untrusted-ingest -->
+`do-harness helpers untrusted-ingest [OPTIONS]`
+<!-- END GENERATED: cli-contract helpers untrusted-ingest -->
+Two skills read attacker-controlled text by design — `pr-triage` and
+`issue-to-pr` — and their `SKILL.md` contracts promise that text is never
+executed (untrusted-ingest sensor). This gate is the executable half: no ingest
+wrapper under `.agents/skills/<skill>/scripts/` may reach a dynamic-execution
+sink (`eval`, a command string handed to `bash -c`, `child_process.exec`, or
+`spawn` with `shell: true`), and each skill must keep stating the
+untrusted-data clause. `evals/` is exempt, because a walkthrough feeds a hostile
+payload through the scripts to prove nothing executes. It is a sink lint, not a
+taint tracker: it proves the known dangerous sinks are absent from the ingest
+surface, which is the honest, checkable claim. Whole-line comments are ignored so
+the guides can name the sinks they forbid. `SKIP:` and exit 0 when no ingest
+skill is present in the checkout; `FAIL:` lines, `FINDINGS: <n>` and exit 1 on a
+violation.
+
 ### `maintenance`
 <!-- BEGIN GENERATED: cli-contract maintenance -->
 `do-harness maintenance [OPTIONS]`

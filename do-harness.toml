@@ -412,8 +412,8 @@ when-changed = ["crates/do-harness/templates/**", ".agents/skills/**", "AGENTS.m
 # to be prose only, which AGENTS.md section 7 does not accept. Hermetic: reads
 # the skill trees, runs nothing from them.
 name = "untrusted-ingest"
-argv = ["bash", "scripts/check-untrusted-ingest.sh"]
-when-changed = [".agents/skills/pr-triage/**", ".agents/skills/issue-to-pr/**", "scripts/check-untrusted-ingest.sh", "scripts/lib.sh"]
+argv = ["do-harness", "helpers", "untrusted-ingest"]
+when-changed = [".agents/skills/pr-triage/**", ".agents/skills/issue-to-pr/**", "crates/do-harness/src/helpers/untrusted_ingest.rs"]
 
 [[sensors]]
 # The CLI must work for every GitHub repository: a surface that ships to a

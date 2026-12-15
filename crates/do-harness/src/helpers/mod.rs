@@ -18,6 +18,7 @@ pub mod deps;
 pub mod magic_numbers;
 pub mod privacy;
 pub mod promotions;
+pub mod untrusted_ingest;
 
 use std::fmt;
 /// Dispatches the native helper subcommands.
@@ -35,6 +36,7 @@ pub fn run(root: &std::path::Path, action: crate::cli::HelpersAction) -> Result<
         HelpersAction::MagicNumbers { limit } => magic_numbers::run(root, limit),
         HelpersAction::Privacy => privacy::run(root),
         HelpersAction::Promotions => promotions::run(root),
+        HelpersAction::UntrustedIngest => untrusted_ingest::run(root),
     }
 }
 
