@@ -6,8 +6,9 @@
 //! [`super::command::run_contract`] is the single entry point: the native
 //! `do-harness docs sync` subcommand and the unit test
 //! [`generated_docs_are_in_sync`] both call it, so the CLI and `cargo test`
-//! cannot disagree. Writing rewrites the regions in place; CI refuses to
-//! write, and structurally missing or obsolete regions are never inserted or
+//! cannot disagree. Writing rewrites the regions in place and creates a missing
+//! whole-file artifact (the JSON contract) from the CLI definitions; CI refuses
+//! to write, and structurally missing or obsolete regions are never inserted or
 //! deleted automatically — the report names the exact section instead.
 
 use std::fmt::Write as _;
@@ -87,8 +88,12 @@ pub fn expectations(contract: &CliContract) -> Vec<Expectation> {
 pub enum Issue {
     /// The contract recorded no command paths, so nothing could be compared.
     NoCommands,
-    /// The file does not exist under the repository root.
+    /// A maintained document with regions does not exist under the repository
+    /// root; its prose and marker pairs cannot be generated, so it is authored
+    /// by hand first.
     MissingFile { file: String, detail: String },
+    /// A whole-file artifact rendered from the CLI definitions does not exist.
+    MissingGeneratedFile { file: String, expected: String },
     /// The marker pairs could not be parsed.
     Malformed { file: String, detail: String },
     /// An expected region is absent.
@@ -107,7 +112,7 @@ pub enum Issue {
 impl Issue {
     /// Whether the update mode can repair this issue automatically.
     pub fn fixable(&self) -> bool {
-        matches!(self, Self::Diff { .. })
+        matches!(self, Self::Diff { .. } | Self::MissingGeneratedFile { .. })
     }
 
     fn describe(&self) -> String {
@@ -116,6 +121,9 @@ impl Issue {
                 "the contract recorded no command paths — refusing to report a pass that compared nothing",
             ),
             Self::MissingFile { file, detail } => format!("{file}: cannot be read ({detail})"),
+            Self::MissingGeneratedFile { file, .. } => format!(
+                "{file}: missing generated file — {REPAIR_COMMAND} writes it from the CLI definitions"
+            ),
             Self::Malformed { file, detail } => format!("{file}: {detail}"),
             Self::MissingRegion { file, region } => format!(
                 "{file}: region `{region}` is missing — add the marker pair to the section documenting this command"
@@ -175,8 +183,20 @@ impl Report {
         if self.issues.iter().any(Issue::fixable) {
             let _ = writeln!(out, "repair: {REPAIR_COMMAND}");
         }
-        if self.issues.iter().any(|issue| !issue.fixable()) {
+        if self.issues.iter().any(|issue| {
+            matches!(
+                issue,
+                Issue::MissingRegion { .. } | Issue::ExtraRegion { .. } | Issue::Malformed { .. }
+            )
+        }) {
             out.push_str("structural issues (missing/obsolete regions) need the marker pair added or removed by hand first\n");
+        }
+        if self
+            .issues
+            .iter()
+            .any(|issue| matches!(issue, Issue::MissingFile { .. }))
+        {
+            out.push_str("a maintained document that does not exist must be authored by hand before its regions can be compared\n");
         }
         out
     }
@@ -188,21 +208,27 @@ impl Report {
         }
         let mut changed = Vec::new();
         for issue in &self.issues {
-            let Issue::Diff {
-                file,
-                region,
-                expected,
-                ..
-            } = issue
-            else {
-                continue;
-            };
-            if let Some(region) = region {
-                write_region(&root.join(file), region, expected)?;
-                changed.push(format!("{file}: region `{region}`"));
-            } else {
-                write_whole_file(&root.join(file), expected)?;
-                changed.push(file.clone());
+            match issue {
+                Issue::Diff {
+                    file,
+                    region: Some(region),
+                    expected,
+                    ..
+                } => {
+                    write_region(&root.join(file), region, expected)?;
+                    changed.push(format!("{file}: region `{region}`"));
+                }
+                Issue::Diff {
+                    file,
+                    region: None,
+                    expected,
+                    ..
+                }
+                | Issue::MissingGeneratedFile { file, expected } => {
+                    write_whole_file(&root.join(file), expected)?;
+                    changed.push(file.clone());
+                }
+                _ => {}
             }
         }
         Ok(changed)
@@ -244,10 +270,18 @@ fn check_file(report: &mut Report, root: &Path, file: &str, expected: &[&Expecta
     let text = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(err) => {
-            report.issues.push(Issue::MissingFile {
-                file: file.to_string(),
-                detail: err.to_string(),
-            });
+            match expected {
+                [only] if only.region.is_none() => {
+                    report.issues.push(Issue::MissingGeneratedFile {
+                        file: file.to_string(),
+                        expected: only.expected.clone(),
+                    });
+                }
+                _ => report.issues.push(Issue::MissingFile {
+                    file: file.to_string(),
+                    detail: err.to_string(),
+                }),
+            }
             return;
         }
     };
@@ -372,13 +406,28 @@ pub fn write_region(path: &Path, region_id: &str, content: &str) -> Result<(), S
     write_through_symlinks(path, &updated)
 }
 
-/// Rewrites a whole generated file (the JSON contract).
+/// Rewrites a whole generated file (the JSON contract), creating it when a
+/// repository has not committed one yet.
 fn write_whole_file(path: &Path, content: &str) -> Result<(), String> {
-    let text = fs::read_to_string(path).map_err(|err| format!("{}: {err}", path.display()))?;
-    if markers::normalize_eol(&text) == markers::normalize_eol(content) {
+    let current = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return create_generated_file(path, content);
+        }
+        Err(err) => return Err(format!("{}: {err}", path.display())),
+    };
+    if markers::normalize_eol(&current) == markers::normalize_eol(content) {
         return Ok(());
     }
     write_through_symlinks(path, content)
+}
+
+/// Creates a missing whole-file artifact, including any absent parent directory.
+fn create_generated_file(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|err| format!("{}: {err}", parent.display()))?;
+    }
+    fs::write(path, content).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 /// Writes the resolved target so a symlinked artifact stays a symlink.
