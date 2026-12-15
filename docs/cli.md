@@ -1867,6 +1867,28 @@ the guides can name the sinks they forbid. `SKIP:` and exit 0 when no ingest
 skill is present in the checkout; `FAIL:` lines, `FINDINGS: <n>` and exit 1 on a
 violation.
 
+#### `helpers repo-links`
+
+<!-- BEGIN GENERATED: cli-contract helpers repo-links -->
+`do-harness helpers repo-links [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--self-test` | no | — | — | Prove both directions over a synthetic tree instead of scanning |
+<!-- END GENERATED: cli-contract helpers repo-links -->
+The CLI must work in every GitHub repository, so no shipped surface may name
+this one where the *current* repository is meant (repo-links sensor). The scan
+covers the crate sources outside test modules, the scaffolded templates, and the
+release scripts; this project's own documentation, fixtures and test code are out
+of scope because they describe or exercise the tool rather than ship as its
+behaviour. The tool's own identity links — its docs landing page, the install
+line, the issue tracker and a few remediation strings — are allowlisted with a
+reason each, and `--self-test` proves both directions hermetically: a leak is
+rejected, while test code, an allowlisted identity surface and a surface that
+derives the repository from `gh` all pass. A leak prints every matching line as
+`  <n>:<line>` and exits 1; a clean tree prints
+`check-repo-links OK: no shipped surface assumes this repository`.
+
 ### `maintenance`
 <!-- BEGIN GENERATED: cli-contract maintenance -->
 `do-harness maintenance [OPTIONS]`

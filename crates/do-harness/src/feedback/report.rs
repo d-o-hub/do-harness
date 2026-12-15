@@ -3,7 +3,7 @@
 //! A failure in the CLI itself is a defect in this tool, not in the repository
 //! it is running inside, so it is filed against the tool's own repository. The
 //! target is the tool's identity surface: `DO_HARNESS_REPO` overrides the
-//! default, and the default is allowlisted in `scripts/check-repo-links.sh`.
+//! default, and the default is allowlisted in `helpers::repo_links`.
 //!
 //! Reporting is best-effort and never changes the process exit code. A missing
 //! `gh`, an unauthenticated session, or a network failure is reported on stderr
@@ -27,7 +27,7 @@ use crate::redaction::Redactor;
 /// Environment variable naming the tool's own repository.
 pub const TOOL_REPO_ENV: &str = "DO_HARNESS_REPO";
 /// Default tool repository. This is the tool's identity, not the caller's
-/// repository; `scripts/check-repo-links.sh` allowlists this file for it.
+/// repository; `do-harness helpers repo-links` allowlists this file for it.
 pub const DEFAULT_TOOL_REPO: &str = "d-o-hub/do-harness";
 /// Environment variable selecting the automatic reporting mode.
 pub const AUTO_REPORT_ENV: &str = "DO_HARNESS_AUTO_REPORT";

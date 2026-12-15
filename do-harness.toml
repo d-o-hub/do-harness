@@ -421,7 +421,7 @@ when-changed = [".agents/skills/pr-triage/**", ".agents/skills/issue-to-pr/**", 
 # this repository where the *current* one is meant. The allowlist inside the
 # script holds the tool's own identity links, each with a reason.
 name = "repo-links"
-argv = ["bash", "scripts/check-repo-links.sh"]
+argv = ["do-harness", "helpers", "repo-links"]
 when-changed = ["crates/**/*.rs", "crates/do-harness/templates/**", "scripts/*.sh"]
 
 [[sensors]]

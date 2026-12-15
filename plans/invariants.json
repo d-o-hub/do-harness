@@ -434,7 +434,7 @@
   {
     "invariant": "The CLI works in every GitHub repository: no shipped surface names this one where the current repository is meant; identity comes from gh/git or an explicit argument, and scaffolded artifacts describe the adopting repository",
     "rationale": "A hardcoded owner/repo is a silent defect rather than a crash: it files an adopter's incident against this project and attributes another repository's checks, so every consumer checkout would do the wrong thing while looking correct",
-    "sensor": "scripts/check-repo-links.sh",
+    "sensor": "do-harness helpers repo-links (native, #684)",
     "category": "contracts"
   },
   {
@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 27
+        "count": 26
       },
       {
         "scope": "ported in this decision",
@@ -563,8 +563,8 @@
           },
           {
             "sensor": "repo-links",
-            "native_target": "native repo-links check with --self-test",
-            "status": "planned"
+            "native_target": "do-harness helpers repo-links --self-test (#684, ported)",
+            "status": "native"
           },
           {
             "sensor": "artifact-versions",
