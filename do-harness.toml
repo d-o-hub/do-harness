@@ -363,8 +363,8 @@ when-changed = ["plans/invariants.json", "do-harness.toml", "crates/do-harness/s
 # from the shipped defaults across a long-lived epic, and because the GA watch
 # itself cannot be a sensor (it exits 0 on every verdict and needs the network).
 name = "check-promotions"
-argv = ["bash", "scripts/check-promotion-decisions.sh"]
-when-changed = ["plans/*-epic.md", "plans/invariants.json", "crates/guardian-proxy/Cargo.toml", "scripts/check-promotion-decisions.sh", "scripts/lib.sh"]
+argv = ["do-harness", "helpers", "promotions"]
+when-changed = ["plans/*-epic.md", "plans/invariants.json", "crates/guardian-proxy/Cargo.toml", "crates/do-harness/src/helpers/promotions.rs"]
 
 [[sensors]]
 name = "audit"
