@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for considering a contribution to `do-harness`. This repository follows
-an **issue-first** workflow: every pull request (PR) must reference a triaged
+an **issue-first** workflow: each manual pull request (PR) must reference a triaged
 issue, so maintainers can plan, label, and review a change before code exists.
 This guide covers that workflow, the branch and commit conventions CI enforces,
 what your PR is expected to carry, and what maintainers gate on.
@@ -20,7 +20,11 @@ what your PR is expected to carry, and what maintainers gate on.
 
 ## Issue-first workflow
 
-- Every PR must reference an issue that maintainers have triaged. A PR that
+- Dependabot and other GitHub bot authors are exempt from issue linkage.
+  The gate also recognizes same-repository `release/vX.Y.Z` proposals with
+  the matching generated title and opening line, even under a maintainer
+  account. Fork branch naming still applies.
+- Each manual PR must reference an issue that maintainers have triaged. A PR that
   does not link an issue is blocked by the `issue-link-check` CI gate.
   Maintainers check triage during review. Bug reports and small documentation
   fixes also use the issue templates.
@@ -123,7 +127,7 @@ Use the PR template (`.github/pull_request_template.md`). It asks for:
 - The issue link trailer (`Closes #<n>` or `Refs #<n>`).
 - The verification evidence: which sensors ran and their results.
 
-A PR without an issue reference fails the `issue-link-check` gate, which posts a
+A manual PR without an issue reference fails the `issue-link-check` gate, which posts a
 comment explaining what is missing.
 
 ## Review and merge lifecycle
@@ -146,7 +150,7 @@ A PR is merged only when every gate is green:
   It runs on every pull request, including forks.
 - **Commit conformance**: commitlint over the whole PR range (Conventional
   Commits, lowercase subjects).
-- **Issue linkage**: the `issue-link-check` gate requires a referenced issue.
+- **Issue linkage**: the `issue-link-check` gate requires a referenced issue for manual PRs.
 - **Branch naming**: external PR branches must match the documented prefixes.
 - **Security gates**: automated contributor-reputation screening and pinned,
   immutable action references in workflows.
