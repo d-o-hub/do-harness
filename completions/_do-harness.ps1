@@ -1223,6 +1223,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('audit', 'audit', [CompletionResultType]::ParameterValue, '`RustSec` advisory scan via cargo-audit (audit sensor)')
             [CompletionResult]::new('privacy', 'privacy', [CompletionResultType]::ParameterValue, 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)')
             [CompletionResult]::new('promotions', 'promotions', [CompletionResultType]::ParameterValue, 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)')
+            [CompletionResult]::new('untrusted-ingest', 'untrusted-ingest', [CompletionResultType]::ParameterValue, 'Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor)')
             [CompletionResult]::new('magic-numbers', 'magic-numbers', [CompletionResultType]::ParameterValue, 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1295,6 +1296,19 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
+        'do-harness;helpers;untrusted-ingest' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;helpers;magic-numbers' {
             [CompletionResult]::new('--limit', '--limit', [CompletionResultType]::ParameterName, 'Findings printed before the count; `0` prints every finding')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
@@ -1315,6 +1329,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('audit', 'audit', [CompletionResultType]::ParameterValue, '`RustSec` advisory scan via cargo-audit (audit sensor)')
             [CompletionResult]::new('privacy', 'privacy', [CompletionResultType]::ParameterValue, 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)')
             [CompletionResult]::new('promotions', 'promotions', [CompletionResultType]::ParameterValue, 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)')
+            [CompletionResult]::new('untrusted-ingest', 'untrusted-ingest', [CompletionResultType]::ParameterValue, 'Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor)')
             [CompletionResult]::new('magic-numbers', 'magic-numbers', [CompletionResultType]::ParameterValue, 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1332,6 +1347,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;helpers;help;promotions' {
+            break
+        }
+        'do-harness;helpers;help;untrusted-ingest' {
             break
         }
         'do-harness;helpers;help;magic-numbers' {
@@ -2759,6 +2777,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('audit', 'audit', [CompletionResultType]::ParameterValue, '`RustSec` advisory scan via cargo-audit (audit sensor)')
             [CompletionResult]::new('privacy', 'privacy', [CompletionResultType]::ParameterValue, 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)')
             [CompletionResult]::new('promotions', 'promotions', [CompletionResultType]::ParameterValue, 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)')
+            [CompletionResult]::new('untrusted-ingest', 'untrusted-ingest', [CompletionResultType]::ParameterValue, 'Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor)')
             [CompletionResult]::new('magic-numbers', 'magic-numbers', [CompletionResultType]::ParameterValue, 'Numeric literals that carry meaning must be named constants (magic-numbers sensor)')
             break
         }
@@ -2775,6 +2794,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;helpers;promotions' {
+            break
+        }
+        'do-harness;help;helpers;untrusted-ingest' {
             break
         }
         'do-harness;help;helpers;magic-numbers' {

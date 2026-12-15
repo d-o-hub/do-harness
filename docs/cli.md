@@ -1766,7 +1766,7 @@ the tool cannot make compile are refused with a reason.
 <!-- BEGIN GENERATED: cli-contract helpers -->
 `do-harness helpers [OPTIONS] <COMMAND>`
 
-Subcommands: `commitlint`, `deps`, `audit`, `privacy`, `promotions`, `magic-numbers`.
+Subcommands: `commitlint`, `deps`, `audit`, `privacy`, `promotions`, `untrusted-ingest`, `magic-numbers`.
 <!-- END GENERATED: cli-contract helpers -->
 Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers).
 Pure-Rust subcommands; the commitlint/deps/audit POSIX shell scripts remain as
