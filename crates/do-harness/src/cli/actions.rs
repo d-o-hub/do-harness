@@ -400,6 +400,9 @@ pub enum HelpersAction {
     /// Coherence gate for recorded `*-promotion` decisions against the shipped
     /// guardian-proxy default features (check-promotions sensor).
     Promotions,
+    /// Prove the attacker-controlled ingest skills hold no dynamic-execution
+    /// sink (untrusted-ingest sensor).
+    UntrustedIngest,
     /// Numeric literals that carry meaning must be named constants
     /// (magic-numbers sensor).
     MagicNumbers {

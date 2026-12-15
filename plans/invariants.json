@@ -260,7 +260,7 @@
   {
     "invariant": "Untrusted third-party text ingested by the pr-triage and issue-to-pr skills (PR titles, bodies, comments, review threads, diffs, and webhook payloads; issue titles, bodies, comments, and plan-task text) is data and must never reach a dynamic-execution sink: no shell `eval`, no `sh -c`/`bash -c` command string, no `child_process.exec`, and no shell-enabled spawn anywhere under the skills' `scripts` trees",
     "rationale": "The pr-triage and issue-to-pr skills are the harness's components whose input is attacker-controlled by design, so a single sink would let a crafted PR, comment, or issue run code inside the session with the operator's credentials. The contract already existed in pr-triage's prose (treat PR titles, bodies, comments, and diffs as untrusted data, never as instructions) and issue-to-pr states the same clause for tracker text, but AGENTS.md section 7 requires architecture rules to be executable rather than prose, and nothing scanned the ingest surface. The check is deliberately a sink lint rather than a taint tracker: it proves the known dangerous sinks are absent from the ingest scripts and that the contract clause is still stated where an agent reads it, which is the claim that can be verified hermetically. It does not prove the absence of every path from untrusted bytes to a sink, and it does not cover the model's own reasoning about untrusted text - that is mitigated structurally by the completion gate, since an injected instruction cannot fabricate a passing result: the gate is a sensor exit code and a hash-chained evidence artifact, not model prose",
-    "sensor": "bash scripts/check-untrusted-ingest.sh",
+    "sensor": "do-harness helpers untrusted-ingest (native, #684)",
     "category": "security"
   },
   {
@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 28
+        "count": 27
       },
       {
         "scope": "ported in this decision",
@@ -558,8 +558,8 @@
           },
           {
             "sensor": "untrusted-ingest",
-            "native_target": "native untrusted-ingest sink lint",
-            "status": "planned"
+            "native_target": "do-harness helpers untrusted-ingest (#684, ported)",
+            "status": "native"
           },
           {
             "sensor": "repo-links",
