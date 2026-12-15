@@ -267,21 +267,16 @@ fn self_test_in(work: &Path) -> Result<(), HelperError> {
     Ok(())
 }
 
-/// Runs the self-test in a private temporary directory.
+/// Runs the self-test in a private temporary directory that is removed when
+/// the guard drops, so a failed proof leaves nothing behind.
 fn run_self_test() -> Result<(), HelperError> {
-    let unique = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_nanos());
-    let work = std::env::temp_dir().join(format!(
-        "do-harness-repo-links-{}-{unique}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&work).map_err(|error| {
-        HelperError::Usage(format!("error: cannot create {}: {error}", work.display()))
-    })?;
-    let outcome = self_test_in(&work);
-    let _ = std::fs::remove_dir_all(&work);
-    outcome?;
+    let work = tempfile::Builder::new()
+        .prefix("do-harness-repo-links-")
+        .tempdir()
+        .map_err(|error| {
+            HelperError::Usage(format!("error: cannot create a scratch directory: {error}"))
+        })?;
+    self_test_in(work.path())?;
     println!(
         "check-repo-links: self-test passed (leak rejected, tests and identity surfaces allowed)"
     );
