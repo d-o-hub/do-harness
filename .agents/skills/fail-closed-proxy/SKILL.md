@@ -30,7 +30,10 @@ plus audit and metrics evidence. Decisions never depend on observability.
    With opt-in `audit_required` (needs `audit_log`), a failed append on an
    `Allow` instead refuses the call with `503` (`/mcp`: internal error), skips
    the upstream, increments `audit_refused`, and returns a generic message; a
-   `Deny` is unchanged.
+   `Deny` is unchanged. One finite deadline (`AUDIT_DEADLINE`) bounds the
+   append's admission, file lock, write and `fsync`, at most
+   `AUDIT_MAX_IN_FLIGHT` appends are outstanding per log, and an unconfirmed
+   append counts `audit_timeouts` once and is never retried.
 4. **Forward** only on `Allow` via `POST` to upstream; map outcomes to status:
    `Deny` -> `403`, upstream send/read failure -> `502` +
    `upstream_failures`, body read -> `upstream_ok`.
@@ -51,7 +54,8 @@ intentionally no `POST /` alias.
 ## Counters (`ProxyMetrics`)
 `allow`, `deny`, `mediator_errors`, `upstream_ok`, `upstream_failures`,
 `audit_write_failures`, `audit_refused` (allowed calls refused under `audit_required`,
-already counted in `allow`), `stub_decisions` (decisions taken with `agt-governance`
+already counted in `allow`), `audit_timeouts` (appends that passed the deadline
+without a confirmed write, counted once per decision), `stub_decisions` (decisions taken with `agt-governance`
 off). Expose via `GET /metrics`; counters never change routing.
 
 ## State Sharing
@@ -66,6 +70,7 @@ off). Expose via `GET /metrics`; counters never change routing.
 - Allow/deny counting plus `/metrics` snapshot keys.
 - Audit chain: allow then deny appends verify via `AuditLog::verify`.
 - `audit_required`: occupy the log path with a directory so appends really fail; assert `503`, no upstream hit, `audit_refused == 1`, a still-`403` deny, the default still forwarding, and `/health` recovering after the directory is removed.
+- Stalled log: hold the log's exclusive `fs2` lock from the test as a second writer would, inject a short `with_audit_deadline`, and assert one deadline per call instead of a queue (`server/tests/audit_stall.rs`).
 
 ## Gotchas
 - By default an audit failure must not flip the decision — count it, return the original. The only exception is opt-in `audit_required`, and only for an `Allow`: it turns a failed write into a refusal, never into an allow, so it can only make the proxy stricter.

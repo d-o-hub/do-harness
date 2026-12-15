@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use axum::http::HeaderMap;
 
+use crate::audit_gate::{AUDIT_DEADLINE, AUDIT_MAX_IN_FLIGHT};
 use crate::{AuditLog, ProxyMediator, ProxyMetrics};
 
 /// Upstream request timeout; a hung upstream must not pin a proxy task.
@@ -42,6 +43,11 @@ pub struct AppState {
     /// Outcome of the most recent audit write; `/health` reports it, and the
     /// next successful write clears it, so it recovers with the disk.
     pub audit_last_ok: Arc<AtomicBool>,
+    /// Deadline one audited decision may consume: admission, file lock, append
+    /// and `fsync`.
+    pub audit_deadline: Duration,
+    /// Outstanding audit appends this log allows at once.
+    pub audit_slots: Arc<tokio::sync::Semaphore>,
 }
 
 impl AppState {
@@ -67,6 +73,8 @@ impl AppState {
             allowed_origins,
             audit_required,
             audit_last_ok: Arc::new(AtomicBool::new(true)),
+            audit_deadline: AUDIT_DEADLINE,
+            audit_slots: Arc::new(tokio::sync::Semaphore::new(AUDIT_MAX_IN_FLIGHT)),
         }
     }
 
@@ -92,6 +100,8 @@ impl AppState {
             allowed_origins,
             audit_required,
             audit_last_ok: Arc::new(AtomicBool::new(true)),
+            audit_deadline: AUDIT_DEADLINE,
+            audit_slots: Arc::new(tokio::sync::Semaphore::new(AUDIT_MAX_IN_FLIGHT)),
         }
     }
 
@@ -110,7 +120,16 @@ impl AppState {
             allowed_origins: crate::default_allowed_origins(),
             audit_required: false,
             audit_last_ok: Arc::new(AtomicBool::new(true)),
+            audit_deadline: AUDIT_DEADLINE,
+            audit_slots: Arc::new(tokio::sync::Semaphore::new(AUDIT_MAX_IN_FLIGHT)),
         }
+    }
+
+    /// Overrides the audit deadline this state charges one decision.
+    #[must_use]
+    pub fn with_audit_deadline(mut self, deadline: Duration) -> Self {
+        self.audit_deadline = deadline;
+        self
     }
 
     /// Returns true when the request may use the mediation ingress.

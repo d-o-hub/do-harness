@@ -32,6 +32,7 @@ mediates tool calls. This model covers its HTTP surface and audit log.
 | Oversized request/response DoS | 1 MiB ingress limit (`DefaultBodyLimit`) and bounded upstream reads | `server.rs` |
 | Hung upstream pins a task | 30s `reqwest` client timeout | `state.rs` |
 | Audit chain forked across processes | Exclusive advisory file lock held across the backwards tail read, sequence allocation, append and `fsync` | `audit_log.rs` (`fs2` lock, `tail::read_tail`) |
+| Stalled audit append pins allowed and denied calls | One finite deadline (`AUDIT_DEADLINE`) covers admission, the file lock, the append and its `fsync`; at most `AUDIT_MAX_IN_FLIGHT` appends are outstanding per log, and a worker keeps its slot until it actually exits; an unconfirmed append is never retried and never treated as permission | `audit_gate::record_audit`, `AuditLog::append_within`, `server/tests/audit_stall.rs` |
 | Audit append failure silent | Best-effort append never changes the decision, but failures raise a stderr alert and increment `audit_write_failures` | `record_audit` |
 | Metrics disclosure | Optional bearer token via `metrics_token`; bind loopback in the example config | `metrics_handler`, example config |
 | DNS rebinding / cross-origin browser abuse (MCP) | `Host` is restricted to loopback by default; `Origin` is validated against `allowed_origins` (loopback defaults; requests without `Origin` pass) | rmcp `StreamableHttpServerConfig`, `ProxyConfig.allowed_origins` |
@@ -55,6 +56,13 @@ mediates tool calls. This model covers its HTTP surface and audit log.
   `AuditLog::open`/`verify` does detect. Anchoring an append and verifying the
   log are deliberately different reads: the tail read only positions the write,
   and `verify` remains the authority on the file's contents.
+- A timed-out append may still land after the caller was answered: the record
+  says the policy decision was taken, not that the tool call ran, and a later
+  successful append must not be read as this call's receipt.
+- A blocking filesystem call cannot be aborted, so a worker stalled inside one
+  keeps its slot (`AUDIT_MAX_IN_FLIGHT`) and process shutdown waits for it.
+  Recovery is bounded per caller, not per thread: callers stop waiting at the
+  deadline, and the log resumes with the chain intact once the syscall returns.
 - The `AgentMeshClient` (pre-GA AGT) exposes a boolean allow today; the typed
   error channel exists so a future error surface can be denied explicitly.
 - The mediation ingress is open unless `ingress_token` is set (the loopback

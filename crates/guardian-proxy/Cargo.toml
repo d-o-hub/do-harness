@@ -29,7 +29,7 @@ serde_json.workspace = true
 serde_yaml.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "sync"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
 toml.workspace = true
 tower.workspace = true
 agent-governance = { workspace = true, optional = true }

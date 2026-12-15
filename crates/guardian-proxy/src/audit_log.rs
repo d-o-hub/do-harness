@@ -183,6 +183,49 @@ fn tail_from_handle(file: &mut std::fs::File, path: &Path) -> Result<tail::Tail>
     tail::read_tail(file, path)
 }
 
+/// Interval between lock attempts while a deadline is pending.
+const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Windows reports a denied `LockFileEx` as `ERROR_LOCK_VIOLATION` (os error
+/// 33) rather than as `WouldBlock`; both spellings mean "another writer holds
+/// the lock", and no Unix lock call returns 33.
+const LOCK_BUSY_OS_ERROR: i32 = 33;
+
+/// Whether a failed lock attempt means the file is held by another writer.
+fn lock_is_busy(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::WouldBlock
+        || error.raw_os_error() == Some(LOCK_BUSY_OS_ERROR)
+}
+
+/// Takes the exclusive lock, waiting until `deadline` when one is given.
+///
+/// Returns `false` when the deadline passed with the lock still held by another
+/// writer; the caller has written nothing and holds no lock.
+fn lock(file: &std::fs::File, path: &Path, deadline: Option<std::time::Instant>) -> Result<bool> {
+    use fs2::FileExt as _;
+
+    let io_err = |io: std::io::Error| GuardianError::AuditIo {
+        path: path.display().to_string(),
+        io,
+    };
+    let Some(deadline) = deadline else {
+        file.lock_exclusive().map_err(io_err)?;
+        return Ok(true);
+    };
+    loop {
+        match fs2::FileExt::try_lock_exclusive(file) {
+            Ok(()) => return Ok(true),
+            Err(err) if lock_is_busy(&err) => {
+                if std::time::Instant::now() >= deadline {
+                    return Ok(false);
+                }
+                std::thread::sleep(LOCK_POLL);
+            }
+            Err(err) => return Err(io_err(err)),
+        }
+    }
+}
+
 /// Append-only audit log writer.
 #[derive(Debug)]
 pub struct AuditLog {
@@ -267,8 +310,33 @@ impl AuditLog {
         decision: &ForwardDecision,
         policy_sha256: Option<&str>,
     ) -> Result<AuditRecord> {
-        use fs2::FileExt as _;
+        self.append_within(call, decision, policy_sha256, None)?
+            .ok_or_else(|| GuardianError::AuditIo {
+                path: self.path.display().to_string(),
+                io: std::io::Error::other("an append without a deadline released its lock"),
+            })
+    }
 
+    /// Appends a decision record, waiting for the file lock until `deadline`.
+    ///
+    /// [`None`] waits indefinitely, which is what [`Self::append`] asks for.
+    /// With a deadline the wait is bounded: another process holding the lock
+    /// past it returns `Ok(None)` and nothing is written, so the caller never
+    /// queues an append behind a stalled writer for longer than it chose. An
+    /// absent record is not a record, and a later append must never be mistaken
+    /// for this one.
+    ///
+    /// # Errors
+    ///
+    /// Returns error if locking, reading the tail, serialization, or the
+    /// append itself fails.
+    pub(crate) fn append_within(
+        &mut self,
+        call: &McpLikeToolCall,
+        decision: &ForwardDecision,
+        policy_sha256: Option<&str>,
+        deadline: Option<std::time::Instant>,
+    ) -> Result<Option<AuditRecord>> {
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .read(true)
@@ -278,10 +346,9 @@ impl AuditLog {
                 path: self.path.display().to_string(),
                 io,
             })?;
-        file.lock_exclusive().map_err(|io| GuardianError::AuditIo {
-            path: self.path.display().to_string(),
-            io,
-        })?;
+        if !lock(&file, &self.path, deadline)? {
+            return Ok(None);
+        }
 
         // Read the tail through the handle already held: re-opening the path
         // while this write handle exists fails on Windows.
@@ -321,7 +388,7 @@ impl AuditLog {
             ))
         })?;
         self.prev_hash.clone_from(&record.chain_hash);
-        Ok(record)
+        Ok(Some(record))
     }
 
     /// Verifies the entire file's hash chain.
