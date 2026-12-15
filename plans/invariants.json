@@ -266,7 +266,7 @@
   {
     "invariant": "Secrets rely on platform secret scanning while contact metadata and PII in scaffolded templates, skills, and AGENTS.md are rejected by the privacy sensor",
     "rationale": "Secret scanner binaries stay a documented wontfix, whereas contributor PII and personal contact addresses in templates and skills are guarded by a dedicated privacy sensor requiring placeholder tokens",
-    "sensor": "bash scripts/check-privacy.sh",
+    "sensor": "do-harness helpers privacy (native, #684)",
     "category": "privacy"
   },
   {
@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 30
+        "count": 29
       },
       {
         "scope": "ported in this decision",
@@ -553,8 +553,8 @@
           },
           {
             "sensor": "privacy",
-            "native_target": "native privacy sensor",
-            "status": "planned"
+            "native_target": "do-harness helpers privacy (#684, ported)",
+            "status": "native"
           },
           {
             "sensor": "untrusted-ingest",
