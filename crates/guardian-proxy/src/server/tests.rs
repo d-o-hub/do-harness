@@ -262,6 +262,10 @@ async fn test_metrics_counts_allow_deny_and_upstream_failure() {
         allowed_origins: vec![],
         audit_required: false,
         audit_last_ok: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        audit_deadline: crate::audit_gate::AUDIT_DEADLINE,
+        audit_slots: Arc::new(tokio::sync::Semaphore::new(
+            crate::audit_gate::AUDIT_MAX_IN_FLIGHT,
+        )),
     };
     let router2 = create_router_with_state(state2);
     let allow_body = serde_json::to_string(&json!({"tool":"data.read","params":{"path":"/tmp/x"}}))
@@ -452,5 +456,8 @@ mod transport;
 mod upstream_cap;
 
 mod audit_required;
+
+#[cfg(test)]
+mod audit_stall;
 
 mod generic_errors;

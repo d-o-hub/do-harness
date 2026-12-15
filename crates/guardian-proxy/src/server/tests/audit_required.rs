@@ -9,7 +9,7 @@ use super::*;
 use crate::{AppState, AuditLog};
 
 /// Starts an upstream that counts how many calls reach it.
-async fn counting_upstream() -> (String, Arc<AtomicUsize>) {
+pub(super) async fn counting_upstream() -> (String, Arc<AtomicUsize>) {
     let hits = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&hits);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -32,17 +32,17 @@ async fn counting_upstream() -> (String, Arc<AtomicUsize>) {
     (url, hits)
 }
 
-struct Fixture {
-    router: Router,
-    state: AppState,
-    log: std::path::PathBuf,
-    hits: Arc<AtomicUsize>,
-    _dir: tempfile::TempDir,
+pub(super) struct Fixture {
+    pub(super) router: Router,
+    pub(super) state: AppState,
+    pub(super) log: std::path::PathBuf,
+    pub(super) hits: Arc<AtomicUsize>,
+    pub(super) _dir: tempfile::TempDir,
 }
 
 /// Builds a proxy over a healthy audit log; call [`Fixture::break_log`] to
 /// make every later append fail.
-async fn fixture(audit_required: bool) -> Fixture {
+pub(super) async fn fixture(audit_required: bool) -> Fixture {
     let (upstream, hits) = counting_upstream().await;
     let dir = tempfile::tempdir().expect("tempdir");
     let log = dir.path().join("audit.jsonl");
@@ -72,15 +72,15 @@ async fn fixture(audit_required: bool) -> Fixture {
 }
 
 impl Fixture {
-    fn break_log(&self) {
+    pub(super) fn break_log(&self) {
         std::fs::create_dir(&self.log).expect("occupy the log path");
     }
 
-    fn repair_log(&self) {
+    pub(super) fn repair_log(&self) {
         std::fs::remove_dir(&self.log).expect("free the log path");
     }
 
-    async fn call(&self, tool: &str, params: Value) -> (StatusCode, Value) {
+    pub(super) async fn call(&self, tool: &str, params: Value) -> (StatusCode, Value) {
         let body = serde_json::to_string(&json!({"tool": tool, "params": params})).expect("json");
         let req = Request::builder()
             .uri("/mcp/tools/call")
@@ -99,7 +99,7 @@ impl Fixture {
         )
     }
 
-    async fn health(&self) -> (StatusCode, Value) {
+    pub(super) async fn health(&self) -> (StatusCode, Value) {
         let req = Request::builder()
             .uri("/health")
             .body(AxumBody::empty())
@@ -112,7 +112,7 @@ impl Fixture {
         (status, serde_json::from_slice(&bytes).expect("json"))
     }
 
-    fn upstream_hits(&self) -> usize {
+    pub(super) fn upstream_hits(&self) -> usize {
         self.hits.load(Ordering::SeqCst)
     }
 }
