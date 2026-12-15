@@ -48,6 +48,17 @@
 # DO_HARNESS_COVERAGE_MIN_TESTS, default 1); an unreadable count fails closed
 # with the remedy, and a count below the minimum fails closed too, so a run that
 # compiles the targets and executes nothing can never read as a verdict.
+# The summary is read with its SGR styling removed: nextest bolds the counts and
+# colour is enabled whenever the host looks like a colour terminal
+# (`GITHUB_ACTIONS` does), so CI captures `\033[1m2490\033[0m tests run` where a
+# local run captures `2490 tests run`. Parsing the raw text would read as an
+# unreadable count on every CI run and as a pass locally — the guard would never
+# be satisfiable where it gates a release.
+#
+# The ignore regex reaches awk as data (`ENVIRON`), never as a `-v` assignment:
+# awk escape-processes a `-v` value, which turns a `\.` into a wildcard and
+# prints an `awk: warning` beside the verdict. `--self-test` proves both the
+# decorated-count and the literal-dot rules.
 #
 # Usage:
 #   check-coverage.sh [inventory|llvm-cov] [dir] [--ignore-filename-regex RE]
@@ -231,6 +242,22 @@ for layer in sorted(counts):
 PY
 }
 
+# SGR escape sequence: CSI, the numeric parameters, and the final byte.
+# `$'…'` builds the ESC byte, so the pattern carries no escape that sed has to
+# reinterpret, and the `-E` dialect is identical on GNU and BSD sed.
+SGR_SEQUENCE=$'\033\\[[0-9;]*[A-Za-z]'
+
+# strip_sgr <file>
+#
+# Prints the file's text with ANSI styling removed. nextest decorates the
+# counts it reports — `\033[1m2490\033[0m tests run` — and colour is enabled
+# whenever the host advertises a colour terminal, which a GitHub Actions step
+# does even though its stdout is a pipe. Removing the styling before the count
+# is parsed keeps the executed-test guard independent of a tool's colour policy.
+strip_sgr() {
+    sed -E "s/${SGR_SEQUENCE}//g" "$1"
+}
+
 # judge_report <lcov.info> <captured run output>
 #
 # Filters the report's file records through IGNORE_RE, aggregates the kept
@@ -255,8 +282,12 @@ judge_report() {
     fi
 
     if ! measured="$(
-        awk -v ignore="$IGNORE_RE" '
-            BEGIN { keep = 1 }
+        IGNORE_RE="$IGNORE_RE" awk '
+            # The regex arrives through the environment, not through `-v`: a
+            # `-v` assignment is escape-processed, so `\.` became a wildcard
+            # and awk printed an escape warning beside the verdict. Data read
+            # from ENVIRON reaches the regex engine literally.
+            BEGIN { keep = 1; ignore = ENVIRON["IGNORE_RE"] }
             /^SF:/ {
                 path = substr($0, 4)
                 keep = (path !~ ignore)
@@ -302,9 +333,9 @@ judge_report() {
         return 1
     fi
 
-    tests_run="$(grep -oE '[0-9]+ tests run' "$run_output" 2>/dev/null | tail -n 1 | awk '{print $1}' || true)"
+    tests_run="$(strip_sgr "$run_output" | grep -oE '[0-9]+ tests run' | tail -n 1 | awk '{print $1}' || true)"
     if [[ ! "$tests_run" =~ ^[0-9]+$ ]]; then
-        echo "FAIL: could not read the executed-test count from the cargo llvm-cov output (no 'N tests run' summary). Re-run with cargo-nextest installed (cargo install cargo-nextest --locked) so the run reports what it executed."
+        echo "FAIL: could not read the executed-test count from the cargo llvm-cov output (no 'N tests run' summary, with or without ANSI styling). Re-run with cargo-nextest installed (cargo install cargo-nextest --locked) so the run reports what it executed."
         echo "FINDINGS: 1"
         return 1
     fi
@@ -369,6 +400,26 @@ self_test_case() {
     return 0
 }
 
+# self_test_quiet <label> <unwanted text> <command...>
+#
+# Records a failure when the command's combined output contains <unwanted text>,
+# so a diagnostic that must never reach the log (an awk escape warning) fails
+# the self-test instead of being read past. Always returns 0.
+self_test_quiet() {
+    local label="$1" unwanted="$2"
+    shift 2
+    local output
+    output="$("$@" 2>&1 || true)"
+    SELF_TEST_CASES=$((SELF_TEST_CASES + 1))
+    if [[ "$output" == *"$unwanted"* ]]; then
+        printf 'self-test FAIL [%s]: output contains %q\n%s\n' "$label" "$unwanted" "$output" >&2
+        SELF_TEST_FAILURES=$((SELF_TEST_FAILURES + 1))
+        return 0
+    fi
+    printf 'self-test ok [%s]\n' "$label"
+    return 0
+}
+
 # Hermetic fixture proof: every rule above gets a report that only the rule can
 # explain, so deleting a rule (a default exclusion, the zero-surface guard, the
 # test-count guard) turns this mode red instead of leaving a green gate that
@@ -408,6 +459,27 @@ LH:20
 end_of_record
 LCOV
     printf '   Summary [   0.912s] 42 tests run: 42 passed, 0 skipped\n' > "$tmp/run.txt"
+    # The same summary as CI captures it: nextest bolds the counts, and the
+    # SGR sequences sit between the number and ` tests run`.
+    printf '     \033[32;1m     Summary\033[0m [ 530.340s] \033[1m2490\033[0m tests run: \033[1m2490\033[0m \033[32;1mpassed\033[0m, \033[1m3\033[0m \033[33;1mskipped\033[0m\n' > "$tmp/ansi.txt"
+
+    # A `*_tests.rs` module beside a path that only a wildcard-mangled `\.`
+    # would exclude: the literal dot keeps `thing_testsXrs` on the measured
+    # surface (110 lines, 10 hit), the wildcard drops it and reports 100.00%.
+    cat > "$tmp/literal_dot.lcov" <<'LCOV'
+SF:/w/src/keep.rs
+LF:10
+LH:10
+end_of_record
+SF:/w/src/thing_tests.rs
+LF:90
+LH:0
+end_of_record
+SF:/w/src/thing_testsXrs
+LF:100
+LH:0
+end_of_record
+LCOV
 
     cat > "$tmp/below.lcov" <<'LCOV'
 SF:/w/src/lib.rs
@@ -467,6 +539,25 @@ LCOV
         env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/silent.txt"
     self_test_case "below minimum fails closed" 1 "below the required minimum of 500" \
         env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt" --min-tests 500
+
+    # The count must survive the styling CI captures, and the value read from a
+    # decorated summary must still be the number that is compared: a regex that
+    # only tolerated trailing escapes would report a pass and compare nothing.
+    self_test_case "ansi-decorated count is read" 0 "2490 test(s) executed (minimum 1)." \
+        env DO_HARNESS_COVERAGE_IGNORE= DO_HARNESS_COVERAGE_MIN_TESTS= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/ansi.txt"
+    self_test_case "ansi-decorated count is compared" 1 "2490 test(s) executed, below the required minimum of 2491" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/ansi.txt" --min-tests 2491
+
+    # The regex reaches awk as data, so an escaped dot keeps its literal meaning
+    # and prints no escape warning. A `-v` hand-off turns `\.` into a wildcard
+    # (the `thing_testsXrs` row is dropped and the verdict claims 100.00%) and
+    # prints `awk: warning: escape sequence`.
+    self_test_case "escaped dot keeps its literal meaning" 1 "Coverage surface: 2 file(s) measured, 1 of 3 file(s) excluded by the ignore regex, 42 test(s) executed (minimum 1)." \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/literal_dot.lcov" "$tmp/run.txt"
+    self_test_quiet "default regex prints no awk escape warning" "awk: warning" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt"
+    self_test_quiet "override regex prints no awk escape warning" "awk: warning" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/run.txt" --ignore-filename-regex '\.rs$'
 
     # The threshold itself: at target passes, below target reports the deficit.
     self_test_case "at target passes" 0 "check-coverage OK: Line coverage is 70.00% (>= 70%)." \

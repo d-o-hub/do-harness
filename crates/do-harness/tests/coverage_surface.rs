@@ -14,8 +14,8 @@ use std::path::Path;
 use std::process::Output;
 
 use support::coverage::{
-    LCOV_WITH_BRANCHES, LCOV_WITH_TEST_AND_VENDOR_ROWS, path_with, scaffold, scaffold_with,
-    script_path,
+    LCOV_WITH_BRANCHES, LCOV_WITH_TEST_AND_VENDOR_ROWS, SUMMARY_TWELVE_TESTS_ANSI, path_with,
+    scaffold, scaffold_with, script_path,
 };
 
 #[path = "../src/shell.rs"]
@@ -99,6 +99,43 @@ fn unreadable_test_count_fails_closed() {
     assert!(
         stdout.contains("FINDINGS: 1"),
         "expected FINDINGS: 1 for the ratchet, got:\n{stdout}"
+    );
+}
+
+#[test]
+fn ansi_decorated_test_count_is_read() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let root = temp_dir.path();
+    let bin_dir = scaffold_with(root, LCOV_WITH_BRANCHES, Some(SUMMARY_TWELVE_TESTS_ANSI));
+
+    let output = run_sensor(root, &bin_dir, &[]);
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success(),
+        "a colour-decorated summary must still yield the count, or the guard is \
+         unsatisfiable on every CI run while passing locally:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("12 test(s) executed (minimum 1)."),
+        "the styled count must be read as 12, got:\n{stdout}"
+    );
+    assert!(
+        !stdout.contains("could not read the executed-test count"),
+        "the failure this guards against must not be reported for a decorated summary:\n{stdout}"
+    );
+
+    // The value, not just its presence: a parser that swallowed the digits
+    // would pass the read above and compare nothing.
+    let compared = run_sensor(root, &bin_dir, &["--min-tests", "13"]);
+    let compared_stdout = String::from_utf8_lossy(&compared.stdout);
+    assert!(
+        !compared.status.success(),
+        "a decorated summary of 12 tests is below a minimum of 13:\n{compared_stdout}"
+    );
+    assert!(
+        compared_stdout.contains("12 test(s) executed, below the required minimum of 13"),
+        "the decorated count must be the number that is compared, got:\n{compared_stdout}"
     );
 }
 
