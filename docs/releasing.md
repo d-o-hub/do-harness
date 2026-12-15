@@ -428,6 +428,40 @@ has to land, expect the in-flight candidate to be discarded and let the new tip
 run instead — the release is derived, so the next candidate is always the right
 one.
 
+### A red run files its own issue
+
+`main` takes no direct push, so a broken release run cannot repair itself, and a
+red badge is not a work item. The `report-failure` job therefore runs after
+every other job (`if: always()`) and files one issue through
+`scripts/release_failure_report.py`:
+
+- a **failure** issue when any job concluded `failure` or `timed_out`, naming the
+  failing jobs and the steps that failed;
+- a **warning** issue when every job passed but the run carries `warning`
+  annotations on its own checks — the case where a green build still had
+  something to say;
+- nothing at all for a green run with no warnings, which is the ordinary
+  outcome — and a green run **closes** the issue an earlier red run opened for
+  the same release, so a fixed pipeline leaves no stale defect behind.
+
+One issue per release: the title carries the workflow and the tag (or the event
+and ref for a dry run), so a retried pipeline comments on the open issue
+instead of filing a second one, and a later release gets its own. The issue is
+labelled `ci` and `release`; if a repository lacks those labels the helper
+retries without them rather than losing the report.
+
+The job is the only one in `release.yml` holding `issues: write`, and it reads
+nothing but the run's own jobs and annotations. Its decision rules are proved
+without a network by `python3 scripts/release_failure_report.py --self-test`,
+which the `release-tooling-parity` sensor runs on every pull request and in the
+release preflight: a workflow path that only fires on a red run would otherwise
+never be exercised, and proving it inside a suite that already runs keeps the
+portability ratchet (`sensors.shell-routed-sensors`) monotonic instead of
+introducing one more script wrapper. `python3 scripts/release_failure_report.py collect --dry-run
+--repo <owner/repo> --run-id <id> --run-url <url>` performs every read and prints
+the report it would file, which is how an operator checks one against a real run
+without creating anything.
+
 ### Preflight hermeticity: the payload is a commit, not a workspace
 
 The preflight asserts the payload is clean twice, and both gates are needed:

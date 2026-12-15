@@ -19,6 +19,8 @@ the requirement restored passes.
 """
 
 import pathlib
+import subprocess
+import sys
 import unittest
 
 import yaml
@@ -26,6 +28,7 @@ import yaml
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 VERIFY = REPO_ROOT / ".github/workflows/verify.yml"
 RELEASE = REPO_ROOT / ".github/workflows/release.yml"
+REPORTER = REPO_ROOT / "scripts/release_failure_report.py"
 
 # pip flags that take no value and install nothing.
 _PIP_FLAGS = {
@@ -682,6 +685,29 @@ class PackagingMetadataIsBuildState(unittest.TestCase):
             "will read it as an uncommitted change: "
             + ", ".join(unignored),
         )
+
+    def test_the_release_failure_reporter_proves_its_rules(self):
+        """A job that only fires on a red run is exercised here instead.
+
+        `release.yml`'s `report-failure` job cannot run on a green pipeline, so
+        its decision rules (failure vs warning vs nothing, the dedupe title and
+        the rendered body) are proved by the helper's own hermetic self-test.
+        Wiring it here rather than as its own script-routed sensor keeps the
+        portability ratchet (`plans/baselines.json` sensors.shell-routed-sensors)
+        monotonic: this suite already runs, so the proof costs no new wrapper.
+        """
+        completed = subprocess.run(  # nosec B603 - fixed argv, no shell
+            [sys.executable, str(REPORTER), "--self-test"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            f"the reporter self-test failed:\n{completed.stdout}\n{completed.stderr}",
+        )
+        self.assertIn("self-test OK", completed.stdout)
 
     def test_control_detects_unignored_packaging_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
