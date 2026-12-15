@@ -81,5 +81,5 @@ already resolved.
 - Renaming or archiving a file means fixing every reference *and* any
   `file.md:NN-NN` line citation: `docs-links` proves a link resolves, but it
   does not follow a line range, so a stale `:13-25` rots silently.
-- `scripts/check-skills-docs.sh` scans only `plans/*-epic.md`. An epic moved into
+- `do-harness skills docs` scans only `plans/*-epic.md`. An epic moved into
   a subdirectory silently stops being checked for numbered-heuristic citations.
