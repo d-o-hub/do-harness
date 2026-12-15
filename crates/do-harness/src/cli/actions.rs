@@ -403,6 +403,13 @@ pub enum HelpersAction {
     /// Prove the attacker-controlled ingest skills hold no dynamic-execution
     /// sink (untrusted-ingest sensor).
     UntrustedIngest,
+    /// No shipped surface may name this repository where the current one is
+    /// meant (repo-links sensor).
+    RepoLinks {
+        /// Prove both directions over a synthetic tree instead of scanning.
+        #[arg(long)]
+        self_test: bool,
+    },
     /// Numeric literals that carry meaning must be named constants
     /// (magic-numbers sensor).
     MagicNumbers {

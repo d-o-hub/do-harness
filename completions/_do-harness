@@ -1507,6 +1507,21 @@ _arguments "${_arguments_options[@]}" : \
 '--version[Print version]' \
 && ret=0
 ;;
+(repo-links)
+_arguments "${_arguments_options[@]}" : \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'--self-test[Prove both directions over a synthetic tree instead of scanning]' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
 (magic-numbers)
 _arguments "${_arguments_options[@]}" : \
 '--limit=[Findings printed before the count; \`0\` prints every finding]:N:_default' \
@@ -1555,6 +1570,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (untrusted-ingest)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(repo-links)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -3423,6 +3442,10 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
+(repo-links)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
 (magic-numbers)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -4389,6 +4412,7 @@ _do-harness__subcmd__help__subcmd__helpers_commands() {
 'privacy:Non-placeholder email addresses in the shipped templates, skills, or \`AGENTS.md\` (privacy sensor)' \
 'promotions:Coherence gate for recorded \`*-promotion\` decisions against the shipped guardian-proxy default features (check-promotions sensor)' \
 'untrusted-ingest:Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor)' \
+'repo-links:No shipped surface may name this repository where the current one is meant (repo-links sensor)' \
 'magic-numbers:Numeric literals that carry meaning must be named constants (magic-numbers sensor)' \
     )
     _describe -t commands 'do-harness help helpers commands' commands "$@"
@@ -4422,6 +4446,11 @@ _do-harness__subcmd__help__subcmd__helpers__subcmd__privacy_commands() {
 _do-harness__subcmd__help__subcmd__helpers__subcmd__promotions_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness help helpers promotions commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__helpers__subcmd__repo-links_commands] )) ||
+_do-harness__subcmd__help__subcmd__helpers__subcmd__repo-links_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help helpers repo-links commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__helpers__subcmd__untrusted-ingest_commands] )) ||
 _do-harness__subcmd__help__subcmd__helpers__subcmd__untrusted-ingest_commands() {
@@ -4899,6 +4928,7 @@ _do-harness__subcmd__helpers_commands() {
 'privacy:Non-placeholder email addresses in the shipped templates, skills, or \`AGENTS.md\` (privacy sensor)' \
 'promotions:Coherence gate for recorded \`*-promotion\` decisions against the shipped guardian-proxy default features (check-promotions sensor)' \
 'untrusted-ingest:Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor)' \
+'repo-links:No shipped surface may name this repository where the current one is meant (repo-links sensor)' \
 'magic-numbers:Numeric literals that carry meaning must be named constants (magic-numbers sensor)' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -4928,6 +4958,7 @@ _do-harness__subcmd__helpers__subcmd__help_commands() {
 'privacy:Non-placeholder email addresses in the shipped templates, skills, or \`AGENTS.md\` (privacy sensor)' \
 'promotions:Coherence gate for recorded \`*-promotion\` decisions against the shipped guardian-proxy default features (check-promotions sensor)' \
 'untrusted-ingest:Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor)' \
+'repo-links:No shipped surface may name this repository where the current one is meant (repo-links sensor)' \
 'magic-numbers:Numeric literals that carry meaning must be named constants (magic-numbers sensor)' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -4968,6 +4999,11 @@ _do-harness__subcmd__helpers__subcmd__help__subcmd__promotions_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness helpers help promotions commands' commands "$@"
 }
+(( $+functions[_do-harness__subcmd__helpers__subcmd__help__subcmd__repo-links_commands] )) ||
+_do-harness__subcmd__helpers__subcmd__help__subcmd__repo-links_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness helpers help repo-links commands' commands "$@"
+}
 (( $+functions[_do-harness__subcmd__helpers__subcmd__help__subcmd__untrusted-ingest_commands] )) ||
 _do-harness__subcmd__helpers__subcmd__help__subcmd__untrusted-ingest_commands() {
     local commands; commands=()
@@ -4987,6 +5023,11 @@ _do-harness__subcmd__helpers__subcmd__privacy_commands() {
 _do-harness__subcmd__helpers__subcmd__promotions_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness helpers promotions commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__helpers__subcmd__repo-links_commands] )) ||
+_do-harness__subcmd__helpers__subcmd__repo-links_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness helpers repo-links commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__helpers__subcmd__untrusted-ingest_commands] )) ||
 _do-harness__subcmd__helpers__subcmd__untrusted-ingest_commands() {

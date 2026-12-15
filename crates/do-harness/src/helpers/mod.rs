@@ -18,6 +18,7 @@ pub mod deps;
 pub mod magic_numbers;
 pub mod privacy;
 pub mod promotions;
+pub mod repo_links;
 pub mod untrusted_ingest;
 
 use std::fmt;
@@ -37,6 +38,7 @@ pub fn run(root: &std::path::Path, action: crate::cli::HelpersAction) -> Result<
         HelpersAction::Privacy => privacy::run(root),
         HelpersAction::Promotions => promotions::run(root),
         HelpersAction::UntrustedIngest => untrusted_ingest::run(root),
+        HelpersAction::RepoLinks { self_test } => repo_links::run(root, self_test),
     }
 }
 
