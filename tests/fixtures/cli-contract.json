@@ -792,6 +792,54 @@
           ],
           "help": "Output format",
           "index": null
+        },
+        {
+          "id": "only",
+          "kind": "option",
+          "short": null,
+          "long": "only",
+          "value_names": [
+            "CHECK"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only",
+          "index": null
+        },
+        {
+          "id": "max_warnings",
+          "kind": "option",
+          "short": null,
+          "long": "max-warnings",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Fail when the warning count exceeds this budget",
+          "index": null
+        },
+        {
+          "id": "strict",
+          "kind": "option",
+          "short": null,
+          "long": "strict",
+          "value_names": [
+            "STRICT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Fail on any warning (a zero warning budget)",
+          "index": null
         }
       ],
       "subcommands": [],

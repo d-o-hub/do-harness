@@ -206,9 +206,12 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand explain" -s h -l h
 complete -c do-harness -n "__fish_do_harness_using_subcommand explain" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l only -d 'Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l max-warnings -d 'Fail when the warning count exceeds this budget' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l strict -d 'Fail on any warning (a zero warning budget)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -s h -l help -d 'Print help (see more with \'--help\')'

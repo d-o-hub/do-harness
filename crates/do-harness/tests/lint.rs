@@ -225,3 +225,98 @@ fn a_missing_agents_file_is_a_usage_error() {
     assert!(stderr.contains("no AGENTS.md found"), "{stderr}");
     assert!(stdout.is_empty(), "{stdout}");
 }
+
+/// A routing table declares where a skill is used, so the sensor warning does
+/// not apply to it: the finding is `info` and the run stays green (#857).
+#[test]
+fn a_routed_skill_is_information_not_a_warning() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "harness-sensor");
+    write_skill(&root, "release-guard");
+    std::fs::write(
+        root.join(".agents/skills/skill-rules.json"),
+        "{\n  \"routes\": [{\"skill\": \"release-guard\", \"when\": \"release\"}]\n}\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("AGENTS.md"), "# Contract\n").unwrap();
+    let (code, stdout, stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    assert!(stdout.contains("[skill-routed-only]"), "{stdout}");
+    assert!(stdout.contains("skill-rules.json routes it"), "{stdout}");
+    assert!(!stdout.contains("[skill-without-sensor]"), "{stdout}");
+    assert!(stdout.contains("0 warning(s)"), "{stdout}");
+}
+
+/// A warning count can be gated: the budget is what makes the lint usable in CI
+/// without pinning a number nothing enforces.
+#[test]
+fn the_warning_budget_gates_the_lint() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "advisory");
+    std::fs::write(root.join("AGENTS.md"), "# Contract\n").unwrap();
+
+    let (code, stdout, _stderr) = run(harness(&root).args(["lint", "--max-warnings", "1"]));
+    assert_eq!(code, Some(0), "{stdout}");
+    assert!(stdout.contains("1 warning(s), 1 allowed"), "{stdout}");
+
+    let (code, _stdout, stderr) = run(harness(&root).args(["lint", "--max-warnings", "0"]));
+    assert_eq!(code, Some(1), "one warning over a zero budget must fail");
+    assert!(stderr.contains("1 warning(s), 0 allowed"), "{stderr}");
+
+    let (code, _stdout, stderr) = run(harness(&root).args(["lint", "--strict"]));
+    assert_eq!(code, Some(1), "--strict is a zero warning budget");
+    assert!(stderr.contains("guide error(s)"), "{stderr}");
+}
+
+/// `--only` narrows the report to one check, so an unrelated error cannot hide
+/// the one being fixed.
+#[test]
+fn only_runs_one_check_family() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "advisory");
+    std::fs::write(
+        root.join("AGENTS.md"),
+        "# Contract\n\nSee `.agents/skills/ghost/SKILL.md`.\n",
+    )
+    .unwrap();
+
+    let (code, stdout, _stderr) =
+        run(harness(&root).args(["lint", "--only", "skill-without-sensor"]));
+    assert_eq!(
+        code,
+        Some(0),
+        "the unrelated error is filtered out: {stdout}"
+    );
+    assert!(stdout.contains("skill-without-sensor"), "{stdout}");
+    assert!(!stdout.contains("broken-skill-reference"), "{stdout}");
+}
+
+#[test]
+fn an_unknown_check_is_a_usage_error() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "advisory");
+    std::fs::write(root.join("AGENTS.md"), "# Contract\n").unwrap();
+    let (code, stdout, stderr) = run(harness(&root).args(["lint", "--only", "nope"]));
+    assert_eq!(code, Some(2), "{stdout}{stderr}");
+    assert!(stderr.contains("valid checks:"), "{stderr}");
+}
+
+#[test]
+fn json_reports_the_info_count_and_the_budget() {
+    let (_dir, root) = fixture();
+    write_skill(&root, "routed-only");
+    std::fs::write(
+        root.join(".agents/skills/skill-rules.json"),
+        "{\"skill\": \"routed-only\"}\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("AGENTS.md"), "# Contract\n").unwrap();
+    let (code, stdout, stderr) =
+        run(harness(&root).args(["lint", "--format", "json", "--max-warnings", "0"]));
+    assert_eq!(code, Some(0), "{stderr}\n{stdout}");
+    let report: Value = serde_json::from_str(&stdout).expect("lint json");
+    assert_eq!(report["infos"], serde_json::json!(1), "{report}");
+    assert_eq!(report["warnings"], serde_json::json!(0), "{report}");
+    assert_eq!(report["max_warnings"], serde_json::json!(0), "{report}");
+    assert_eq!(report["ok"], serde_json::json!(true), "{report}");
+}

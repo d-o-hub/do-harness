@@ -556,6 +556,9 @@ is involved, and the report never runs a job by itself.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--only <CHECK>` (repeatable) | no | — | — | Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only |
+| `--max-warnings <N>` | no | — | — | Fail when the warning count exceeds this budget |
+| `--strict` | no | — | — | Fail on any warning (a zero warning budget) |
 <!-- END GENERATED: cli-contract lint -->
 Lints the feedforward guide layer — every `AGENTS.md` under the workspace root
 plus `.agents/skills/` — without running anything:
@@ -566,12 +569,24 @@ plus `.agents/skills/` — without running anything:
 - **warning `duplicate-instruction`**: the same substantive instruction line
   appears twice (headings, tables, fences, and short lines are ignored);
 - **warning `skill-without-sensor`**: no configured sensor names the skill or
-  its directory, which is what guide drift from the feedback layer looks like.
+  its directory, which is what guide drift from the feedback layer looks like;
+- **info `skill-routed-only`**: no sensor names the skill but the routing table
+  `.agents/skills/skill-rules.json` declares it, so the routing — not a sensor —
+  is where that instruction is exercised. An `info` never affects the verdict.
 
-Exit `1` when any error is reported, `0` with warnings only, `2` when the root
-has no `AGENTS.md` (a lint over nothing must not report green). `--format json`
-emits `{root, diagnostics, errors, warnings, ok}` with every diagnostic carrying
-`severity`, `code`, `path`, `line`, and `message`.
+Exit `1` when any error is reported or the warnings exceed the budget, `0`
+otherwise, and `2` when the root has no `AGENTS.md` (a lint over nothing must
+not report green) or `--only` names a check that does not exist.
+
+- `--only <CHECK>`: report one check; repeatable, and an unknown name is a usage
+  error rather than a silent empty pass.
+- `--max-warnings <N>`: fail when the warning count exceeds `N`, so a stable
+  count can gate CI instead of being ignored.
+- `--strict`: the same gate with a zero budget.
+
+`--format json` emits `{root, diagnostics, errors, warnings, infos,
+max_warnings, ok}` with every diagnostic carrying `severity`, `code`, `path`,
+`line`, and `message`.
 
 ### `init-db`
 <!-- BEGIN GENERATED: cli-contract init-db -->

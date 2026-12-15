@@ -112,6 +112,29 @@ pub struct LintArgs {
     /// Output format.
     #[arg(long, value_enum, default_value_t = crate::report::Format::Text)]
     pub format: crate::report::Format,
+    /// Report only this check; repeatable. Valid: broken-skill-reference,
+    /// skill-without-contract, duplicate-instruction, skill-without-sensor,
+    /// skill-routed-only.
+    #[arg(long, value_name = "CHECK")]
+    pub only: Vec<String>,
+    /// Fail when the warning count exceeds this budget.
+    #[arg(long, value_name = "N", conflicts_with = "strict")]
+    pub max_warnings: Option<usize>,
+    /// Fail on any warning (a zero warning budget).
+    #[arg(long)]
+    pub strict: bool,
+}
+
+impl LintArgs {
+    /// The gate settings this invocation carries.
+    #[must_use]
+    pub fn options(&self) -> crate::lint::Options {
+        crate::lint::Options {
+            only: self.only.clone(),
+            max_warnings: self.max_warnings,
+            strict: self.strict,
+        }
+    }
 }
 
 /// Arguments for `sensor new`.

@@ -230,9 +230,12 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;lint'= {
             cand --format 'Output format'
+            cand --only 'Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only'
+            cand --max-warnings 'Fail when the warning count exceeds this budget'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --strict 'Fail on any warning (a zero warning budget)'
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand --dry-run 'Dry run without side effects'
