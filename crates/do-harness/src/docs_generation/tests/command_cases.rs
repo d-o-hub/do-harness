@@ -193,6 +193,39 @@ fn a_missing_marker_pair_is_not_repaired_by_write() {
 }
 
 #[test]
+fn write_creates_a_missing_contract_fixture_from_the_cli_definitions() {
+    let contract = sample_contract();
+    let dir = fixture_repo(&contract);
+    let fixture = dir.path().join(sync::CONTRACT_FILE);
+    fs::remove_dir_all(fixture.parent().expect("fixture parent")).expect("removed fixture dir");
+
+    let message = violation(command::run_contract(
+        dir.path(),
+        &contract,
+        Mode::Check,
+        false,
+    ));
+    assert!(
+        message.contains("missing generated file"),
+        "the report names the class: {message}"
+    );
+    assert!(
+        !message.contains("marker pair"),
+        "a whole-file artifact has no marker pair to add: {message}"
+    );
+
+    let written = command::run_contract(dir.path(), &contract, Mode::Write, false)
+        .expect("a missing generated file is written");
+    assert!(
+        written.contains(sync::CONTRACT_FILE),
+        "the write names what it created: {written}"
+    );
+    assert!(fixture.exists(), "the fixture now exists");
+    command::run_contract(dir.path(), &contract, Mode::Check, false)
+        .expect("the checkout is in sync once the fixture is written");
+}
+
+#[test]
 fn a_contract_without_commands_is_a_failed_gate_in_both_modes() {
     let mut contract = sample_contract();
     contract.commands.clear();
