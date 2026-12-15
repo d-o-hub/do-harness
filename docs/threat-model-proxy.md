@@ -31,7 +31,7 @@ mediates tool calls. This model covers its HTTP surface and audit log.
 | Stub mistaken for enforcement | Startup banner, `X-Do-Harness-Governance: enforced\|stub` header, `stub_decisions` counter | `main.rs`, `server.rs`, `metrics.rs` |
 | Oversized request/response DoS | 1 MiB ingress limit (`DefaultBodyLimit`) and bounded upstream reads | `server.rs` |
 | Hung upstream pins a task | 30s `reqwest` client timeout | `state.rs` |
-| Audit chain forked across processes | Exclusive advisory file lock + re-read of the tail + `fsync` per append | `audit_log.rs` (`fs2` lock, `tail_of`) |
+| Audit chain forked across processes | Exclusive advisory file lock held across the backwards tail read, sequence allocation, append and `fsync` | `audit_log.rs` (`fs2` lock, `tail::read_tail`) |
 | Audit append failure silent | Best-effort append never changes the decision, but failures raise a stderr alert and increment `audit_write_failures` | `record_audit` |
 | Metrics disclosure | Optional bearer token via `metrics_token`; bind loopback in the example config | `metrics_handler`, example config |
 | DNS rebinding / cross-origin browser abuse (MCP) | `Host` is restricted to loopback by default; `Origin` is validated against `allowed_origins` (loopback defaults; requests without `Origin` pass) | rmcp `StreamableHttpServerConfig`, `ProxyConfig.allowed_origins` |
@@ -50,6 +50,11 @@ mediates tool calls. This model covers its HTTP surface and audit log.
 - The advisory file lock protects cooperation between proxy instances; a local
   attacker with write access to the audit file is outside this model (the hash
   chain detects tampering on the next read).
+- The append path decodes only the bytes of the final record, so it cannot see
+  a malformed UTF-8 byte earlier in the file, which the whole-file decode in
+  `AuditLog::open`/`verify` does detect. Anchoring an append and verifying the
+  log are deliberately different reads: the tail read only positions the write,
+  and `verify` remains the authority on the file's contents.
 - The `AgentMeshClient` (pre-GA AGT) exposes a boolean allow today; the typed
   error channel exists so a future error surface can be denied explicitly.
 - The mediation ingress is open unless `ingress_token` is set (the loopback

@@ -173,36 +173,14 @@ fn expected_hash(record: &AuditRecord, prev: &str, bound_seen: &mut bool) -> Res
     Ok(chain_hash(Some(prev), &canonical_value(&payload)?))
 }
 
-/// Returns the last record's `(next_seq, chain_hash)`, or genesis, from
-/// already-read bytes.
+/// Reads the chain position through an already-open handle.
 ///
-/// Shared by both read paths so the chain rule has one implementation.
-fn parse_tail(content: &str) -> Result<(u64, String)> {
-    match content.lines().rev().find(|line| !line.trim().is_empty()) {
-        Some(line) => {
-            let record: AuditRecord = serde_json::from_str(line)?;
-            Ok((record.seq + 1, record.chain_hash))
-        }
-        None => Ok((1, "GENESIS".to_string())),
-    }
-}
-
-/// Reads the file through an already-open handle.
-///
-/// The handle must be opened for reading (and writing, to append). Seeking to
-/// the start and reading to EOF avoids re-opening the path, which Windows
-/// refuses while a write handle is held.
-fn tail_from_handle(file: &mut std::fs::File, path: &Path) -> Result<(u64, String)> {
-    use std::io::{Read as _, Seek as _, SeekFrom};
-
-    let io_err = |io: std::io::Error| GuardianError::AuditIo {
-        path: path.display().to_string(),
-        io,
-    };
-    let mut content = String::new();
-    file.seek(SeekFrom::Start(0)).map_err(io_err)?;
-    file.read_to_string(&mut content).map_err(io_err)?;
-    parse_tail(&content)
+/// The handle must be opened for reading and appending. Reading through it
+/// avoids re-opening the path, which Windows refuses while a write handle is
+/// held; appends belong to the caller, which holds the exclusive lock across
+/// this read and the write that follows it.
+fn tail_from_handle(file: &mut std::fs::File, path: &Path) -> Result<tail::Tail> {
+    tail::read_tail(file, path)
 }
 
 /// Append-only audit log writer.
@@ -242,7 +220,14 @@ impl AuditLog {
                 seq = record.seq;
                 prev.clone_from(&record.chain_hash);
             }
-            (seq + 1, prev)
+            let next = seq.checked_add(1).ok_or_else(|| GuardianError::AuditIo {
+                path: path.display().to_string(),
+                io: std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "audit sequence exhausted at u64::MAX",
+                ),
+            })?;
+            (next, prev)
         } else {
             if let Some(parent) = path.parent() {
                 if !parent.as_os_str().is_empty() {
@@ -300,26 +285,41 @@ impl AuditLog {
 
         // Read the tail through the handle already held: re-opening the path
         // while this write handle exists fails on Windows.
-        let (seq, prev_hash) = match tail_from_handle(&mut file, &self.path) {
+        let tail = match tail_from_handle(&mut file, &self.path) {
             Ok(tail) => tail,
             Err(err) => {
                 let _ = fs2::FileExt::unlock(&file);
                 return Err(err);
             }
         };
-        let record = AuditRecord::new(seq, prev_hash, call, decision, policy_sha256)?;
+        let record =
+            AuditRecord::new(tail.next_seq, tail.prev_hash, call, decision, policy_sha256)?;
         let line = serde_json::to_string(&record)?;
-        let write_result = writeln!(file, "{line}")
-            .and_then(|()| file.sync_all())
-            .map_err(|io| GuardianError::AuditIo {
-                path: self.path.display().to_string(),
-                io,
-            });
+        let io_err = |io: std::io::Error| GuardianError::AuditIo {
+            path: self.path.display().to_string(),
+            io,
+        };
+        // A final record with no terminator would concatenate two JSON objects
+        // on one line, so the separator precedes this append. Appends land at
+        // end-of-file whatever the tail read left in the cursor.
+        let write_result = (|| {
+            if tail.needs_separator {
+                file.write_all(b"\n")?;
+            }
+            writeln!(file, "{line}")?;
+            file.sync_all()
+        })()
+        .map_err(io_err);
         // Unlock on every path so a failure cannot wedge later writers.
         let _ = fs2::FileExt::unlock(&file);
         write_result?;
 
-        self.next_seq = seq + 1;
+        self.next_seq = record.seq.checked_add(1).ok_or_else(|| {
+            io_err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "audit sequence exhausted at u64::MAX",
+            ))
+        })?;
         self.prev_hash.clone_from(&record.chain_hash);
         Ok(record)
     }
@@ -340,6 +340,11 @@ impl AuditLog {
         &self.path
     }
 }
+
+mod tail;
+
+#[cfg(test)]
+mod tail_tests;
 
 #[cfg(test)]
 mod tests;
