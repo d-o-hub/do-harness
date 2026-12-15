@@ -19,6 +19,9 @@ pub(crate) const UPSTREAM_READ_FAILED: &str = "upstream read failed";
 /// The upstream answered a JSON-RPC request with an error.
 #[cfg(feature = "mcp-surface")]
 pub(crate) const UPSTREAM_ERROR: &str = "upstream error";
+/// The upstream replied without answering the request that was sent.
+#[cfg(feature = "mcp-surface")]
+pub(crate) const UPSTREAM_REPLY_MISMATCH: &str = "upstream reply does not answer this request";
 /// An internal step failed (serialization, malformed upstream result).
 #[cfg(feature = "mcp-surface")]
 pub(crate) const INTERNAL_ERROR: &str = "internal error";
