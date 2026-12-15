@@ -27,10 +27,13 @@ compares each region with the freshly rendered content byte for byte after
 rewriting preserves the file's own line-ending style and every byte outside the
 region.
 
-A failure names the file and region. A content diff is the only repairable
-class: a missing file, unparsable markers, a region the CLI no longer produces,
-and a region the CLI does produce but that is absent from the document are
-structural, and the tool never inserts or deletes a marker pair on its own.
+A failure names the file and region. Repairable are a content diff and a
+missing whole-file artifact: `docs sync --write` rewrites the drifting regions
+and renders `tests/fixtures/cli-contract.json` — including its parent directory
+— from the CLI definitions when a repository has not committed one yet.
+Structural are a missing maintained document, unparsable markers, a region the
+CLI no longer produces, and a region the CLI does produce but that is absent
+from the document; the tool never inserts or deletes a marker pair on its own.
 
 ## Other generated CLI artifacts
 
@@ -195,9 +198,10 @@ tokenizer.
 ## Recovery
 
 - Generated regions: run `do-harness docs sync --write`, inspect that
-  diff, and re-run the check. Writing is refused while `CI` is set, and a
-  structural failure needs the marker pair added or removed by hand first — the
-  report names the exact file, region, and command.
+  diff, and re-run the check. Writing is refused while `CI` is set. A missing
+  `tests/fixtures/cli-contract.json` is written from the CLI definitions; any
+  other structural failure needs the document or its marker pair supplied by
+  hand first — the report names the exact file, region, and command.
 - Examples: repair the example named in the check output. A stale
   `displayed_command` means the fence or the manifest must change; an exit-code
   or `file_assertions` mismatch means the document and the CLI disagree, and
