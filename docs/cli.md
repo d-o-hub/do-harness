@@ -1885,8 +1885,8 @@ behaviour. The tool's own identity links — its docs landing page, the install
 line, the issue tracker and a few remediation strings — are allowlisted with a
 reason each, and `--self-test` proves both directions hermetically: a leak is
 rejected, while test code, an allowlisted identity surface and a surface that
-derives the repository from `gh` all pass. A leak prints every matching line as
-`  <n>:<line>` and exits 1; a clean tree prints
+derives the repository from `gh` all pass. A leak prints the line number and
+the offending text for every match and exits 1; a clean tree prints
 `check-repo-links OK: no shipped surface assumes this repository`.
 
 ### `maintenance`
