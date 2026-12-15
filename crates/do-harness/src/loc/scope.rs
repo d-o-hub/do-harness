@@ -113,7 +113,11 @@ impl LocScope {
         } else if matches!(config.language.as_deref(), Some("generic" | "node" | "web")) {
             default_roots(true)
         } else {
-            default_roots(false)
+            // A Cargo workspace whose members live at the top level
+            // (`memory-core/src`, `memory-cli/src`, …) has no `src/` or
+            // `crates/` to scan, so the fixed layout measured nothing and the
+            // gate failed closed on a tree it could have measured (#858).
+            workspace_roots(root).unwrap_or_else(|| default_roots(false))
         };
 
         let exts = if !parsed_cli_exts.is_empty() {
@@ -160,6 +164,49 @@ fn default_roots(polyglot: bool) -> Vec<String> {
         &["src", "crates"]
     };
     dirs.iter().map(|dir| (*dir).to_owned()).collect()
+}
+
+/// Member directories of a Cargo workspace rooted at `root`, in manifest order.
+///
+/// Only the `[workspace] members` list is read: a `*` pattern inside a member
+/// path expands to the directories that exist, which is the one glob form
+/// Cargo's own manifest documents for members. `None` when the root is not a
+/// workspace or declares no members, so the caller keeps its language defaults.
+#[must_use]
+pub fn workspace_roots(root: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(root.join("Cargo.toml")).ok()?;
+    let manifest: toml::Value = toml::from_str(&text).ok()?;
+    let members = manifest.get("workspace")?.get("members")?.as_array()?;
+    let mut roots: Vec<String> = Vec::new();
+    for member in members.iter().filter_map(toml::Value::as_str) {
+        let member = member.trim().trim_start_matches("./").trim_end_matches('/');
+        if member.is_empty() {
+            continue;
+        }
+        if member.contains('*') {
+            if let Some((prefix, _)) = member.split_once('*') {
+                let prefix = prefix.trim_end_matches('/');
+                let Ok(entries) = std::fs::read_dir(root.join(prefix)) else {
+                    continue;
+                };
+                let mut expanded: Vec<String> = entries
+                    .flatten()
+                    .filter(|entry| entry.path().is_dir())
+                    .filter_map(|entry| entry.file_name().to_str().map(ToOwned::to_owned))
+                    .map(|name| format!("{prefix}/{name}"))
+                    .collect();
+                expanded.sort();
+                roots.extend(expanded);
+            }
+            continue;
+        }
+        if root.join(member).is_dir() {
+            roots.push(member.to_owned());
+        }
+    }
+    roots.sort();
+    roots.dedup();
+    (!roots.is_empty()).then_some(roots)
 }
 
 /// The default extensions for `language`.
