@@ -3532,6 +3532,7 @@
         "commitlint",
         "deps",
         "audit",
+        "privacy",
         "magic-numbers"
       ],
       "invocable": false
@@ -3626,6 +3627,15 @@
           "index": 1
         }
       ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "helpers privacy",
+      "about": "Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)",
+      "usage": "do-harness helpers privacy [OPTIONS]",
+      "aliases": [],
+      "args": [],
       "subcommands": [],
       "invocable": true
     },

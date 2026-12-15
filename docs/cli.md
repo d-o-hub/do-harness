@@ -1766,7 +1766,7 @@ the tool cannot make compile are refused with a reason.
 <!-- BEGIN GENERATED: cli-contract helpers -->
 `do-harness helpers [OPTIONS] <COMMAND>`
 
-Subcommands: `commitlint`, `deps`, `audit`, `magic-numbers`.
+Subcommands: `commitlint`, `deps`, `audit`, `privacy`, `magic-numbers`.
 <!-- END GENERATED: cli-contract helpers -->
 Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers).
 Pure-Rust subcommands; the commitlint/deps/audit POSIX shell scripts remain as
@@ -1818,6 +1818,21 @@ finding. Findings are reported, not fixed, so a successful scan exits 0 and the
 blessed `FINDINGS:` ratchet in `plans/baselines.json` decides. `--limit 0`
 prints every finding, and a usage error exits 2 without a `FINDINGS:` line so a
 discovery failure never reads as a metric verdict.
+
+#### `helpers privacy`
+
+<!-- BEGIN GENERATED: cli-contract helpers privacy -->
+`do-harness helpers privacy [OPTIONS]`
+<!-- END GENERATED: cli-contract helpers privacy -->
+The shipped templates, the skills tree, and `AGENTS.md` reach every adopter
+verbatim, so a contact address in them would republish somebody's details
+(privacy sensor). An address under an RFC 2606 reserved domain
+(`example.com`, `example.net`, `example.org`, `example.test`, `invalid`,
+`localhost`) and a bracketed placeholder such as `<domain>` or `{domain}` are
+allowed; anything else is reported as `path:line: real or non-example email
+address '<address>' found`. Findings exit 1, a clean scan exits 0 with
+`FINDINGS: 0`, and a root that cannot be walked exits 2 without the marker.
+
 ### `maintenance`
 <!-- BEGIN GENERATED: cli-contract maintenance -->
 `do-harness maintenance [OPTIONS]`

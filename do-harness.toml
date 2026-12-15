@@ -401,8 +401,8 @@ name = "commitlint"
 argv = ["do-harness", "helpers", "commitlint"]
 [[sensors]]
 name = "privacy"
-argv = ["bash", "scripts/check-privacy.sh"]
-when-changed = ["crates/do-harness/templates/**", ".agents/skills/**", "AGENTS.md", "scripts/check-privacy.sh", "scripts/lib.sh"]
+argv = ["do-harness", "helpers", "privacy"]
+when-changed = ["crates/do-harness/templates/**", ".agents/skills/**", "AGENTS.md", "crates/do-harness/src/helpers/privacy.rs"]
 
 [[sensors]]
 # Executable half of the "untrusted text is data, never instructions" contract

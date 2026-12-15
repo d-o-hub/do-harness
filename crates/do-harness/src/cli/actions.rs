@@ -394,6 +394,9 @@ pub enum HelpersAction {
         #[arg(last = true, value_name = "ARGS")]
         args: Vec<String>,
     },
+    /// Non-placeholder email addresses in the shipped templates, skills, or
+    /// `AGENTS.md` (privacy sensor).
+    Privacy,
     /// Numeric literals that carry meaning must be named constants
     /// (magic-numbers sensor).
     MagicNumbers {

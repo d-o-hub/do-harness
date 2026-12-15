@@ -1,4 +1,4 @@
-//! Test suite for `scripts/check-privacy.sh` (privacy sensor).
+//! Test suite for the native privacy sensor (`helpers privacy`).
 //!
 //! Verifies acceptance criteria:
 //! - A template file containing a real-looking email fails with `file:line`.
@@ -10,15 +10,19 @@ mod support;
 
 use support::harness;
 
-#[path = "../src/shell.rs"]
-#[allow(dead_code)]
-mod shell;
+/// Runs the native sensor against `root`.
+fn privacy(root: &std::path::Path) -> std::process::Output {
+    let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_do-harness"));
+    support::clear_git_view(&mut cmd);
+    cmd.arg("--root")
+        .arg(root)
+        .args(["helpers", "privacy"])
+        .output()
+        .expect("run helpers privacy")
+}
 
 #[test]
 fn privacy_sensor_rejects_real_email_in_templates() {
-    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let script_path = repo_root.join("scripts/check-privacy.sh");
-
     let temp_dir = tempfile::tempdir().unwrap();
     let root = temp_dir.path();
 
@@ -29,21 +33,14 @@ fn privacy_sensor_rejects_real_email_in_templates() {
     let bad_template = template_dir.join("sample.txt");
     std::fs::write(&bad_template, "author: john.doe@realcompany.com\n").unwrap();
 
-    let mut cmd = shell::bash();
-    support::clear_git_view(&mut cmd);
-
-    let output = cmd
-        .arg(&script_path)
-        .arg(root)
-        .output()
-        .expect("run check-privacy.sh");
+    let output = privacy(root);
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert!(
         !output.status.success(),
-        "check-privacy.sh should fail when a real-looking email is present in templates. Output:\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}"
+        "helpers privacy should fail when a real-looking email is present in templates. Output:\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}"
     );
 
     // Standardize path separators for Windows stdout matching
@@ -61,9 +58,6 @@ fn privacy_sensor_rejects_real_email_in_templates() {
 
 #[test]
 fn fresh_init_output_passes_privacy_sensor() {
-    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let script_path = repo_root.join("scripts/check-privacy.sh");
-
     let temp_dir = tempfile::tempdir().unwrap();
     let root = temp_dir.path();
 
@@ -71,19 +65,12 @@ fn fresh_init_output_passes_privacy_sensor() {
     let init_status = harness(root).arg("init").status().expect("run init");
     assert!(init_status.success(), "do-harness init failed");
 
-    let mut cmd = shell::bash();
-    support::clear_git_view(&mut cmd);
-
-    // Execute check-privacy.sh against the fresh init workspace
-    let output = cmd
-        .arg(&script_path)
-        .arg(root)
-        .output()
-        .expect("run check-privacy.sh");
+    // Execute the native sensor against the fresh init workspace
+    let output = privacy(root);
 
     assert!(
         output.status.success(),
-        "fresh init output should pass check-privacy.sh, but failed with:\n{}",
+        "fresh init output should pass helpers privacy, but failed with:\n{}",
         String::from_utf8_lossy(&output.stdout)
     );
 
