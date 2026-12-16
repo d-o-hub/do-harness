@@ -175,6 +175,15 @@ without `--force`, and existing application source is never touched. Note that p
 prose specifies behavioral expectations and human approval boundaries, but does not claim
 technical runtime enforcement over tool execution. The run ends with
 `Initial verification: GREEN | INCOMPLETE | RED | VACUOUS`; RED exits non-zero.
+
+The documentation contract is bootstrapped separately, because it is about the
+repository's own reference documents rather than its sensors: `do-harness docs
+init` renders `docs/cli.md` with one marker pair per command, appends the README
+`cli-commands` region when it is absent, writes
+`tests/fixtures/cli-contract.json`, and starts `docs/contracts.toml` from the
+Markdown the repository already tracks. It never rewrites a file that exists, so
+it is safe to re-run; the details are in
+[documentation-contract.md](documentation-contract.md).
 `INCOMPLETE` means every generated sensor passed but a core one (`fmt`,
 `check`, `clippy`, `test`) was omitted for missing tooling — for example
 `clippy` without the clippy component — so the pass is not full evidence.

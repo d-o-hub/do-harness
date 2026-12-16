@@ -27,6 +27,7 @@
 
 pub mod command;
 mod contract;
+mod init;
 mod markers;
 mod render;
 mod sync;
@@ -34,3 +35,4 @@ mod sync;
 mod tests;
 
 pub use command::{SyncError, run};
+pub use init::{InitError, run as run_init};
