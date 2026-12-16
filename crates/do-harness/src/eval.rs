@@ -27,6 +27,7 @@ mod gate;
 mod grading;
 mod opts;
 mod orchestrator;
+mod trials;
 
 pub use opts::EvalOpts;
 pub use orchestrator::run_eval;

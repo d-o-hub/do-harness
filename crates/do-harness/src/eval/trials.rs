@@ -1,0 +1,202 @@
+//! Repeated-trial execution for the deterministic eval arm.
+//!
+//! `eval --trials N` promises N independent observations per arm. The agent
+//! arm always looped per case and trial; the deterministic arm ran the
+//! walkthrough once and copied the requested count into the report, so one
+//! observation could look like N. This module runs the deterministic arm (and
+//! its without-skill baseline) N times, each in a fresh sandbox, and pools the
+//! graded assertions so the reported rate is assertion-weighted across every
+//! trial that actually ran.
+//!
+//! Accounting is explicit because the count is evidence: `requested` is what
+//! the caller asked for, `attempted` counts executions started, and
+//! `completed` counts executions that produced a graded outcome. A run that
+//! cannot finish every requested trial therefore reports a deficit instead of
+//! silently averaging fewer observations.
+
+use std::path::Path;
+use std::time::Instant;
+
+use anyhow::{Context, Result};
+
+use super::fixture::{AgentMode, fixture_diagnostics};
+use super::grading::{
+    GateOutcome, GradeOutcome, SkillReport, check_skill_without, gate_and_parse, grade_skill,
+    report_from_outcome, skill_words,
+};
+use crate::eval_sandbox::Sandbox;
+use crate::eval_walk::run_walkthrough;
+
+/// Requested, attempted and completed trial counts for one eval arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+pub(super) struct TrialCounts {
+    /// Trials the caller asked for.
+    pub(super) requested: usize,
+    /// Trials whose execution started.
+    pub(super) attempted: usize,
+    /// Trials that produced a graded outcome.
+    pub(super) completed: usize,
+}
+
+impl TrialCounts {
+    /// Counts for an arm asked to run `requested` trials, none started yet.
+    pub(super) fn new(requested: usize) -> Self {
+        TrialCounts {
+            requested,
+            attempted: 0,
+            completed: 0,
+        }
+    }
+
+    /// Counts for an arm that was not requested at all.
+    pub(super) fn none() -> Self {
+        TrialCounts::default()
+    }
+
+    /// Counts for a single, completed trial.
+    pub(super) fn single() -> Self {
+        TrialCounts {
+            requested: 1,
+            attempted: 1,
+            completed: 1,
+        }
+    }
+
+    /// Whether every requested trial ran to a graded outcome.
+    pub(super) fn complete(&self) -> bool {
+        self.requested > 0 && self.completed == self.requested
+    }
+}
+
+/// Outcome of running the without-skill baseline once per requested trial.
+pub(super) struct BaselineTrials {
+    /// Pooled grading across every completed trial.
+    pub(super) outcome: GradeOutcome,
+    /// Trial accounting for the baseline arm.
+    pub(super) counts: TrialCounts,
+    /// At least one trial regenerated the guidance it was stripped of, which
+    /// makes the subtraction meaningless.
+    pub(super) contaminated: bool,
+}
+
+/// Runs the with-skill deterministic arm `trials` times, each in a fresh
+/// sandbox, and pools the graded assertions.
+///
+/// The structure gate and fixture parse run once: they describe the fixture,
+/// not an observation, and a gate failure is reported before any trial so the
+/// counts show nothing ran.
+pub(super) async fn check_skill_trials(
+    real_root: &Path,
+    entry: &Path,
+    name: &str,
+    gate_script: &Path,
+    trials: usize,
+) -> Result<(SkillReport, TrialCounts)> {
+    let requested = trials.max(1);
+    let mut counts = TrialCounts::new(requested);
+    let mut pooled = GradeOutcome::empty();
+    let mut structure: Option<String> = None;
+    let mut evals: Option<super::grading::SkillEvals> = None;
+
+    for trial in 1..=requested {
+        counts.attempted += 1;
+        let sandbox = Sandbox::for_skill(real_root, entry, name)?;
+        let root = sandbox.root().to_path_buf();
+        let dir = root.join(".agents").join("skills").join(name);
+
+        if evals.is_none() {
+            match gate_and_parse(&dir, name, gate_script).await? {
+                GateOutcome::Ready {
+                    structure: parsed,
+                    evals: suite,
+                } => {
+                    structure = Some(parsed);
+                    evals = Some(suite);
+                }
+                GateOutcome::Failed(report)
+                | GateOutcome::NoEvals(report)
+                | GateOutcome::InvalidEvals(report) => {
+                    // Nothing was graded, so the report must show the deficit
+                    // rather than inherit a run that never happened.
+                    let mut report = report;
+                    report.trials = counts;
+                    return Ok((report, counts));
+                }
+            }
+        }
+        let suite = evals
+            .as_ref()
+            .context("structure gate produced no fixture to grade")?;
+
+        let started = Instant::now();
+        let walk = {
+            let dir = dir.clone();
+            let root = root.clone();
+            tokio::task::spawn_blocking(move || run_walkthrough(&dir, &root))
+                .await
+                .with_context(|| format!("walkthrough task failed for '{name}' trial {trial}"))?
+        };
+        let mut outcome = grade_skill(suite, &root, &walk).await?;
+        outcome.walk_secs = started.elapsed().as_secs_f64();
+        for case in &mut outcome.cases {
+            case.trial = Some(trial);
+        }
+        pooled.merge_case(outcome);
+        counts.completed += 1;
+        drop(sandbox);
+    }
+
+    let suite = evals
+        .as_ref()
+        .context("structure gate produced no fixture to grade")?;
+    let warnings = fixture_diagnostics(suite, AgentMode::Deterministic);
+    let mut report = report_from_outcome(
+        name,
+        structure.as_deref().unwrap_or_default(),
+        pooled,
+        skill_words(entry),
+        warnings,
+    );
+    report.lift = None;
+    report.trials = counts;
+    Ok((report, counts))
+}
+
+/// Runs the without-skill baseline `trials` times, each in a fresh stripped
+/// sandbox, and pools the graded assertions.
+///
+/// A trial whose sandbox regenerated the guidance it was stripped of still
+/// counts as completed evidence but marks the whole baseline contaminated: the
+/// score then measures a copy of the guidance, not its absence.
+pub(super) async fn check_skill_without_trials(
+    real_root: &Path,
+    entry: &Path,
+    name: &str,
+    trials: usize,
+) -> Result<BaselineTrials> {
+    let requested = trials.max(1);
+    let mut counts = TrialCounts::new(requested);
+    let mut pooled = GradeOutcome::empty();
+    let mut contaminated = false;
+
+    for trial in 1..=requested {
+        counts.attempted += 1;
+        let sandbox = Sandbox::for_skill(real_root, entry, name)?;
+        sandbox.strip_guidance(name)?;
+        let dir = sandbox.root().join(".agents").join("skills").join(name);
+        let mut outcome = check_skill_without(sandbox.root(), &dir).await?;
+        for case in &mut outcome.cases {
+            case.trial = Some(trial);
+        }
+        pooled.merge_case(outcome);
+        contaminated |= sandbox.guidance_present(name);
+        counts.completed += 1;
+        drop(sandbox);
+    }
+
+    Ok(BaselineTrials {
+        outcome: pooled,
+        counts,
+        contaminated,
+    })
+}

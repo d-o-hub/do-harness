@@ -31,6 +31,6 @@ pub struct EvalOpts<'a> {
     pub agent_timeout_secs: u64,
     /// Fail skills whose fixture has dataset-quality gaps.
     pub strict_fixtures: bool,
-    /// Number of evaluation trials (default: 1).
+    /// Repeated trials per arm, each in a fresh sandbox (default: 1).
     pub trials: usize,
 }

@@ -29,6 +29,7 @@ use crate::eval_sandbox::Sandbox;
 use crate::eval_walk::{WalkRun, stderr_tail};
 
 use super::grading::{GradeOutcome, SkillEvals, grade_skill, single_case};
+use super::trials::TrialCounts;
 
 /// Poll interval for agent exit and timeout checks.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -57,9 +58,13 @@ pub(super) async fn check_skill_agent(
     spec: &AgentSpec,
     without_guidance: bool,
     trials: usize,
-) -> Result<GradeOutcome> {
+) -> Result<(GradeOutcome, TrialCounts)> {
     let mut total = GradeOutcome::empty();
     let num_trials = trials.max(1);
+    // One trial is one pass over every case, so a trial only counts as
+    // completed once each of its cases ran to a graded outcome.
+    let case_count = evals.evals.len();
+    let mut per_trial = vec![0usize; num_trials];
     for case in &evals.evals {
         for trial in 1..=num_trials {
             let sandbox = Sandbox::for_skill(real_root, skill_dir, name)?;
@@ -89,10 +94,21 @@ pub(super) async fn check_skill_agent(
             }
             total.walk_secs += elapsed;
             total.merge_case(case_outcome);
+            per_trial[trial - 1] += 1;
             drop(sandbox);
         }
     }
-    Ok(total)
+    let completed = if case_count == 0 {
+        0
+    } else {
+        per_trial.iter().filter(|seen| **seen == case_count).count()
+    };
+    let counts = TrialCounts {
+        requested: num_trials,
+        attempted: num_trials,
+        completed,
+    };
+    Ok((total, counts))
 }
 
 /// Runs the agent command once against `root` and returns its outcome.

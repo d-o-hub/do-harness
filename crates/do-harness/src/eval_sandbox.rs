@@ -103,16 +103,6 @@ impl Sandbox {
         let skill_md = skill.join("SKILL.md");
         skill_md.is_file() || skill_md.is_symlink() || skill.join("references").is_dir()
     }
-
-    /// Path of the copied skill-creator gate script within the sandbox.
-    pub(super) fn gate_script(&self) -> PathBuf {
-        self.root
-            .join(".agents")
-            .join("skills")
-            .join("skill-creator")
-            .join("scripts")
-            .join("quick_validate.py")
-    }
 }
 
 /// Mirrors skill-creator's `scripts/` directory into the sandbox recursively,

@@ -17,8 +17,9 @@ use std::time::Instant;
 use anyhow::{Context, Result};
 use do_harness_types::{EvalDim, EvalMode};
 
-use super::fixture::{AgentMode, EvalKind, fixture_diagnostics};
+use super::fixture::EvalKind;
 use super::gate::{GateVerdict, run_structure_gate};
+use super::trials::TrialCounts;
 
 mod grade_outcome;
 
@@ -92,8 +93,10 @@ pub(super) struct SkillReport {
     pub(super) walk_secs: f64,
     /// Dataset-quality findings; empty when the fixture is well-formed.
     pub(super) fixture_warnings: Vec<String>,
-    /// Number of evaluation trials.
-    pub(super) trials: usize,
+    /// With-skill trial accounting: requested, attempted and completed.
+    pub(super) trials: TrialCounts,
+    /// Without-skill baseline trial accounting; `none()` when not measured.
+    pub(super) without_trials: TrialCounts,
 }
 
 /// How a lift measurement ended for one skill run.
@@ -269,7 +272,8 @@ pub(super) fn empty_report() -> SkillReport {
         passed: 0,
         prompt: None,
         expected_outcome: None,
-        trials: 1,
+        trials: TrialCounts::new(1),
+        without_trials: TrialCounts::none(),
         lift: None,
         lift_contaminated: false,
         lift_state: LiftState::NotApplicable,
@@ -283,37 +287,6 @@ pub(super) fn empty_report() -> SkillReport {
         walk_secs: 0.0,
         fixture_warnings: Vec::new(),
     }
-}
-
-/// Deterministic path: gate, parse, run the walkthrough once, grade every
-/// case against its residue.
-pub(super) async fn check_skill(
-    root: &Path,
-    dir: &Path,
-    name: &str,
-    gate_script: &Path,
-) -> Result<SkillReport> {
-    let (structure, evals) = match gate_and_parse(dir, name, gate_script).await? {
-        GateOutcome::Failed(report)
-        | GateOutcome::NoEvals(report)
-        | GateOutcome::InvalidEvals(report) => return Ok(report),
-        GateOutcome::Ready { structure, evals } => (structure, evals),
-    };
-
-    let started = Instant::now();
-    let walk = {
-        let dir = dir.to_path_buf();
-        let root = root.to_path_buf();
-        tokio::task::spawn_blocking(move || crate::eval_walk::run_walkthrough(&dir, &root))
-            .await
-            .with_context(|| format!("walkthrough task failed for '{name}'"))?
-    };
-    let mut outcome = grade_skill(&evals, root, &walk).await?;
-    outcome.walk_secs = started.elapsed().as_secs_f64();
-    let warnings = fixture_diagnostics(&evals, AgentMode::Deterministic);
-    let mut report = report_from_outcome(name, &structure, outcome, skill_words(dir), warnings);
-    report.lift = None;
-    Ok(report)
 }
 
 /// Grades the same evals with the guidance payload stripped (no structure
@@ -364,7 +337,8 @@ pub(super) fn report_from_outcome(
         passed: outcome.passed,
         prompt: outcome.prompt,
         expected_outcome: outcome.expected_outcome,
-        trials: 1,
+        trials: TrialCounts::single(),
+        without_trials: TrialCounts::none(),
         lift: None,
         lift_contaminated: false,
         lift_state: LiftState::NotApplicable,

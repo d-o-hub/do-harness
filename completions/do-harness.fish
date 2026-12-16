@@ -894,7 +894,7 @@ json\t'Machine-readable JSON output'"
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l approver -d 'Approver identity recorded with `--bless` (defaults to `DO_HARNESS_APPROVER` or the git user email)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l agent-cmd -d 'Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l agent-timeout -d 'Kill an agent run after this many seconds' -r
-complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l trials -d 'Number of repeated trials to run for evaluation (default: 1)' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l trials -d 'Repeated trials per eval arm, each in a fresh sandbox (default: 1)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
