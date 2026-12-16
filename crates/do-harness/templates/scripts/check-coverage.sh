@@ -333,7 +333,18 @@ judge_report() {
         return 1
     fi
 
-    tests_run="$(strip_sgr "$run_output" | grep -oE '[0-9]+ tests run' | tail -n 1 | awk '{print $1}' || true)"
+    # Only the final nextest Summary can establish the count. Test output
+    # quoting "N tests run" must never override a missing or zero count.
+    if ! tests_run="$(strip_sgr "$run_output" | LC_ALL=C awk '
+        /^[[:space:]]*Summary[[:space:]]+\[/ {
+            count = ""
+            if (!sub(/^[[:space:]]*Summary[[:space:]]+\[[^]]+\][[:space:]]+/, "")) next
+            if ($1 ~ /^[0-9]+$/ && $2 ~ /^tests?$/ && $3 == "run:") count = $1
+        }
+        END { print count }
+    ')"; then
+        tests_run=""
+    fi
     if [[ ! "$tests_run" =~ ^[0-9]+$ ]]; then
         echo "FAIL: could not read the executed-test count from the cargo llvm-cov output (no 'N tests run' summary, with or without ANSI styling). Re-run with cargo-nextest installed (cargo install cargo-nextest --locked) so the run reports what it executed."
         echo "FINDINGS: 1"
@@ -533,6 +544,13 @@ LCOV
         env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/all_excluded.lcov" "$tmp/run.txt"
     self_test_case "no line records fails closed" 1 "the report measured zero lines" \
         env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/no_lines.lcov" "$tmp/run.txt"
+
+    printf 'example: 42 tests run\n' > "$tmp/noise.txt"
+    printf 'Summary [ 0.01s] 0 tests run: 0 passed\nexample: 42 tests run\n' > "$tmp/zero.txt"
+    self_test_case "unrelated text cannot supply a count" 1 "could not read the executed-test count" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/noise.txt"
+    self_test_case "unrelated text cannot mask zero tests" 1 "0 test(s) executed" \
+        env DO_HARNESS_COVERAGE_IGNORE= bash "$SELF" measure "$tmp/mixed.lcov" "$tmp/zero.txt" --min-tests 1
 
     # The executed-test guard: unreadable and below-minimum counts both fail.
     self_test_case "unreadable test count fails closed" 1 "could not read the executed-test count" \
