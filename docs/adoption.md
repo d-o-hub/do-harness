@@ -116,6 +116,26 @@ names the maintained `do-harness-libsql` fork. `--locked` makes version selectio
 reproducible, but cannot add a missing source fix to an older release, so a
 0.2.1-or-earlier install wants the tested prebuilt artifacts.
 
+### Tracked pin versus the newest release
+
+A repository that tracks the CLI release it validates against — the
+`scripts/do-harness-version.txt` file a compatibility probe reads, carrying
+`pin = <version>` — can sit a whole release behind while every local gate stays
+green. `do-harness doctor` compares that pin with the newest tag its upstream
+publishes (`DO_HARNESS_UPSTREAM_REPO` overrides which upstream, and the binary's
+own repository is the default), through `git ls-remote`, so it needs no extra
+tooling:
+
+- `[OK] tracked pin 0.12.0 is the newest release`
+- `[WARN] tracked pin 0.11.0 is behind the newest release 0.12.0 (raise pin and
+  validated_through after a measured compat run)`
+- `[SKIP] tracked pin 0.12.0: newest release not compared (<reason>)` on a host
+  that cannot reach the upstream, and `[OK] tracked pin: absent` when the
+  repository tracks no pin.
+
+The warning is advisory: it names the version to raise and the recorded compat
+run the raise must cite, and it never fails `doctor --strict`.
+
 ### Air-gapped and vendored installs
 
 - Mirror the release assets and pass `--base-url <URL>`; the layout is
@@ -137,7 +157,7 @@ do-harness init --language node    # Node/JS/TS pack (typecheck, lint, test, bui
 do-harness init --language python  # Python pack (ruff lint/format, optional typecheck, pytest)
 do-harness init --language go      # Go pack (gofmt, go vet/test, optional staticcheck)
 do-harness hook install            # pre-commit, commit-msg, pre-push
-do-harness doctor                  # binary resolution, hooks, db skew
+do-harness doctor                  # binary resolution, hooks, db skew, tracked pin
 ```
 
 `init` writes `do-harness.toml`, `AGENTS.md` (including a pinned installer

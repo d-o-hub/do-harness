@@ -14,6 +14,7 @@ use crate::report::Format;
 
 mod checks;
 mod client_profile;
+mod pin;
 
 use checks::{check_sensor_argv, check_task_export, config_schema, helper_portability, hook_line};
 mod portability;
@@ -162,6 +163,11 @@ pub(crate) async fn run_with_status(
         }
     }
 
+    // The tracked pin can drift a release behind while every local check stays
+    // green, so it is compared here; the verdict is advisory and never a
+    // failure, and a host that cannot reach the upstream tag list says so.
+    let pin_verdict = pin::check(root, &pin::upstream_repo()).await;
+
     let db_res = dbcheck::probe(root).await;
     let db_ok = match &db_res {
         Ok(health) => !health.is_blocking(),
@@ -279,6 +285,7 @@ pub(crate) async fn run_with_status(
             "client_capability": client_report
                 .as_ref()
                 .map_or(serde_json::Value::Null, client_profile::ClientReport::to_json),
+            "tracked_pin": pin_verdict.to_json(),
             "orphan_tasks": orphan_tasks,
             "stale_task_export": stale_export,
             "sensor_argv": {
@@ -428,6 +435,8 @@ pub(crate) async fn run_with_status(
                 println!("  [FAIL] event chain: unreadable (see failures)");
             }
         }
+
+        println!("{}", pin_verdict.line());
 
         if let Some(report) = &client_report {
             for line in report.render_text() {
