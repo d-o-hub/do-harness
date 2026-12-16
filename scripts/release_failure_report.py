@@ -39,7 +39,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
+import subprocess  # nosec B404 - the only child is `gh`, with a fixed argv
 import sys
 import tempfile
 from pathlib import Path
@@ -47,6 +47,7 @@ from pathlib import Path
 from release_failure_report_core import (
     LABELS,
     RunContext,
+    WarningAnnotation,
     _jobs_from_api,
     _ndjson,
     _warnings_from_annotations,
@@ -60,7 +61,10 @@ from release_failure_report_core import (
 
 def _gh(args: list[str]) -> str:
     """Run `gh` and return stdout, failing loudly on a non-zero exit."""
-    completed = subprocess.run(
+    # `gh` is the fixed program and `args` are its subcommands and flags: no
+    # shell is involved, so nothing here is word-split or interpreted.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+    completed = subprocess.run(  # nosec B603 B607 - fixed `gh` argv, no shell
         ["gh", *args],
         capture_output=True,
         text=True,
@@ -74,7 +78,7 @@ def _gh(args: list[str]) -> str:
     return completed.stdout
 
 
-def collect_warnings(repo: str, run_id: str, head_sha: str) -> list[Warning]:
+def collect_warnings(repo: str, run_id: str, head_sha: str) -> list[WarningAnnotation]:
     """Warning annotations on this run's own check runs, and no others.
 
     Annotations hang off check runs, not off the run, and a commit carries the
@@ -94,7 +98,7 @@ def collect_warnings(repo: str, run_id: str, head_sha: str) -> list[Warning]:
         ]
     )
     marker = f"/runs/{run_id}/"
-    warnings: list[Warning] = []
+    warnings: list[WarningAnnotation] = []
     for row in _ndjson(rows):
         if marker not in (row.get("details_url") or ""):
             continue

@@ -37,7 +37,7 @@ class Job:
 
 
 @dataclass
-class Warning:
+class WarningAnnotation:
     """One warning annotation attached to a check run of the run."""
 
     path: str
@@ -66,7 +66,7 @@ class RunContext:
         return f"{self.workflow} {self.event} {self.event_ref}".strip()
 
 
-def classify(jobs: list[Job], warnings: list[Warning]) -> str | None:
+def classify(jobs: list[Job], warnings: list[WarningAnnotation]) -> str | None:
     """Return `failure`, `warning`, or None when there is nothing to report.
 
     A failed or timed-out job outranks warnings: the issue then leads with what
@@ -96,7 +96,7 @@ def render_body(
     context: RunContext,
     severity: str,
     jobs: list[Job],
-    warnings: list[Warning],
+    warnings: list[WarningAnnotation],
 ) -> str:
     """Render the issue body: what broke, what warned, where to look."""
     lines = [
@@ -177,13 +177,13 @@ def _jobs_from_api(payload: dict) -> list[Job]:
     return jobs
 
 
-def _warnings_from_annotations(annotations: list[dict]) -> list[Warning]:
+def _warnings_from_annotations(annotations: list[dict]) -> list[WarningAnnotation]:
     warnings = []
     for raw in annotations:
         if raw.get("annotation_level") != WARNING_LEVEL:
             continue
         warnings.append(
-            Warning(
+            WarningAnnotation(
                 path=raw.get("path", ""),
                 line=raw.get("start_line"),
                 message=(raw.get("message") or "").strip(),
@@ -213,9 +213,9 @@ def _fixture_jobs() -> list[Job]:
     ]
 
 
-def _fixture_warnings() -> list[Warning]:
+def _fixture_warnings() -> list[WarningAnnotation]:
     return [
-        Warning(
+        WarningAnnotation(
             path="scripts/check-coverage.sh",
             line=305,
             message="escape sequence treated as plain '.'",
