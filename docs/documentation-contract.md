@@ -35,6 +35,51 @@ Structural are a missing maintained document, unparsable markers, a region the
 CLI no longer produces, and a region the CLI does produce but that is absent
 from the document; the tool never inserts or deletes a marker pair on its own.
 
+## Bootstrapping an adopting repository
+
+`do-harness docs init` writes the artifacts this contract needs to a repository
+that does not have them yet, and never rewrites one that exists:
+
+- `docs/cli.md`, with the `cli-globals` block and one `cli-contract <path>`
+  marker pair per visible command path — the marker pairs are rendered from the
+  CLI, not hand-typed;
+- the README `cli-commands` region, appended as a `## Command reference`
+  section when the README has none;
+- `tests/fixtures/cli-contract.json`, in the wire schema the example checker
+  consumes;
+- a starter `docs/contracts.toml`, one rule per directory that holds tracked
+  Markdown, each classified by convention (`docs/releases/` historical,
+  `vendor/` vendored, `tests/` fixture, everything else maintained) with its
+  reason.
+
+The run ends with the ordinary sync verdict, so a document that already exists
+with an incomplete marker skeleton is named rather than edited: those marker
+pairs are still added by hand, which is what keeps the tooling from rewriting
+another repository's prose. Re-running the command is safe — every artifact it
+already finds is reported as kept.
+
+A minimal policy, when a repository prefers to declare it directly:
+
+<!-- example: id=doc_contract_policy classification=illustrative reason="Minimal contracts.toml shape, not executed" -->
+```toml
+version = 1
+
+[[rules]]
+path = "README.md"
+classification = "maintained"
+reason = "Root README; its local links and anchors must resolve."
+
+[[rules]]
+glob = "docs/*.md"
+classification = "maintained"
+reason = "Maintained documentation under docs/."
+
+[[rules]]
+glob = "tests/fixtures/*.md"
+classification = "fixture"
+reason = "Fixture documentation, referenced by path rather than maintained."
+```
+
 ## Other generated CLI artifacts
 
 Two further artifacts are rendered from the same `Cli::command()` source but
