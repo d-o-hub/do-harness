@@ -1224,6 +1224,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('commitlint', 'commitlint', [CompletionResultType]::ParameterValue, 'Enforce conventional commits with lowercase subjects (commitlint sensor)')
             [CompletionResult]::new('deps', 'deps', [CompletionResultType]::ParameterValue, 'Dependency-direction and cargo-deny gate (deps sensor)')
+            [CompletionResult]::new('ci-workflow-costs', 'ci-workflow-costs', [CompletionResultType]::ParameterValue, 'Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)')
             [CompletionResult]::new('audit', 'audit', [CompletionResultType]::ParameterValue, '`RustSec` advisory scan via cargo-audit (audit sensor)')
             [CompletionResult]::new('privacy', 'privacy', [CompletionResultType]::ParameterValue, 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)')
             [CompletionResult]::new('promotions', 'promotions', [CompletionResultType]::ParameterValue, 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)')
@@ -1258,6 +1259,22 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;helpers;ci-workflow-costs' {
+            [CompletionResult]::new('--baseline', '--baseline', [CompletionResultType]::ParameterName, 'Baseline metrics dataset (default: `plans/ci-workflow-costs.json` under the workspace root)')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--check', '--check', [CompletionResultType]::ParameterName, 'Validate the dataset and print the verdict instead of the report')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
@@ -1345,6 +1362,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;helpers;help' {
             [CompletionResult]::new('commitlint', 'commitlint', [CompletionResultType]::ParameterValue, 'Enforce conventional commits with lowercase subjects (commitlint sensor)')
             [CompletionResult]::new('deps', 'deps', [CompletionResultType]::ParameterValue, 'Dependency-direction and cargo-deny gate (deps sensor)')
+            [CompletionResult]::new('ci-workflow-costs', 'ci-workflow-costs', [CompletionResultType]::ParameterValue, 'Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)')
             [CompletionResult]::new('audit', 'audit', [CompletionResultType]::ParameterValue, '`RustSec` advisory scan via cargo-audit (audit sensor)')
             [CompletionResult]::new('privacy', 'privacy', [CompletionResultType]::ParameterValue, 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)')
             [CompletionResult]::new('promotions', 'promotions', [CompletionResultType]::ParameterValue, 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)')
@@ -1358,6 +1376,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;helpers;help;deps' {
+            break
+        }
+        'do-harness;helpers;help;ci-workflow-costs' {
             break
         }
         'do-harness;helpers;help;audit' {
@@ -2797,6 +2818,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;help;helpers' {
             [CompletionResult]::new('commitlint', 'commitlint', [CompletionResultType]::ParameterValue, 'Enforce conventional commits with lowercase subjects (commitlint sensor)')
             [CompletionResult]::new('deps', 'deps', [CompletionResultType]::ParameterValue, 'Dependency-direction and cargo-deny gate (deps sensor)')
+            [CompletionResult]::new('ci-workflow-costs', 'ci-workflow-costs', [CompletionResultType]::ParameterValue, 'Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)')
             [CompletionResult]::new('audit', 'audit', [CompletionResultType]::ParameterValue, '`RustSec` advisory scan via cargo-audit (audit sensor)')
             [CompletionResult]::new('privacy', 'privacy', [CompletionResultType]::ParameterValue, 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)')
             [CompletionResult]::new('promotions', 'promotions', [CompletionResultType]::ParameterValue, 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)')
@@ -2809,6 +2831,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;helpers;deps' {
+            break
+        }
+        'do-harness;help;helpers;ci-workflow-costs' {
             break
         }
         'do-harness;help;helpers;audit' {

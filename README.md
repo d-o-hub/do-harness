@@ -294,6 +294,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `split [OPTIONS] <FILE>` | Extract a large top-level item into a sibling module — flags: `--target <NAME>` |
 | `helpers commitlint [OPTIONS]` | Enforce conventional commits with lowercase subjects (commitlint sensor) — flags: `--message <FILE>`, `--count <N>`, `--range <REV-RANGE>` |
 | `helpers deps [OPTIONS]` | Dependency-direction and cargo-deny gate (deps sensor) |
+| `helpers ci-workflow-costs [OPTIONS]` | Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor) — flags: `--baseline <FILE>`, `--format <FORMAT>`, `--check` |
 | `helpers audit [OPTIONS] [-- <ARGS>...]` | `RustSec` advisory scan via cargo-audit (audit sensor) |
 | `helpers privacy [OPTIONS]` | Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor) |
 | `helpers promotions [OPTIONS]` | Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor) |

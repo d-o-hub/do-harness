@@ -3595,6 +3595,7 @@
       "subcommands": [
         "commitlint",
         "deps",
+        "ci-workflow-costs",
         "audit",
         "privacy",
         "promotions",
@@ -3668,6 +3669,69 @@
       "usage": "do-harness helpers deps [OPTIONS]",
       "aliases": [],
       "args": [],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "helpers ci-workflow-costs",
+      "about": "Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)",
+      "usage": "do-harness helpers ci-workflow-costs [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "baseline",
+          "kind": "option",
+          "short": null,
+          "long": "baseline",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Baseline metrics dataset (default: `plans/ci-workflow-costs.json` under the workspace root)",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "check",
+          "kind": "option",
+          "short": null,
+          "long": "check",
+          "value_names": [
+            "CHECK"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Validate the dataset and print the verdict instead of the report",
+          "index": null
+        }
+      ],
       "subcommands": [],
       "invocable": true
     },

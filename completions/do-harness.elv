@@ -1120,6 +1120,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
             cand commitlint 'Enforce conventional commits with lowercase subjects (commitlint sensor)'
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
+            cand ci-workflow-costs 'Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
             cand privacy 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)'
             cand promotions 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)'
@@ -1152,6 +1153,21 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --dry-run 'Dry run without side effects'
             cand -h 'Print help'
             cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;helpers;ci-workflow-costs'= {
+            cand --baseline 'Baseline metrics dataset (default: `plans/ci-workflow-costs.json` under the workspace root)'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --check 'Validate the dataset and print the verdict instead of the report'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
             cand -V 'Print version'
             cand --version 'Print version'
         }
@@ -1232,6 +1248,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;helpers;help'= {
             cand commitlint 'Enforce conventional commits with lowercase subjects (commitlint sensor)'
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
+            cand ci-workflow-costs 'Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
             cand privacy 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)'
             cand promotions 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)'
@@ -1243,6 +1260,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;helpers;help;commitlint'= {
         }
         &'do-harness;helpers;help;deps'= {
+        }
+        &'do-harness;helpers;help;ci-workflow-costs'= {
         }
         &'do-harness;helpers;help;audit'= {
         }
@@ -2505,6 +2524,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;helpers'= {
             cand commitlint 'Enforce conventional commits with lowercase subjects (commitlint sensor)'
             cand deps 'Dependency-direction and cargo-deny gate (deps sensor)'
+            cand ci-workflow-costs 'Machine-readable CI workflow cost report and baseline validity check (ci-workflow-costs sensor)'
             cand audit '`RustSec` advisory scan via cargo-audit (audit sensor)'
             cand privacy 'Non-placeholder email addresses in the shipped templates, skills, or `AGENTS.md` (privacy sensor)'
             cand promotions 'Coherence gate for recorded `*-promotion` decisions against the shipped guardian-proxy default features (check-promotions sensor)'
@@ -2515,6 +2535,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;helpers;commitlint'= {
         }
         &'do-harness;help;helpers;deps'= {
+        }
+        &'do-harness;help;helpers;ci-workflow-costs'= {
         }
         &'do-harness;help;helpers;audit'= {
         }

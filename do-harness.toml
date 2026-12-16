@@ -613,8 +613,14 @@ when-changed = ["benchmarks/fresh-context-decision-v1/**", "scripts/fresh-contex
 
 [[sensors]]
 name = "ci-workflow-costs"
-argv = ["python3", "scripts/ci_workflow_costs.py", "--check"]
-when-changed = ["scripts/ci_workflow_costs.py", "plans/ci-workflow-costs.json", ".github/workflows/**"]
+argv = ["do-harness", "helpers", "ci-workflow-costs", "--check"]
+when-changed = [
+    "crates/do-harness/src/helpers/ci_workflow_costs.rs",
+    "crates/do-harness/tests/ci_workflow_costs.rs",
+    "plans/ci-workflow-costs.json",
+    ".github/workflows/**",
+    "do-harness.toml",
+]
 
 [[sensors]]
 # Release-preflight tooling parity (scripts/tests/test_release_tooling_parity.py):

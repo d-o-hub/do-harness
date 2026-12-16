@@ -463,6 +463,9 @@ _do__harness() {
             do__harness__subcmd__help__subcmd__helpers,audit)
                 cmd="do__harness__subcmd__help__subcmd__helpers__subcmd__audit"
                 ;;
+            do__harness__subcmd__help__subcmd__helpers,ci-workflow-costs)
+                cmd="do__harness__subcmd__help__subcmd__helpers__subcmd__ci__subcmd__workflow__subcmd__costs"
+                ;;
             do__harness__subcmd__help__subcmd__helpers,commitlint)
                 cmd="do__harness__subcmd__help__subcmd__helpers__subcmd__commitlint"
                 ;;
@@ -637,6 +640,9 @@ _do__harness() {
             do__harness__subcmd__helpers,audit)
                 cmd="do__harness__subcmd__helpers__subcmd__audit"
                 ;;
+            do__harness__subcmd__helpers,ci-workflow-costs)
+                cmd="do__harness__subcmd__helpers__subcmd__ci__subcmd__workflow__subcmd__costs"
+                ;;
             do__harness__subcmd__helpers,commitlint)
                 cmd="do__harness__subcmd__helpers__subcmd__commitlint"
                 ;;
@@ -663,6 +669,9 @@ _do__harness() {
                 ;;
             do__harness__subcmd__helpers__subcmd__help,audit)
                 cmd="do__harness__subcmd__helpers__subcmd__help__subcmd__audit"
+                ;;
+            do__harness__subcmd__helpers__subcmd__help,ci-workflow-costs)
+                cmd="do__harness__subcmd__helpers__subcmd__help__subcmd__ci__subcmd__workflow__subcmd__costs"
                 ;;
             do__harness__subcmd__helpers__subcmd__help,commitlint)
                 cmd="do__harness__subcmd__helpers__subcmd__help__subcmd__commitlint"
@@ -3770,7 +3779,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__helpers)
-            opts="commitlint deps audit privacy promotions untrusted-ingest repo-links magic-numbers"
+            opts="commitlint deps ci-workflow-costs audit privacy promotions untrusted-ingest repo-links magic-numbers"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -3784,6 +3793,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__helpers__subcmd__audit)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__helpers__subcmd__ci__subcmd__workflow__subcmd__costs)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -5016,7 +5039,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__helpers)
-            opts="-q -h -V --root --config --quiet --output --dry-run --help --version commitlint deps audit privacy promotions untrusted-ingest repo-links magic-numbers help"
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version commitlint deps ci-workflow-costs audit privacy promotions untrusted-ingest repo-links magic-numbers help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -5073,6 +5096,76 @@ _do__harness() {
                 return 0
             fi
             case "${prev}" in
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__helpers__subcmd__ci__subcmd__workflow__subcmd__costs)
+            opts="-q -h -V --baseline --format --check --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --baseline)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --format)
+                    COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
                 --root)
                     COMPREPLY=()
                     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
@@ -5243,7 +5336,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__helpers__subcmd__help)
-            opts="commitlint deps audit privacy promotions untrusted-ingest repo-links magic-numbers help"
+            opts="commitlint deps ci-workflow-costs audit privacy promotions untrusted-ingest repo-links magic-numbers help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -5257,6 +5350,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__helpers__subcmd__help__subcmd__audit)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__helpers__subcmd__help__subcmd__ci__subcmd__workflow__subcmd__costs)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
