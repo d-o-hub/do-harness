@@ -243,16 +243,14 @@ async fn route(root: &Path, config_path: Option<PathBuf>, cli: Cli) -> Result<()
             format,
         } => status::run(root, config_path.as_deref(), set, evidence, format, since).await,
         Command::Loc(args) => {
-            let outcome = loc::run(
-                root,
-                config_path.as_deref(),
-                args.format,
-                args.warn,
-                &args.dir,
-                &args.ext,
-                &args.paths,
-            )
-            .map_err(CliError::Usage)?;
+            let scope = loc::ScopeArgs {
+                roots: &args.dir,
+                exts: &args.ext,
+                test_globs: &args.test_globs,
+                paths: &args.paths,
+            };
+            let outcome = loc::run(root, config_path.as_deref(), args.format, args.warn, &scope)
+                .map_err(CliError::Usage)?;
             match loc::gate_failure(outcome, args.strict) {
                 Some(message) => Err(CliError::Verify(anyhow::anyhow!(message))),
                 None => Ok(()),
