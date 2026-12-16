@@ -6,7 +6,7 @@ use std::process::Command;
 
 use crate::docs_generation::contract::build;
 use crate::docs_generation::init::{
-    CONTRACTS_FILE, InitError, bootstrap, contracts_policy, run, summary,
+    CONTRACTS_FILE, InitError, bootstrap, contracts_policy, summary,
 };
 use crate::docs_generation::sync;
 use crate::docs_generation::tests::support::sample_contract;
@@ -201,14 +201,17 @@ fn a_repository_without_tracked_markdown_gets_an_empty_policy() {
     assert!(!policy.contains("\n[[rules]]\n"), "{policy}");
 }
 
+/// The shipped command refuses to write under `CI`, so the bootstrap itself is
+/// driven through the same function with the flag off: a test that called `run`
+/// passed locally and failed on every CI run, where `CI` is set.
 #[test]
-fn the_shipped_command_bootstraps_the_real_contract() {
+fn the_bootstrap_reaches_a_synced_contract_with_the_real_cli() {
     let dir = tempfile::tempdir().expect("tempdir");
     write(dir.path(), "README.md", "# Widget\n");
-    run(dir.path()).expect("docs init");
+    let (created, report) = bootstrap(dir.path(), &build(), false).expect("bootstrap");
+    assert!(!created.written.is_empty(), "{created:?}");
     assert!(dir.path().join(sync::CLI_REFERENCE_FILE).is_file());
     assert!(dir.path().join(sync::CONTRACT_FILE).is_file());
     assert!(dir.path().join(CONTRACTS_FILE).is_file());
-    let report = sync::check_contract(dir.path(), &build());
     assert!(report.is_clean(), "{}", report.message());
 }
