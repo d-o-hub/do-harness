@@ -12,6 +12,11 @@
 # origin as the artifact, so it detects corruption and truncated downloads,
 # not a compromised release origin. For a stronger guarantee, verify the
 # checksums out of band before installing.
+# Resilience: every network fetch is retried within a bounded attempt budget
+# with a doubling backoff, because the advertised `curl | sh` invocation has no
+# wrapper of its own to retry for it. Retries never weaken the checksum guard:
+# it runs once, on the artifact the last attempt produced, and a mismatch still
+# dies before anything is installed.
 # pipefail is deliberately absent (POSIX): the only pipes feed awk from the
 # checksum tools, and a failed checksum tool yields an empty digest that the
 # explicit mismatch guard below rejects.
@@ -24,6 +29,8 @@ LATEST_URL="https://github.com/${REPO}/releases/latest"
 BASE_URL="${DO_HARNESS_BASE_URL:-$DEFAULT_BASE_URL}"
 VERSION="${DO_HARNESS_VERSION:-}"
 BIN_DIR="${DO_HARNESS_INSTALL_DIR:-$HOME/.local/bin}"
+ATTEMPTS="${DO_HARNESS_INSTALL_ATTEMPTS:-3}"
+BACKOFF="${DO_HARNESS_INSTALL_BACKOFF:-1}"
 
 usage() {
     cat <<'EOF'
@@ -43,12 +50,50 @@ Environment:
   DO_HARNESS_BASE_URL     Same as --base-url.
   DO_HARNESS_REPO         GitHub owner/repo for latest resolution.
   DO_HARNESS_TARGET       Override the detected release target (tests).
+  DO_HARNESS_INSTALL_ATTEMPTS  Download attempts per fetch. Default: 3.
+  DO_HARNESS_INSTALL_BACKOFF   First retry delay in seconds, doubled per
+                               attempt; 0 retries immediately. Default: 1.
 EOF
 }
 
 die() {
     echo "install.sh: $*" >&2
     exit 1
+}
+
+# A non-numeric budget would fail inside arithmetic, and an empty attempt
+# budget would query the origin without ever accepting an answer.
+require_number() {
+    case "$2" in
+        '' | *[!0-9]*) die "$1 must be a whole number, got '$2'" ;;
+    esac
+}
+
+require_number DO_HARNESS_INSTALL_ATTEMPTS "$ATTEMPTS"
+require_number DO_HARNESS_INSTALL_BACKOFF "$BACKOFF"
+[ "$ATTEMPTS" -ge 1 ] ||
+    die "DO_HARNESS_INSTALL_ATTEMPTS must be at least 1, got '$ATTEMPTS'"
+
+# Announces a failed attempt that still has budget left, then waits.
+retry_in() {
+    echo "install.sh: attempt ${attempt}/${ATTEMPTS} failed (${1}); retrying in ${delay}s" >&2
+    sleep "$delay"
+    attempt=$((attempt + 1))
+    delay=$((delay * 2))
+}
+
+# Fetches $1 into $2, retrying within the bounded attempt budget.
+download() {
+    url="$1"
+    dest="$2"
+    attempt=1
+    delay="$BACKOFF"
+    while ! curl -fsSL -o "$dest" "$url"; do
+        [ "$attempt" -lt "$ATTEMPTS" ] ||
+            die "download failed after ${ATTEMPTS} attempt(s): ${url}"
+        retry_in "download of ${url}"
+        rm -f "$dest"
+    done
 }
 
 while [ $# -gt 0 ]; do
@@ -104,8 +149,16 @@ detect_target() {
 }
 
 resolve_latest() {
-    latest_url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$LATEST_URL")" ||
-        die "could not resolve the latest release from ${LATEST_URL}"
+    attempt=1
+    delay="$BACKOFF"
+    while :; do
+        if latest_url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$LATEST_URL")"; then
+            break
+        fi
+        [ "$attempt" -lt "$ATTEMPTS" ] ||
+            die "could not resolve the latest release from ${LATEST_URL} after ${ATTEMPTS} attempt(s)"
+        retry_in "resolve of ${LATEST_URL}"
+    done
     latest_tag="${latest_url##*/}"
     case "$latest_tag" in
         v*) ;;
@@ -149,10 +202,8 @@ asset="do-harness-${VERSION}-${target}.${archive_ext}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL -o "$tmp/$asset" "${BASE_URL}/${VERSION}/${asset}" ||
-    die "download failed: ${BASE_URL}/${VERSION}/${asset}"
-curl -fsSL -o "$tmp/checksums.txt" "${BASE_URL}/${VERSION}/checksums.txt" ||
-    die "download failed: ${BASE_URL}/${VERSION}/checksums.txt"
+download "${BASE_URL}/${VERSION}/${asset}" "$tmp/$asset"
+download "${BASE_URL}/${VERSION}/checksums.txt" "$tmp/checksums.txt"
 
 expected="$(awk -v name="$asset" '$2 == name { print $1 }' "$tmp/checksums.txt")"
 [ -n "$expected" ] || die "${asset} is not listed in checksums.txt"
