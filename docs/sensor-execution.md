@@ -17,6 +17,37 @@ manifest (see [installed sensor commands](adoption.md#installed-sensor-commands)
 instead of declaring `argv` inline; once resolved it runs under exactly this
 contract.
 
+## Manifest schema versus executable version
+
+A `sensor-plugin.toml` manifest carries one declared version and one undeclared
+one, and conflating them is how a repository ends up believing it pinned a tool
+it never pinned.
+
+**`schema-version` is the manifest layout.** This binary reads version `1`:
+`[[plugins]]` records with a `name` and an `argv` array. Loading fails closed —
+before any sensor runs — on an unknown `schema-version`, an unknown field, a
+duplicated `name`, an empty or missing `argv`, an invalid `name`, and an entry
+that carries both `plugin` and `argv`. A manifest written for a newer layout is
+refused rather than partially understood.
+
+**The executable has no declared version, but its bytes are fingerprinted.**
+A manifest pins a command line, and the evidence manifest records the resolved
+program — its path and the SHA-256 of its contents, whether the command is a
+path or a bare name resolved on `PATH`. So editing the manifest's `argv` *and*
+replacing the program in place both invalidate the saved evidence of every
+sensor that uses it (`status --set <set>` reports `stale`), and a stale artifact
+is never a pass. What the evidence does not record is the tool's *version
+string*: two builds with identical bytes are one identity, and no digest says
+"ruff 0.6.2". Record the version where the pin lives — a locked dev-dependency,
+a container digest, or a `--version` run as its own sensor — when a reviewer
+must be able to read it.
+
+A manifest grants no additional permission: its command runs through the same
+executable lookup, timeouts, retries, output caps and verdict handling as an
+inline `argv`, resolution stays offline, and nothing is installed or discovered
+automatically. A manifest that references a tool that is not installed is a
+failure, never a green skip — a sensor that cannot run must not produce evidence.
+
 ## Runtime policy
 
 Every attempt defaults to a ten-minute timeout, which keeps a sensor blocked on
