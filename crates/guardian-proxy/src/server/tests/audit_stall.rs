@@ -130,7 +130,7 @@ async fn stalled_write_keeps_a_denial_a_403_in_both_modes() {
 /// confirmed write clears it once the lock is released.
 #[tokio::test(flavor = "current_thread")]
 async fn health_reports_a_stalled_append_and_recovers_after_release() {
-    let f = stalling_fixture(true).await;
+    let mut f = stalling_fixture(true).await;
     let held = f.stall_log();
 
     f.call("data.read", json!({})).await;
@@ -148,6 +148,13 @@ async fn health_reports_a_stalled_append_and_recovers_after_release() {
         "one stalled attempt produced {settled} records"
     );
 
+    // The short deadline exists to force the stall. The probe does a real
+    // append and fsync, which a loaded runner cannot promise inside it.
+    f.state = f
+        .state
+        .clone()
+        .with_audit_deadline(crate::audit_gate::AUDIT_DEADLINE);
+    f.router = create_router_with_state(f.state.clone());
     let (status, body) = f.call("data.read", json!({})).await;
     assert_eq!(status, StatusCode::OK, "the next call is the probe: {body}");
     let (status, body) = f.health().await;
