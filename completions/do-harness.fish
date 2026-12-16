@@ -206,9 +206,12 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand explain" -s h -l h
 complete -c do-harness -n "__fish_do_harness_using_subcommand explain" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l only -d 'Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l max-warnings -d 'Fail when the warning count exceeds this budget' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l strict -d 'Fail on any warning (a zero warning budget)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -s h -l help -d 'Print help (see more with \'--help\')'
@@ -768,6 +771,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l dir -d 'Sc
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l ext -d 'Scan extension (repeatable or comma-separated, e.g. rs, ts, tsx)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l test-globs -d 'Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
@@ -1212,18 +1216,19 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fis
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "self-test" -d 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
 complete -c do-harness -n "__fish_do_harness_using_subcommand release; and __fish_seen_subcommand_from help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -l config -d 'Explicit path to do-harness.toml' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -l dry-run -d 'Dry run without side effects'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -s h -l help -d 'Print help'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -s V -l version -d 'Print version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -f -a "sync" -d 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -f -a "links" -d 'Check that every maintained document\'s local links and anchors resolve'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -f -a "examples" -d 'Verify every documented example against its fixture contract'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -f -a "pins" -d 'Check that every documented install pin matches the workspace version'
-complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync links examples pins help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -f -a "sync" -d 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -f -a "init" -d 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -f -a "links" -d 'Check that every maintained document\'s local links and anchors resolve'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -f -a "examples" -d 'Verify every documented example against its fixture contract'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -f -a "pins" -d 'Check that every documented install pin matches the workspace version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and not __fish_seen_subcommand_from sync init links examples pins help" -f -a "help" -d 'Print this message or the help of the given subcommand(s)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from sync" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from sync" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from sync" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
@@ -1233,6 +1238,13 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from sync" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from sync" -s h -l help -d 'Print help'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from sync" -s V -l version -d 'Print version'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -l config -d 'Explicit path to do-harness.toml' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -l dry-run -d 'Dry run without side effects'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -s h -l help -d 'Print help'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from init" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from links" -l contracts -d 'Policy file (default: `docs/contracts.toml`)' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from links" -l mode -d 'Discovery mode: `local` also reads non-ignored untracked files, `ci` reads the index only' -r -f -a "local\t'The index plus non-ignored untracked files: a maintained document is checked before it is staged'
 ci\t'The index only'"
@@ -1261,6 +1273,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from pins" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from pins" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from help" -f -a "sync" -d 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from help" -f -a "init" -d 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from help" -f -a "links" -d 'Check that every maintained document\'s local links and anchors resolve'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from help" -f -a "examples" -d 'Verify every documented example against its fixture contract'
 complete -c do-harness -n "__fish_do_harness_using_subcommand docs; and __fish_seen_subcommand_from help" -f -a "pins" -d 'Check that every documented install pin matches the workspace version'
@@ -1614,6 +1627,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_s
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "self-test" -d 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from release" -f -a "notes" -d 'Compose, validate, and seed the `GitHub` Release body'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "sync" -d 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "init" -d 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "links" -d 'Check that every maintained document\'s local links and anchors resolve'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "examples" -d 'Verify every documented example against its fixture contract'
 complete -c do-harness -n "__fish_do_harness_using_subcommand help; and __fish_seen_subcommand_from docs" -f -a "pins" -d 'Check that every documented install pin matches the workspace version'

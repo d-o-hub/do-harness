@@ -252,7 +252,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `list [OPTIONS]` | List sensor names (alias: `ls`) — flags: `--sets`, `--format <FORMAT>` |
 | `revalidate [OPTIONS]` | Report which scenarios, sensors, and checks an observed change invalidates, without running anything — flags: `--set <SET>`, `--input <FILE>`, `--changed`, `--since <REF>`, `--format <FORMAT>` |
 | `explain [OPTIONS]` | Explain which sensors the current change selects, without running them — flags: `--set <SET>`, `--changed`, `--since <REF>`, `--format <FORMAT>` |
-| `lint [OPTIONS]` | Lint the feedforward guides (AGENTS.md and skills) against the sensors — flags: `--format <FORMAT>` |
+| `lint [OPTIONS]` | Lint the feedforward guides (AGENTS.md and skills) against the sensors — flags: `--format <FORMAT>`, `--only <CHECK>`, `--max-warnings <N>`, `--strict` |
 | `status [OPTIONS]` | Report verification evidence freshness without running sensors — flags: `--set <SET>`, `--evidence <FILE>`, `--since <REF>`, `--format <FORMAT>` |
 | `sync [OPTIONS]` | Refresh `origin/main` and reconcile the local `main` branch (alias: `latest-main`) — flags: `--switch`, `--read-only`, `--reset-diverged`, `--status`, `--format <FORMAT>` |
 | `pr no-effect [OPTIONS] [PR]` | Report the prospective merge impact of a PR or revision range — flags: `--base <REV>`, `--head <REV>`, `--no-fetch`, `--format <FORMAT>` |
@@ -290,7 +290,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `distill [OPTIONS]` | Extract a heuristic from a resolved trace into a skill. Review output against the anti-AI-slop checklist (.agents/skills/skill-creator/references/anti_ai_slop.md) — flags: `--skill <SKILL>`, `--pattern <PATTERN>`, `--description <DESCRIPTION>`, `--from-trace <ID>`, `--from-strikes`, `--min-strikes <N>`, `--task <ID>`, `--to-fixture`, `--format <FORMAT>` |
 | `errors list [OPTIONS]` | List fail-fast error signatures (prefixed with `sensor:`) — flags: `--task <ID>`, `--scope <SCOPE>`, `--format <FORMAT>` |
 | `errors clear [OPTIONS]` | Clear fail-fast error signatures (`--sensor sensor:<name>`) — flags: `--sensor <SENSOR>`, `--task <ID>`, `--scope <SCOPE>`, `--force` |
-| `loc [OPTIONS] [PATH]...` | Report line-of-code state for the 500-LOC invariant — flags: `--dir <DIR>`, `--ext <EXT>`, `--format <FORMAT>`, `--warn`, `--strict` |
+| `loc [OPTIONS] [PATH]...` | Report line-of-code state for the 500-LOC invariant — flags: `--dir <DIR>`, `--ext <EXT>`, `--format <FORMAT>`, `--warn`, `--strict`, `--test-globs <GLOB>` |
 | `split [OPTIONS] <FILE>` | Extract a large top-level item into a sibling module — flags: `--target <NAME>` |
 | `helpers commitlint [OPTIONS]` | Enforce conventional commits with lowercase subjects (commitlint sensor) — flags: `--message <FILE>`, `--count <N>`, `--range <REV-RANGE>` |
 | `helpers deps [OPTIONS]` | Dependency-direction and cargo-deny gate (deps sensor) |
@@ -328,6 +328,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `release notes seed [OPTIONS] <TAG> [FILE]` | Write the curated-header stub for one release, byte-identical to the template: the repository's `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten |
 | `release notes self-test [OPTIONS]` | Hermetic can-fail proofs: composition, regrouping, and every refusal — flags: `--format <FORMAT>` |
 | `docs sync [OPTIONS]` | Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place — flags: `--check`, `--write` |
+| `docs init [OPTIONS]` | Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten |
 | `docs links [OPTIONS]` | Check that every maintained document's local links and anchors resolve — flags: `--contracts <FILE>`, `--mode <MODE>` |
 | `docs examples [OPTIONS]` | Verify every documented example against its fixture contract |
 | `docs pins [OPTIONS]` | Check that every documented install pin matches the workspace version — flags: `--contracts <FILE>`, `--format <FORMAT>` |

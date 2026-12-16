@@ -71,6 +71,9 @@ pub struct FileLocInfo {
     pub test_lines: Option<usize>,
     /// Band derived from `lines`.
     pub status: LocStatus,
+    /// Whether the path matches the caller's test-file classification, which
+    /// keeps a large fixture module out of the ceiling gate.
+    pub test_file: bool,
 }
 
 /// Uppercase band label used in text output.
@@ -116,6 +119,7 @@ pub fn measure_text(display: String, text: &str) -> FileLocInfo {
         code_lines,
         test_lines,
         status: LocStatus::of(lines),
+        test_file: false,
     }
 }
 
@@ -259,6 +263,59 @@ pub fn collect_paths(root: &Path, paths: &[PathBuf], exts: &[String]) -> Result<
     files.iter().map(|file| measure(root, file)).collect()
 }
 
+/// The scope knobs one `loc` invocation carries.
+///
+/// Grouped rather than passed as seven positional slices, so a caller cannot
+/// swap the roots and the extensions without the compiler noticing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ScopeArgs<'a> {
+    /// `--dir` values (repeatable, comma-separated).
+    pub roots: &'a [String],
+    /// `--ext` values (repeatable, comma-separated).
+    pub exts: &'a [String],
+    /// `--test-globs` values; empty means the conventional test paths.
+    pub test_globs: &'a [String],
+    /// Explicit files or directories to measure instead of scanning.
+    pub paths: &'a [PathBuf],
+}
+
+/// Conventional test paths the ceiling does not gate.
+///
+/// These are the classes `scripts/check-loc.sh` reported as non-blocking
+/// (`tests/`, `*/tests/`, `*_test.*`, `*_tests.*`, `*/tests.*`), so switching the
+/// sensor to the native command cannot turn a passing gate into failures.
+pub const DEFAULT_TEST_GLOBS: [&str; 5] = [
+    "tests/**",
+    "**/tests/**",
+    "**/*_test.*",
+    "**/*_tests.*",
+    "**/tests.*",
+];
+
+/// Compiled test-file matchers for a run; an explicit empty `--test-globs`
+/// disables the classification.
+#[must_use]
+fn test_matchers(cli_test_globs: &[String]) -> Vec<globset::GlobMatcher> {
+    let patterns: Vec<String> = if cli_test_globs.is_empty() {
+        DEFAULT_TEST_GLOBS
+            .iter()
+            .map(|pattern| (*pattern).to_owned())
+            .collect()
+    } else {
+        crate::loc::scope::parse_roots(cli_test_globs)
+    };
+    patterns
+        .iter()
+        .filter_map(|pattern| {
+            globset::GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+                .ok()
+        })
+        .map(|glob| glob.compile_matcher())
+        .collect()
+}
+
 /// What one `loc` run measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LocOutcome {
@@ -317,20 +374,26 @@ pub fn run(
     config_path: Option<&Path>,
     format: Format,
     warn_only: bool,
-    cli_roots: &[String],
-    cli_exts: &[String],
-    paths: &[PathBuf],
+    args: &ScopeArgs<'_>,
 ) -> Result<LocOutcome> {
-    let scope = LocScope::resolve(root, config_path, cli_roots, cli_exts);
-    let all = if paths.is_empty() {
+    let scope = LocScope::resolve(root, config_path, args.roots, args.exts);
+    let all = if args.paths.is_empty() {
         scan(root, &scope)?
     } else {
-        collect_paths(root, paths, &scope.exts)?
+        collect_paths(root, args.paths, &scope.exts)?
     };
+    let matchers = test_matchers(args.test_globs);
+    let all: Vec<FileLocInfo> = all
+        .into_iter()
+        .map(|mut info| {
+            info.test_file = matchers.iter().any(|matcher| matcher.is_match(&info.path));
+            info
+        })
+        .collect();
     let scanned = all.len();
     let over_limit = all
         .iter()
-        .filter(|info| info.status == LocStatus::Fail)
+        .filter(|info| info.status == LocStatus::Fail && !info.test_file)
         .count();
     let mut infos = all;
     if warn_only {
@@ -345,13 +408,15 @@ pub fn run(
                     (Some(code), Some(test)) => format!("  [code={code} test={test}]"),
                     _ => String::new(),
                 };
-                println!(
-                    "{}  {}/{}  {}{split}",
-                    info.path,
-                    info.lines,
-                    info.max,
+                let band = if info.test_file {
+                    // A test file is reported but not gated: the ceiling covers
+                    // production sources, and the classification the shell
+                    // sensor used was otherwise inexpressible (#858).
+                    "TEST"
+                } else {
                     status_label(info.status)
-                );
+                };
+                println!("{}  {}/{}  {band}{split}", info.path, info.lines, info.max);
             }
             if scanned == 0 {
                 println!(

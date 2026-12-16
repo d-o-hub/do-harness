@@ -242,9 +242,12 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;lint' {
             [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--only', '--only', [CompletionResultType]::ParameterName, 'Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only')
+            [CompletionResult]::new('--max-warnings', '--max-warnings', [CompletionResultType]::ParameterName, 'Fail when the warning count exceeds this budget')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--strict', '--strict', [CompletionResultType]::ParameterName, 'Fail on any warning (a zero warning budget)')
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
@@ -1179,6 +1182,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--dir', '--dir', [CompletionResultType]::ParameterName, 'Scan directory, relative to workspace root (repeatable or comma-separated)')
             [CompletionResult]::new('--ext', '--ext', [CompletionResultType]::ParameterName, 'Scan extension (repeatable or comma-separated, e.g. rs, ts, tsx)')
             [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--test-globs', '--test-globs', [CompletionResultType]::ParameterName, 'Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
@@ -2053,6 +2057,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('sync', 'sync', [CompletionResultType]::ParameterValue, 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place')
+            [CompletionResult]::new('init', 'init', [CompletionResultType]::ParameterValue, 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten')
             [CompletionResult]::new('links', 'links', [CompletionResultType]::ParameterValue, 'Check that every maintained document''s local links and anchors resolve')
             [CompletionResult]::new('examples', 'examples', [CompletionResultType]::ParameterValue, 'Verify every documented example against its fixture contract')
             [CompletionResult]::new('pins', 'pins', [CompletionResultType]::ParameterValue, 'Check that every documented install pin matches the workspace version')
@@ -2065,6 +2070,19 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
             [CompletionResult]::new('--check', '--check', [CompletionResultType]::ParameterName, 'Compare and report; the default, and the sensor''s mode')
             [CompletionResult]::new('--write', '--write', [CompletionResultType]::ParameterName, 'Rewrite the out-of-date blocks in place, then re-verify. Refused while `CI` is set; never inserts or deletes a marker pair')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;docs;init' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
@@ -2119,6 +2137,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;docs;help' {
             [CompletionResult]::new('sync', 'sync', [CompletionResultType]::ParameterValue, 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place')
+            [CompletionResult]::new('init', 'init', [CompletionResultType]::ParameterValue, 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten')
             [CompletionResult]::new('links', 'links', [CompletionResultType]::ParameterValue, 'Check that every maintained document''s local links and anchors resolve')
             [CompletionResult]::new('examples', 'examples', [CompletionResultType]::ParameterValue, 'Verify every documented example against its fixture contract')
             [CompletionResult]::new('pins', 'pins', [CompletionResultType]::ParameterValue, 'Check that every documented install pin matches the workspace version')
@@ -2126,6 +2145,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;docs;help;sync' {
+            break
+        }
+        'do-harness;docs;help;init' {
             break
         }
         'do-harness;docs;help;links' {
@@ -2939,12 +2961,16 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         }
         'do-harness;help;docs' {
             [CompletionResult]::new('sync', 'sync', [CompletionResultType]::ParameterValue, 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place')
+            [CompletionResult]::new('init', 'init', [CompletionResultType]::ParameterValue, 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten')
             [CompletionResult]::new('links', 'links', [CompletionResultType]::ParameterValue, 'Check that every maintained document''s local links and anchors resolve')
             [CompletionResult]::new('examples', 'examples', [CompletionResultType]::ParameterValue, 'Verify every documented example against its fixture contract')
             [CompletionResult]::new('pins', 'pins', [CompletionResultType]::ParameterValue, 'Check that every documented install pin matches the workspace version')
             break
         }
         'do-harness;help;docs;sync' {
+            break
+        }
+        'do-harness;help;docs;init' {
             break
         }
         'do-harness;help;docs;links' {

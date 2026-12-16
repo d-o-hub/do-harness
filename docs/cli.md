@@ -562,6 +562,9 @@ is involved, and the report never runs a job by itself.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--only <CHECK>` (repeatable) | no | — | — | Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only |
+| `--max-warnings <N>` | no | — | — | Fail when the warning count exceeds this budget |
+| `--strict` | no | — | — | Fail on any warning (a zero warning budget) |
 <!-- END GENERATED: cli-contract lint -->
 Lints the feedforward guide layer — every `AGENTS.md` under the workspace root
 plus `.agents/skills/` — without running anything:
@@ -572,12 +575,24 @@ plus `.agents/skills/` — without running anything:
 - **warning `duplicate-instruction`**: the same substantive instruction line
   appears twice (headings, tables, fences, and short lines are ignored);
 - **warning `skill-without-sensor`**: no configured sensor names the skill or
-  its directory, which is what guide drift from the feedback layer looks like.
+  its directory, which is what guide drift from the feedback layer looks like;
+- **info `skill-routed-only`**: no sensor names the skill but the routing table
+  `.agents/skills/skill-rules.json` declares it, so the routing — not a sensor —
+  is where that instruction is exercised. An `info` never affects the verdict.
 
-Exit `1` when any error is reported, `0` with warnings only, `2` when the root
-has no `AGENTS.md` (a lint over nothing must not report green). `--format json`
-emits `{root, diagnostics, errors, warnings, ok}` with every diagnostic carrying
-`severity`, `code`, `path`, `line`, and `message`.
+Exit `1` when any error is reported or the warnings exceed the budget, `0`
+otherwise, and `2` when the root has no `AGENTS.md` (a lint over nothing must
+not report green) or `--only` names a check that does not exist.
+
+- `--only <CHECK>`: report one check; repeatable, and an unknown name is a usage
+  error rather than a silent empty pass.
+- `--max-warnings <N>`: fail when the warning count exceeds `N`, so a stable
+  count can gate CI instead of being ignored.
+- `--strict`: the same gate with a zero budget.
+
+`--format json` emits `{root, diagnostics, errors, warnings, infos,
+max_warnings, ok}` with every diagnostic carrying `severity`, `code`, `path`,
+`line`, and `message`.
 
 ### `init-db`
 <!-- BEGIN GENERATED: cli-contract init-db -->
@@ -1670,6 +1685,7 @@ prints the block without writing.
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 | `--warn` | no | — | — | Show only files at or above the 450-line decomposition threshold |
 | `--strict` | no | — | — | Fail (exit 1) when any measured file exceeds the 500-line ceiling, or when the resolved scope matches no file at all. This is the gate the `loc` sensor runs; without it the command only reports |
+| `--test-globs <GLOB>` (repeatable) | no | — | — | Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file |
 | `[PATH]` (repeatable) | no | — | — | Files or directories to measure (default: scan workspace roots) |
 <!-- END GENERATED: cli-contract loc -->
 Report line-of-code state against the 500-line invariant: one line per file with
@@ -1683,7 +1699,19 @@ threshold, `FAIL` above the ceiling), and the code/test split when an inline
 - `--warn`: Show only files at or above the decomposition threshold.
 - `--strict`: Exit 1 when any measured file exceeds the ceiling, or when the
   resolved scope matches no file at all (the sensor gate).
+- `--test-globs <GLOB>`: Files the ceiling does not gate. Defaults to the
+  conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`,
+  `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured
+  file. A measured test file is reported with the `TEST` band and is never
+  counted in `FINDINGS` or in the `--strict` verdict, because the 500-line
+  ceiling applies to production sources.
 - `--format <Format>`: Output format (`text` or `json`).
+
+A Rust default scope also understands a Cargo workspace: with no explicit scope
+the roots come from the root `Cargo.toml`'s `[workspace] members` (a `*` inside
+a member path expands to the directories that exist), so a tree whose members
+live at the top level (`memory-core/src`, `memory-cli/src`, …) is measured
+instead of reporting an empty scan.
 
 Source discovery resolves from four sources, first match winning: the `--dir`
 and `--ext` flags, the `[loc]` table, the `loc` sensor's `argv`, then the
@@ -2033,7 +2061,7 @@ unregistered `--worktree`.
 <!-- BEGIN GENERATED: cli-contract docs -->
 `do-harness docs [OPTIONS] <COMMAND>`
 
-Subcommands: `sync`, `links`, `examples`, `pins`.
+Subcommands: `sync`, `init`, `links`, `examples`, `pins`.
 <!-- END GENERATED: cli-contract docs -->
 The generated documentation gate. The `docs-sync` sensor runs
 `do-harness docs sync --check`, so an adopter on any host measures the same
@@ -2061,6 +2089,25 @@ inserts or deletes a marker pair, so a new or retired command needs its markers
 added or removed by hand first. `DO_HARNESS_DOCS_WRITE=1` still selects write
 mode for the maintenance test that `scripts/docs.py sync --write` launches, so
 the legacy entry point keeps working unchanged.
+
+#### `docs init`
+<!-- BEGIN GENERATED: cli-contract docs init -->
+`do-harness docs init [OPTIONS]`
+<!-- END GENERATED: cli-contract docs init -->
+Bootstrap the documentation contract for a repository that does not have one.
+Every artifact is rendered from the CLI definitions: `docs/cli.md` with the
+global-options block and one marker pair per visible command path, the README
+`cli-commands` region (appended as a `## Command reference` section when the
+README has none), the rendered `tests/fixtures/cli-contract.json`, and a starter
+`docs/contracts.toml` with one rule per directory that holds tracked Markdown,
+classified by convention and carrying its reason.
+
+Nothing is overwritten: an artifact that already exists is left exactly as it is
+and reported as kept, so the command is safe to re-run. The run ends with the
+ordinary sync verdict, so an existing `docs/cli.md` whose marker pairs are
+incomplete is named — with the region that is missing — instead of mangled.
+Exit `0` when the artifacts are in place and the documentation is in sync, `1`
+when a structural gap remains, `2` when writing is refused because `CI` is set.
 
 ### `release`
 <!-- BEGIN GENERATED: cli-contract release -->
