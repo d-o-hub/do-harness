@@ -71,6 +71,88 @@ install_ok() {
     bash "$ROOT/scripts/install.sh" --version "$VERSION" --base-url "$base" --bin-dir "$bin_dir" >"$log" 2>&1
 }
 
+# A `curl` shim that fails its first $2 calls, then delegates to the real one,
+# so the installer's retry budget is exercised without the network. It records
+# every call in a counter file the assertions below read.
+make_flaky_curl() {
+    local dir="$1" fails="$2" real
+    real="$(command -v curl)"
+    mkdir -p "$dir"
+    cat >"$dir/curl" <<EOF
+#!/bin/sh
+state="${dir}/calls"
+count=\$(cat "\$state" 2>/dev/null || echo 0)
+count=\$((count + 1))
+printf '%s' "\$count" >"\$state"
+if [ "\$count" -le ${fails} ]; then
+    echo "curl: (7) Failed to connect to the release origin: transient test failure" >&2
+    exit 7
+fi
+exec "${real}" "\$@"
+EOF
+    chmod +x "$dir/curl"
+}
+
+# A transient download failure must recover inside the default budget: the
+# advertised `curl | sh` one-liner has no wrapper to retry for the user.
+flaky="$tmp/flaky"
+make_flaky_curl "$flaky" 2
+if ! PATH="$flaky:$PATH" DO_HARNESS_INSTALL_BACKOFF=0 \
+    install_ok "$tmp/bin-retried" "$tmp/retried.log"; then
+    cat "$tmp/retried.log" >&2
+    echo "FAIL: installer gave up on a transient download failure" >&2
+    exit 1
+fi
+[[ -x "$tmp/bin-retried/do-harness" ]] || {
+    echo "FAIL: the retried install did not place an executable" >&2
+    exit 1
+}
+grep -q "attempt 1/3 failed" "$tmp/retried.log" || {
+    cat "$tmp/retried.log" >&2
+    echo "FAIL: expected per-attempt retry diagnostics in the log" >&2
+    exit 1
+}
+
+# The budget is bounded: a permanently failing origin must stop, not spin.
+always="$tmp/always"
+make_flaky_curl "$always" 999
+if PATH="$always:$PATH" DO_HARNESS_INSTALL_ATTEMPTS=3 DO_HARNESS_INSTALL_BACKOFF=0 \
+    install_ok "$tmp/bin-bounded" "$tmp/bounded.log"; then
+    echo "FAIL: installer succeeded against an unreachable origin" >&2
+    exit 1
+fi
+grep -q "download failed after 3 attempt(s)" "$tmp/bounded.log" || {
+    cat "$tmp/bounded.log" >&2
+    echo "FAIL: expected the bounded-budget diagnostic naming 3 attempts" >&2
+    exit 1
+}
+[[ "$(cat "$always/calls")" -eq 3 ]] || {
+    echo "FAIL: installer made $(cat "$always/calls") attempts, expected 3" >&2
+    exit 1
+}
+[[ ! -e "$tmp/bin-bounded/do-harness" ]] || {
+    echo "FAIL: a failed install placed a binary" >&2
+    exit 1
+}
+
+# The checksum guard still fails closed while retries are enabled.
+tampered_dist="$tmp/tampereddist"
+mkdir -p "$tampered_dist/$VERSION"
+cp "$dist/${name}.tar.gz" "$tampered_dist/$VERSION/${name}.tar.gz"
+cp "$dist/checksums.txt" "$tampered_dist/$VERSION/checksums.txt"
+printf 'tamper' >>"$tampered_dist/$VERSION/${name}.tar.gz"
+if PATH="$flaky:$PATH" DO_HARNESS_INSTALL_BACKOFF=0 DO_HARNESS_INSTALL_ATTEMPTS=3 \
+    bash "$ROOT/scripts/install.sh" --version "$VERSION" --base-url "file://$tampered_dist" \
+    --bin-dir "$tmp/bin-retried-tampered" >"$tmp/retried-tamper.log" 2>&1; then
+    echo "FAIL: retries accepted a tampered artifact" >&2
+    exit 1
+fi
+grep -q "checksum mismatch" "$tmp/retried-tamper.log" || {
+    cat "$tmp/retried-tamper.log" >&2
+    echo "FAIL: expected a checksum mismatch while retries are enabled" >&2
+    exit 1
+}
+
 if ! install_ok "$tmp/bin" "$tmp/install.log"; then
     cat "$tmp/install.log" >&2
     echo "FAIL: installer exited non-zero" >&2
@@ -177,4 +259,4 @@ grep -q "checksum mismatch" "$tmp/tamper.log" || {
     exit 1
 }
 
-echo "test-install OK: verified, installed (bash file mode + sh pipeline mode + windows zip), and rejected a tampered artifact"
+echo "test-install OK: verified, installed (bash file mode + sh pipeline mode + windows zip), recovered from a transient failure inside a bounded retry budget, and rejected a tampered artifact"
