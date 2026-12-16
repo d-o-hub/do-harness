@@ -366,9 +366,15 @@ line/branch proof from `cargo-llvm-cov nextest`.
 - **Executed-test guard.** `cargo llvm-cov nextest` exiting 0 proves only that
   the command succeeded, so the count is read from the run's own `N tests run`
   summary and compared with `--min-tests` (or `DO_HARNESS_COVERAGE_MIN_TESTS`,
-  default 1). An unreadable count, or a count below the minimum, fails closed
+  default 1). The summary is read with its ANSI styling removed first: nextest
+  bolds the counts and a GitHub Actions step is colour-enabled even though its
+  stdout is a pipe, so a decorated `2490 tests run` is read exactly like a plain
+  local one. An unreadable count, or a count below the minimum, fails closed
   with a message naming the remedy — a run that compiles the targets and
-  executes nothing can never read as a verdict.
+  executes nothing can never read as a verdict. The exclude regex reaches `awk`
+  as environment data rather than as a `-v` assignment, so an escaped `\.`
+  keeps its literal meaning instead of degrading to a wildcard and printing an
+  escape warning beside the verdict.
 - **Ratchet contract.** The verdict stays numeric for `verify --record --bless`:
   `FINDINGS: <deficit>` is the line-percentage deficit against `TARGET_PCT=70`,
   and `FINDINGS: 0` above target. A branch percentage never changes that number.

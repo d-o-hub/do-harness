@@ -38,6 +38,13 @@ pub const LCOV_WITH_TEST_AND_VENDOR_ROWS: &str = r#"std::fs::write("lcov.info", 
 /// sensor reads the count from it instead of trusting the exit code.
 pub const SUMMARY_TWELVE_TESTS: &str = "Summary [ 0.03s] 12 tests run: 12 passed, 0 skipped";
 
+/// The same summary the way CI captures it: nextest bolds the counts, and a
+/// `GITHUB_ACTIONS` step is colour-enabled even though its stdout is a pipe, so
+/// the SGR sequences sit between the number and ` tests run`. The text stays a
+/// source fragment (like the lcov bodies above), so `\u{1b}` reaches the fake
+/// tool's `println!` as an escape rather than as a literal backslash.
+pub const SUMMARY_TWELVE_TESTS_ANSI: &str = "     \\u{1b}[32;1m     Summary\\u{1b}[0m [ 530.340s] \\u{1b}[1m12\\u{1b}[0m tests run: \\u{1b}[1m12\\u{1b}[0m \\u{1b}[32;1mpassed\\u{1b}[0m, \\u{1b}[1m3\\u{1b}[0m \\u{1b}[33;1mskipped\\u{1b}[0m";
+
 /// Compiles a fake `cargo-<name>` whose `main` executes `main_body`.
 pub fn create_fake_tool(bin_dir: &Path, name: &str, main_body: &str) {
     let exe_name = format!("cargo-{name}{}", std::env::consts::EXE_SUFFIX);

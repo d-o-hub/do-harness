@@ -19,6 +19,8 @@ the requirement restored passes.
 """
 
 import pathlib
+import subprocess  # nosec B404 - temporary-repository git, fixed argv
+import sys
 import unittest
 
 import yaml
@@ -26,6 +28,7 @@ import yaml
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 VERIFY = REPO_ROOT / ".github/workflows/verify.yml"
 RELEASE = REPO_ROOT / ".github/workflows/release.yml"
+REPORTER = REPO_ROOT / "scripts/release_failure_report.py"
 
 # pip flags that take no value and install nothing.
 _PIP_FLAGS = {
@@ -181,6 +184,7 @@ import release_identity as ri  # noqa: E402
 
 
 def _git(cwd, *args):
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
     subprocess.run(  # nosec B603 B607 - temporary-repository git, fixed argv
         ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
     )
@@ -208,6 +212,7 @@ class Refs:
         _git(self.work, "push", "origin", "main")
 
     def _rev(self, ref):
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
         return subprocess.run(  # nosec B603 B607 - temporary-repository git
             ["git", "rev-parse", ref],
             cwd=self.work,
@@ -384,6 +389,7 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_an_annotated_tag_resolves_to_its_commit(self):
         self.facts.annotated_tag("v1.2.3")
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
         tag_object = subprocess.run(  # nosec B603 B607 - temporary-repository git
             ["git", "rev-parse", "refs/tags/v1.2.3"],
             cwd=self.facts.work,
@@ -398,6 +404,7 @@ class ReleaseIdentity(unittest.TestCase):
 
     def test_a_tag_push_compares_the_tag_with_the_pushed_commit(self):
         self.facts.annotated_tag("v1.2.3")
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
         tag_object = subprocess.run(  # nosec B603 B607 - temporary-repository git
             ["git", "rev-parse", "refs/tags/v1.2.3"],
             cwd=self.facts.work,
@@ -643,6 +650,7 @@ def _unignored_metadata(paths: set[str], is_ignored) -> list[str]:
 
 def _git_ignores(relative: str, root: pathlib.Path = REPO_ROOT) -> bool:
     """Whether git's own rules ignore `relative` under `root`."""
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
     result = subprocess.run(  # nosec B603 B607 - fixed argv, `git` as the rest of the tooling resolves it
         ["git", "-C", str(root), "check-ignore", "--quiet", relative],
         stdout=subprocess.DEVNULL,
@@ -653,6 +661,7 @@ def _git_ignores(relative: str, root: pathlib.Path = REPO_ROOT) -> bool:
 
 
 def _inside_work_tree(root: pathlib.Path = REPO_ROOT) -> bool:
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
     result = subprocess.run(  # nosec B603 B607 - fixed argv, `git` as the rest of the tooling resolves it
         ["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
         capture_output=True,
@@ -683,9 +692,36 @@ class PackagingMetadataIsBuildState(unittest.TestCase):
             + ", ".join(unignored),
         )
 
+    def test_the_release_failure_reporter_proves_its_rules(self):
+        """A job that only fires on a red run is exercised here instead.
+
+        `release.yml`'s `report-failure` job cannot run on a green pipeline, so
+        its decision rules (failure vs warning vs nothing, the dedupe title and
+        the rendered body) are proved by the helper's own hermetic self-test.
+        Wiring it here rather than as its own script-routed sensor keeps the
+        portability ratchet (`plans/baselines.json` sensors.shell-routed-sensors)
+        monotonic: this suite already runs, so the proof costs no new wrapper.
+        """
+        # The interpreter and the reporter path are both computed, so the
+        # argv is not a literal; nothing here reaches a shell.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+        completed = subprocess.run(  # nosec B603 - fixed argv, no shell
+            [sys.executable, str(REPORTER), "--self-test"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            completed.returncode,
+            0,
+            f"the reporter self-test failed:\n{completed.stdout}\n{completed.stderr}",
+        )
+        self.assertIn("self-test OK", completed.stdout)
+
     def test_control_detects_unignored_packaging_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
             subprocess.run(  # nosec B603 B607 - fixed argv, `git` as the rest of the tooling resolves it
                 ["git", "-C", tmp, "-c", "init.defaultBranch=main", "init", "--quiet"],
                 check=True,
@@ -702,6 +738,71 @@ class PackagingMetadataIsBuildState(unittest.TestCase):
                 _unignored_metadata(paths, lambda rel: _git_ignores(rel, root)),
                 [],
             )
+
+
+# --- the release tooling's children stay annotated ---------------------------
+#
+# The Codacy gate is zero *new* issues, and the Python patterns that fire on a
+# child process are the ones this repository suppresses inline rather than by
+# excluding the file (`plans/release-reliability.md`, "Static-analysis gate"):
+# Bandit `B404` on the import, `B603`/`B607` on the call, and Opengrep's
+# `dangerous-subprocess-use-audit` when the argv is not a literal. A call that
+# loses one of them turns the pull request red only after the push, which is
+# what happened to the reporter self-test below: the argv stopped being a
+# literal and the `# nosec` alone no longer covered the call. Everything this
+# pull request added to the release tooling is checked here, so the next edit
+# surfaces in the `release-tooling-parity` sensor instead of in Codacy.
+
+RELEASE_TOOLING = (
+    REPORTER,
+    REPORTER.parent / "release_failure_report_core.py",
+    pathlib.Path(__file__).resolve(),
+)
+
+_SPAWNING = tuple(
+    f"subprocess.{name}(" for name in ("run", "Popen", "call", "check_output", "check_call")
+)
+
+
+class ReleaseToolingAnnotations(unittest.TestCase):
+    def test_every_spawned_child_carries_its_suppression(self):
+        """A new `subprocess` call is where the gate would go red."""
+        for path in RELEASE_TOOLING:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for number, line in enumerate(lines, start=1):
+                if line.lstrip().startswith("#"):
+                    continue
+                if not any(token in line for token in _SPAWNING):
+                    continue
+                with self.subTest(file=path.name, line=number):
+                    self.assertIn(
+                        "# nosec",
+                        line,
+                        f"{path.name}:{number} spawns a child without `# nosec B603`",
+                    )
+                    window = "\n".join(lines[max(0, number - 4) : number - 1]) + line
+                    self.assertIn(
+                        "nosemgrep",
+                        window,
+                        f"{path.name}:{number} passes a computed argv without "
+                        "`# nosemgrep: python.lang.security.audit."
+                        "dangerous-subprocess-use-audit.dangerous-subprocess-use-audit`",
+                    )
+
+    def test_every_subprocess_import_carries_its_suppression(self):
+        """The import is the finding, so the import carries the annotation."""
+        for path in RELEASE_TOOLING:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for number, line in enumerate(lines, start=1):
+                stripped = line.lstrip()
+                if not stripped.startswith(("import subprocess", "from subprocess")):
+                    continue
+                with self.subTest(file=path.name, line=number):
+                    self.assertIn(
+                        "nosec B404",
+                        line,
+                        f"{path.name}:{number} imports subprocess without `# nosec B404`",
+                    )
 
 
 if __name__ == "__main__":

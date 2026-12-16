@@ -636,6 +636,8 @@ when-changed = [
     ".github/workflows/verify.yml",
     ".github/workflows/release.yml",
     "scripts/tests/test_release_tooling_parity.py",
+    "scripts/release_failure_report.py",
+    "scripts/release_failure_report_core.py",
     "do-harness.toml",
 ]
 

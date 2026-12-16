@@ -1559,3 +1559,52 @@ jobs:
             -f "description=consumer-verified ${RELEASE_TAG}" >/dev/null
           echo "receipt posted: release/verified/${RELEASE_TAG} on ${RELEASE_SHA}"
           python3 scripts/release_identity.py receipt --repo "$REPO" --tag "$RELEASE_TAG"
+
+  report-failure:
+    # A red release run is a defect, not a badge. `main` takes no direct push, so
+    # the run cannot repair itself, and nothing else notices a silent red: the
+    # scheduled and release workflows once stayed red for days with no issue to
+    # work from, and a blocked preflight skipped every downstream job.
+    #
+    # It runs after every job (`always()`), and the helper decides: a failed or
+    # timed-out job files a **failure** issue naming the failing jobs and steps,
+    # warning annotations alone file a **warning** issue, and a green run writes
+    # nothing. One issue per release tag: a retried pipeline comments on the
+    # open issue instead of filing a second one.
+    needs:
+      [resolve, preflight, build, attest, tag-candidate, tag-ready, publish,
+       registry-validation, release, npm-publish, verify-published, sdk-package,
+       sdk-publish-pypi, sdk-publish-npm, verify-windows-npm, release-complete]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The only job that files issues; every other write stays where it was.
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # The workflow source, so the helper is the one this run dispatched.
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: File or update the release-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.sha }}
+          WORKFLOW: ${{ github.workflow }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref_name }}
+          RELEASE_MODE: ${{ needs.resolve.outputs.mode }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+        # Every value reaches the helper through the environment: a tag, a ref or
+        # a commit read from the repository is data, never script text.
+        run: |
+          set -euo pipefail
+          python3 scripts/release_failure_report.py collect
