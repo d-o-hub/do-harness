@@ -530,6 +530,26 @@ jobs:
       # The dogfood `init` executes the generated contract, whose deps/audit
       # sensors fail closed when CI=true. Install the optional tools the
       # generated pack probes, mirroring verify.yml's dogfood environment.
+      #
+      # taiki-e/install-action unpacks release archives with `unzip`, and the
+      # windows-latest image has runs where bash starts without Git's `usr/bin`
+      # on PATH (`main.sh: line 215: unzip: command not found`, preceded by the
+      # action's own bogus "bash startup failure" message,
+      # actions/partner-runner-images#169). Without this guard the install step
+      # fails before any tool is placed, so v0.12.0's release run 49863252815
+      # went red on the Windows build before its binary was ever compiled.
+      # `choco` is on every windows-latest image and its bin directory is added
+      # to PATH for the action below; the `windows` and `windows-tests` jobs in
+      # verify.yml carry the identical step.
+      - name: Ensure unzip for the tool install
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null; then
+            choco install unzip -y --no-progress
+            echo "C:/ProgramData/chocolatey/bin" >> "$GITHUB_PATH"
+          fi
+          unzip -v >/dev/null || { echo "unzip is still missing" >&2; exit 1; }
       # taiki-e/install-action@v2
       - name: Install cargo-deny and cargo-audit
         uses: taiki-e/install-action@ba47c86ac325773530516bb756137ac718732518
