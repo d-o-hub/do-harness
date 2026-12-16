@@ -5991,6 +5991,7 @@
       "args": [],
       "subcommands": [
         "sync",
+        "init",
         "links",
         "examples",
         "pins"
@@ -6036,6 +6037,15 @@
           "index": null
         }
       ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "docs init",
+      "about": "Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten",
+      "usage": "do-harness docs init [OPTIONS]",
+      "aliases": [],
+      "args": [],
       "subcommands": [],
       "invocable": true
     },

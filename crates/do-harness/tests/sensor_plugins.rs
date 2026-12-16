@@ -213,3 +213,134 @@ fn the_cli_resolves_the_checked_in_ruff_manifest_to_the_documented_argv() {
         assert_eq!(recorded, entries[1..]);
     }
 }
+
+/// A manifest that names a tool nobody installed must fail the run, never report
+/// a green sensor that measured nothing (#575).
+#[test]
+fn a_missing_plugin_executable_never_yields_a_pass() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    std::fs::write(root.join("do-harness.toml"), PLUGIN_CONFIG).unwrap();
+    manifest(root, "do-harness-tool-that-is-not-installed-9f2c");
+    git(root, &["init", "-q"]);
+    git(root, &["add", "--all"]);
+    git(root, &["commit", "-qm", "test: uninstalled sensor"]);
+
+    let (code, stdout, stderr) =
+        run(harness(root).args(["verify", "--set", "verification", "--strict"]));
+    assert_ne!(
+        code,
+        Some(0),
+        "an unrunnable sensor must not pass: {stdout}\n{stderr}"
+    );
+    assert!(
+        stderr.contains("do-harness-tool-that-is-not-installed-9f2c"),
+        "the failure names the missing program: {stdout}\n{stderr}"
+    );
+}
+
+/// The sensor's identity is its resolved `argv`, so editing the manifest
+/// invalidates saved evidence while replacing the program at the same path does
+/// not. The second half is the documented limitation, pinned here so a future
+/// change to it is a deliberate decision rather than a surprise (#575).
+#[cfg(unix)]
+#[test]
+fn replacing_the_program_at_the_same_path_invalidates_evidence() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let tools = tempfile::tempdir().unwrap();
+    let tool = tools.path().join("lint-tool");
+    std::fs::write(&tool, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(root.join("do-harness.toml"), PLUGIN_CONFIG).unwrap();
+    std::fs::write(
+        root.join("sensor-plugin.toml"),
+        format!(
+            "schema-version = 1\n[[plugins]]\nname = 'example.lint'\nargv = ['{}']\n",
+            tool.display()
+        ),
+    )
+    .unwrap();
+    git(root, &["init", "-q"]);
+    git(root, &["add", "--all"]);
+    git(root, &["commit", "-qm", "test: installed sensor"]);
+
+    let (code, stdout, stderr) =
+        run(harness(root).args(["verify", "--set", "verification", "--strict"]));
+    assert_eq!(code, Some(0), "{stdout}\n{stderr}");
+
+    let status = |_label: &str| {
+        let (code, stdout, stderr) =
+            run(harness(root).args(["status", "--set", "verification", "--format", "json"]));
+        let value: serde_json::Value =
+            serde_json::from_str(&stdout).unwrap_or(serde_json::Value::Null);
+        (
+            code,
+            value["state"].as_str().unwrap_or_default().to_owned(),
+            stderr,
+        )
+    };
+    let (code, state, stderr) = status("after the run");
+    assert_eq!((code, state.as_str()), (Some(0), "green"), "{stderr}");
+
+    std::fs::write(&tool, "#!/bin/sh\nexit 1\n").unwrap();
+    let (code, state, _) = status("after replacing the program in place");
+    assert_eq!(
+        state, "stale",
+        "the program's bytes are part of the input manifest, so a same-path replacement is caught"
+    );
+    assert_eq!(code, Some(1), "stale evidence is not a pass");
+
+    let (code, stdout, stderr) =
+        run(harness(root).args(["verify", "--set", "verification", "--strict"]));
+    assert_eq!(
+        code,
+        Some(1),
+        "the replaced program now fails: {stdout}\n{stderr}"
+    );
+}
+
+/// A program resolved through `PATH` is fingerprinted too: the sensor records
+/// the resolved executable's bytes, so an upgrade in place cannot silently reuse
+/// evidence (#575).
+#[cfg(unix)]
+#[test]
+fn replacing_a_path_resolved_program_invalidates_evidence() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let tools = tempfile::tempdir().unwrap();
+    let tool = tools.path().join("lint-tool-on-path");
+    std::fs::write(&tool, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(root.join("do-harness.toml"), PLUGIN_CONFIG).unwrap();
+    manifest(root, "lint-tool-on-path");
+    git(root, &["init", "-q"]);
+    git(root, &["add", "--all"]);
+    git(root, &["commit", "-qm", "test: installed sensor"]);
+
+    let mut search = std::ffi::OsString::from(tools.path());
+    search.push(":");
+    search.push(std::env::var_os("PATH").unwrap_or_default());
+
+    let mut verify = harness(root);
+    verify.env("PATH", &search);
+    let (code, stdout, stderr) = run(verify.args(["verify", "--set", "verification", "--strict"]));
+    assert_eq!(
+        code,
+        Some(0),
+        "the PATH-resolved program runs: {stdout}\n{stderr}"
+    );
+
+    std::fs::write(&tool, "#!/bin/sh\nexit 1\n").unwrap();
+    let mut status = harness(root);
+    status.env("PATH", &search);
+    let (code, stdout, stderr) =
+        run(status.args(["status", "--set", "verification", "--format", "json"]));
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap_or(serde_json::Value::Null);
+    assert_eq!(value["state"], "stale", "{stdout}\n{stderr}");
+    assert_eq!(code, Some(1), "stale evidence is not a pass");
+}

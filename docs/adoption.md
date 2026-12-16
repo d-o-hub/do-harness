@@ -175,6 +175,15 @@ without `--force`, and existing application source is never touched. Note that p
 prose specifies behavioral expectations and human approval boundaries, but does not claim
 technical runtime enforcement over tool execution. The run ends with
 `Initial verification: GREEN | INCOMPLETE | RED | VACUOUS`; RED exits non-zero.
+
+The documentation contract is bootstrapped separately, because it is about the
+repository's own reference documents rather than its sensors: `do-harness docs
+init` renders `docs/cli.md` with one marker pair per command, appends the README
+`cli-commands` region when it is absent, writes
+`tests/fixtures/cli-contract.json`, and starts `docs/contracts.toml` from the
+Markdown the repository already tracks. It never rewrites a file that exists, so
+it is safe to re-run; the details are in
+[documentation-contract.md](documentation-contract.md).
 `INCOMPLETE` means every generated sensor passed but a core one (`fmt`,
 `check`, `clippy`, `test`) was omitted for missing tooling — for example
 `clippy` without the clippy component — so the pass is not full evidence.
@@ -643,8 +652,24 @@ referenced tool before running verification and review the manifest as part of
 trusted repository configuration. Manifest changes invalidate saved evidence
 for the sensors that use it.
 
+Two versions are in play and only one of them is declarative.
+`schema-version` describes the manifest layout this binary can read: an unknown
+version, an unknown field, a duplicated `name`, an empty `argv` or an entry that
+carries both `plugin` and `argv` fails while the configuration loads, before any
+sensor runs. The *executable* version is not part of the manifest — a manifest
+pins a command line, not a version — but its bytes are fingerprinted, so
+replacing the program (in place, or as the one `PATH` resolves) invalidates the
+saved evidence of every sensor that uses it. What evidence cannot tell you is
+which release those bytes were: keep the version visible where the pin lives — a
+locked dev-dependency, a container digest, or a `--version` run as its own
+sensor. See [sensor execution](sensor-execution.md#manifest-schema-versus-executable-version)
+for the full contract.
+
 Existing inline sensor configurations continue to load as written. A
 configuration using `plugin` requires a CLI that supports installed sensors.
+The manifest is the distribution channel for an independently installed sensor:
+no separate binding crate is published, because the command protocol needs
+nothing from Rust beyond the process it already spawns.
 
 ## Web pack configuration
 

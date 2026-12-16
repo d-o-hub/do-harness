@@ -2073,7 +2073,7 @@ unregistered `--worktree`.
 <!-- BEGIN GENERATED: cli-contract docs -->
 `do-harness docs [OPTIONS] <COMMAND>`
 
-Subcommands: `sync`, `links`, `examples`, `pins`.
+Subcommands: `sync`, `init`, `links`, `examples`, `pins`.
 <!-- END GENERATED: cli-contract docs -->
 The generated documentation gate. The `docs-sync` sensor runs
 `do-harness docs sync --check`, so an adopter on any host measures the same
@@ -2101,6 +2101,25 @@ inserts or deletes a marker pair, so a new or retired command needs its markers
 added or removed by hand first. `DO_HARNESS_DOCS_WRITE=1` still selects write
 mode for the maintenance test that `scripts/docs.py sync --write` launches, so
 the legacy entry point keeps working unchanged.
+
+#### `docs init`
+<!-- BEGIN GENERATED: cli-contract docs init -->
+`do-harness docs init [OPTIONS]`
+<!-- END GENERATED: cli-contract docs init -->
+Bootstrap the documentation contract for a repository that does not have one.
+Every artifact is rendered from the CLI definitions: `docs/cli.md` with the
+global-options block and one marker pair per visible command path, the README
+`cli-commands` region (appended as a `## Command reference` section when the
+README has none), the rendered `tests/fixtures/cli-contract.json`, and a starter
+`docs/contracts.toml` with one rule per directory that holds tracked Markdown,
+classified by convention and carrying its reason.
+
+Nothing is overwritten: an artifact that already exists is left exactly as it is
+and reported as kept, so the command is safe to re-run. The run ends with the
+ordinary sync verdict, so an existing `docs/cli.md` whose marker pairs are
+incomplete is named — with the region that is missing — instead of mangled.
+Exit `0` when the artifacts are in place and the documentation is in sync, `1`
+when a structural gap remains, `2` when writing is refused because `CI` is set.
 
 ### `release`
 <!-- BEGIN GENERATED: cli-contract release -->

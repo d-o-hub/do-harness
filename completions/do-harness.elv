@@ -1887,6 +1887,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+            cand init 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten'
             cand links 'Check that every maintained document''s local links and anchors resolve'
             cand examples 'Verify every documented example against its fixture contract'
             cand pins 'Check that every documented install pin matches the workspace version'
@@ -1898,6 +1899,18 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
             cand --check 'Compare and report; the default, and the sensor''s mode'
             cand --write 'Rewrite the out-of-date blocks in place, then re-verify. Refused while `CI` is set; never inserts or deletes a marker pair'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;docs;init'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand --dry-run 'Dry run without side effects'
@@ -1948,12 +1961,15 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;docs;help'= {
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+            cand init 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten'
             cand links 'Check that every maintained document''s local links and anchors resolve'
             cand examples 'Verify every documented example against its fixture contract'
             cand pins 'Check that every documented install pin matches the workspace version'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;docs;help;sync'= {
+        }
+        &'do-harness;docs;help;init'= {
         }
         &'do-harness;docs;help;links'= {
         }
@@ -2633,11 +2649,14 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;help;docs'= {
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'
+            cand init 'Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten'
             cand links 'Check that every maintained document''s local links and anchors resolve'
             cand examples 'Verify every documented example against its fixture contract'
             cand pins 'Check that every documented install pin matches the workspace version'
         }
         &'do-harness;help;docs;sync'= {
+        }
+        &'do-harness;help;docs;init'= {
         }
         &'do-harness;help;docs;links'= {
         }

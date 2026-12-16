@@ -16,6 +16,11 @@ pub enum DocsAction {
         #[arg(long)]
         write: bool,
     },
+    /// Create the documentation contract an adopting repository does not have:
+    /// `docs/cli.md` with a marker pair per generated block, the README
+    /// `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`,
+    /// and a starter `docs/contracts.toml`. Existing files are never rewritten.
+    Init,
     /// Check that every maintained document's local links and anchors resolve.
     Links {
         /// Policy file (default: `docs/contracts.toml`).
