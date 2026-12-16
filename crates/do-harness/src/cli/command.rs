@@ -263,7 +263,7 @@ pub enum Command {
         /// no negative out-of-scope case).
         #[arg(long)]
         strict_fixtures: bool,
-        /// Number of repeated trials to run for evaluation (default: 1).
+        /// Repeated trials per eval arm, each in a fresh sandbox (default: 1).
         #[arg(long, default_value_t = 1, value_name = "N")]
         trials: usize,
     },

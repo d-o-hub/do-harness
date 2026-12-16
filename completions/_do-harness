@@ -1627,7 +1627,7 @@ json\:"Machine-readable JSON output"))' \
 '--approver=[Approver identity recorded with \`--bless\` (defaults to \`DO_HARNESS_APPROVER\` or the git user email)]:NAME:_default' \
 '--agent-cmd=[Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in \`\$DO_HARNESS_PROMPT\` and on stdin. Captured output is redacted and bounded; stdout is saved to \`agent_stdout.txt\` for assertions]:COMMAND:_default' \
 '--agent-timeout=[Kill an agent run after this many seconds]:SECS:_default' \
-'--trials=[Number of repeated trials to run for evaluation (default\: 1)]:N:_default' \
+'--trials=[Repeated trials per eval arm, each in a fresh sandbox (default\: 1)]:N:_default' \
 '--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
 '--config=[Explicit path to do-harness.toml]:FILE:_files' \
 '--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \

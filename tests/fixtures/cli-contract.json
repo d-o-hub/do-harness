@@ -4028,7 +4028,7 @@
             "1"
           ],
           "possible_values": [],
-          "help": "Number of repeated trials to run for evaluation (default: 1)",
+          "help": "Repeated trials per eval arm, each in a fresh sandbox (default: 1)",
           "index": null
         }
       ],

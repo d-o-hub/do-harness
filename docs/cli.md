@@ -1006,7 +1006,7 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--agent-cmd <COMMAND>` | no | — | — | Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions |
 | `--agent-timeout <SECS>` | no | `600` | — | Kill an agent run after this many seconds |
 | `--strict-fixtures` | no | — | — | Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case) |
-| `--trials <N>` | no | `1` | — | Number of repeated trials to run for evaluation (default: 1) |
+| `--trials <N>` | no | `1` | — | Repeated trials per eval arm, each in a fresh sandbox (default: 1) |
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.
 
@@ -1046,10 +1046,16 @@ Skill structure validation and evaluation benchmark runner.
 - `--strict-fixtures`: Fail skills whose fixture has dataset-quality gaps
   (no cases, an ungraded case, or no negative out-of-scope case). CI runs
   this so thin datasets cannot silently return.
-- `--trials <N>`: Number of repeated evaluation trials to execute (default 1).
-  Each trial runs sequentially in a fresh, isolated sandbox to measure per-case
-  variability without cross-trial contamination; pass rates remain
-  assertion-weighted across all trials.
+- `--trials <N>`: Number of repeated trials per arm (default 1). Both the
+  deterministic walkthrough arm and the `--agent-cmd` arm execute every
+  requested trial sequentially in a fresh, isolated sandbox, so one observation
+  is never reported as several and the pass rate stays assertion-weighted
+  across real trials. The report separates the count it was asked for from the
+  work that happened: `trials` is the number of completed trials, and
+  `trials_requested`/`trials_attempted` name the rest. The text line prints
+  `trials=<completed>/<requested>` whenever more than one trial was requested.
+  `--bless` refuses a run that completed fewer trials than it requested, so an
+  interrupted or partial run can never raise a blessed floor.
 - `--list-skills`: List discovered skills under `.agents/skills`.
 - `--fail-fast`: Halt evaluation on first failing skill.
 - `--dry-run`: Perform dry-run evaluation without updating state.
@@ -1061,7 +1067,10 @@ Skill structure validation and evaluation benchmark runner.
   can tell a failed check from a fixture that never parsed, plus `lift_state`
   (`measured`, `disabled`, `missing`, `contaminated`, `invalid`, or
   `not_applicable`) and `lift_reason`, so a nullable `lift` is never read as a
-  pass.
+  pass. Trial accounting is reported per arm for the same reason:
+  `trials`/`trials_requested`/`trials_attempted` for the with-skill arm, and
+  `without_trials`/`without_trials_requested`/`without_trials_attempted` for the
+  without-skill baseline.
 
 **Required-evidence precedence.** A blessed floor is a gate, not a hint. When a
 pass-rate floor exists and the run graded nothing, the run fails `BAR-MISS`

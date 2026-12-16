@@ -7,7 +7,6 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use do_harness_types::EvalMode;
 
-use crate::eval_sandbox::Sandbox;
 use crate::report::Format;
 
 use super::EvalOpts;
@@ -15,9 +14,10 @@ use super::agent::{AgentSpec, check_skill_agent};
 use super::bless::bless_skill;
 use super::fixture::{AgentMode, fixture_diagnostics};
 use super::grading::{
-    GateOutcome, LiftState, check_skill, check_skill_without, gate_and_parse, lift_floor_miss,
-    load_evals, report_from_outcome, skill_words,
+    GateOutcome, LiftState, gate_and_parse, lift_floor_miss, load_evals, report_from_outcome,
+    skill_words,
 };
+use super::trials::{check_skill_trials, check_skill_without_trials};
 
 /// Runs the skill-eval benchmark for skills under `.agents/skills`.
 #[allow(clippy::too_many_lines)]
@@ -133,42 +133,37 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             continue;
         }
 
+        let gate_script = skills_root
+            .join("skill-creator")
+            .join("scripts")
+            .join("quick_validate.py");
+
         let mut report = if let Some(spec) = &agent_spec {
-            let gate_script = skills_root
-                .join("skill-creator")
-                .join("scripts")
-                .join("quick_validate.py");
             match gate_and_parse(&entry, &name, &gate_script).await? {
                 GateOutcome::Ready { structure, evals } => {
-                    let outcome =
+                    let (outcome, counts) =
                         check_skill_agent(root, &entry, &name, &evals, spec, false, trials).await?;
-                    report_from_outcome(
+                    let mut report = report_from_outcome(
                         &name,
                         &structure,
                         outcome,
                         skill_words(&entry),
                         fixture_diagnostics(&evals, AgentMode::Agent),
-                    )
+                    );
+                    report.trials = counts;
+                    report
                 }
                 GateOutcome::Failed(report)
                 | GateOutcome::NoEvals(report)
                 | GateOutcome::InvalidEvals(report) => report,
             }
         } else {
-            let sandbox = Sandbox::for_skill(root, &entry, &name)?;
-            let report = check_skill(
-                sandbox.root(),
-                sandbox.root().join(".agents/skills").join(&name).as_path(),
-                &name,
-                &sandbox.gate_script(),
-            )
-            .await?;
-            drop(sandbox);
+            let (report, _counts) =
+                check_skill_trials(root, &entry, &name, &gate_script, trials).await?;
             report
         };
 
         report.mode = mode;
-        report.trials = trials;
         report.lift_state = if no_lift {
             LiftState::Disabled
         } else if report.gate_failed || report.evals_invalid || report.pass_rate.is_none() {
@@ -186,56 +181,55 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     None => Err(anyhow::anyhow!("evals vanished for '{name}'")),
                 }
             } else {
-                let bare = Sandbox::for_skill(root, &entry, &name)?;
-                bare.strip_guidance(&name)?;
-                let bare_dir = bare.root().join(".agents/skills").join(&name);
-                let result = check_skill_without(bare.root(), &bare_dir).await;
-                // The walkthrough may have regenerated the guidance it was
-                // supposed to run without (e.g. `do-harness init` re-scaffolding
-                // SKILL.md). Such a baseline grades a copy of the guidance, so
-                // its score cannot be subtracted meaningfully.
-                contaminated = bare.guidance_present(&name);
-                drop(bare);
-                result
+                // Each trial strips its own fresh sandbox. A sandbox that
+                // regenerated the guidance it was stripped of (e.g. `do-harness
+                // init` re-scaffolding SKILL.md) grades a copy of the guidance,
+                // which makes the whole baseline unusable, not just that trial.
+                check_skill_without_trials(root, &entry, &name, trials)
+                    .await
+                    .map(|baseline| {
+                        contaminated = baseline.contaminated;
+                        (baseline.outcome, baseline.counts)
+                    })
             };
             match baseline {
-                Ok(baseline) if contaminated => {
+                Ok((baseline, counts)) => {
+                    report.without_trials = counts;
                     report.without_graded = baseline.graded;
                     report.without_passed = baseline.passed;
                     report.without_pass_rate = baseline.pass_rate;
-                    eprintln!(
-                        "warning: skill '{name}' baseline regenerated its guidance \
-                         (SKILL.md/references reappeared during the without-skill run); \
-                         lift is not measurable and is reported as n/a"
-                    );
-                    report.lift_contaminated = true;
-                    report.lift_state = LiftState::Contaminated;
-                    report.lift_reason =
-                        Some("without-skill baseline regenerated its guidance".to_owned());
-                }
-                Ok(baseline) => {
-                    report.without_graded = baseline.graded;
-                    report.without_passed = baseline.passed;
-                    report.without_pass_rate = baseline.pass_rate;
-                    if let (Some(with), Some(without)) = (report.pass_rate, baseline.pass_rate) {
-                        report.lift = Some(with - without);
-                        report.lift_state = LiftState::Measured;
+                    if contaminated {
+                        eprintln!(
+                            "warning: skill '{name}' baseline regenerated its guidance \
+                             (SKILL.md/references reappeared during the without-skill run); \
+                             lift is not measurable and is reported as n/a"
+                        );
+                        report.lift_contaminated = true;
+                        report.lift_state = LiftState::Contaminated;
+                        report.lift_reason =
+                            Some("without-skill baseline regenerated its guidance".to_owned());
                     } else {
-                        report.lift_reason = Some(if baseline.graded == 0 {
-                            "without-skill baseline graded zero assertions".to_owned()
+                        if let (Some(with), Some(without)) = (report.pass_rate, baseline.pass_rate)
+                        {
+                            report.lift = Some(with - without);
+                            report.lift_state = LiftState::Measured;
                         } else {
-                            "without-skill baseline pass rate unavailable".to_owned()
-                        });
-                    }
-                    let without_by_dim: std::collections::HashMap<_, _> = baseline
-                        .dims
-                        .into_iter()
-                        .map(|d| (d.dim, d.passed))
-                        .collect();
-                    // A dimension missing from the baseline graded nothing
-                    // there, so its baseline stays unmeasured (None).
-                    for dim in &mut report.dims {
-                        dim.without_passed = without_by_dim.get(&dim.dim).copied();
+                            report.lift_reason = Some(if baseline.graded == 0 {
+                                "without-skill baseline graded zero assertions".to_owned()
+                            } else {
+                                "without-skill baseline pass rate unavailable".to_owned()
+                            });
+                        }
+                        let without_by_dim: std::collections::HashMap<_, _> = baseline
+                            .dims
+                            .into_iter()
+                            .map(|d| (d.dim, d.passed))
+                            .collect();
+                        // A dimension missing from the baseline graded nothing
+                        // there, so its baseline stays unmeasured (None).
+                        for dim in &mut report.dims {
+                            dim.without_passed = without_by_dim.get(&dim.dim).copied();
+                        }
                     }
                 }
                 Err(err) => {
@@ -398,8 +392,11 @@ fn finish_line(report: &mut super::grading::SkillReport, mode: EvalMode) {
     } else {
         "warn"
     };
-    let trials_suffix = if report.trials > 1 {
-        format!(" trials={}", report.trials)
+    // Reported as completed/requested so a shortfall is visible in the same
+    // line a maintainer already reads: one observation can never print as N.
+    let trials = report.trials;
+    let trials_suffix = if trials.requested > 1 || !trials.complete() {
+        format!(" trials={}/{}", trials.completed, trials.requested)
     } else {
         String::new()
     };
@@ -420,7 +417,12 @@ pub(super) fn report_json(
         "mode": mode.as_str(),
         "line": report.line,
         "pass_rate": report.pass_rate,
-        "trials": report.trials,
+        "trials": report.trials.completed,
+        "trials_requested": report.trials.requested,
+        "trials_attempted": report.trials.attempted,
+        "without_trials": report.without_trials.completed,
+        "without_trials_requested": report.without_trials.requested,
+        "without_trials_attempted": report.without_trials.attempted,
         "graded": report.graded,
         "passed": report.passed,
         "gate_failed": report.gate_failed,
