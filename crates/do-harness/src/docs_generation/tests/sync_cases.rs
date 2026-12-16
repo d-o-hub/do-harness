@@ -27,6 +27,41 @@ fn fresh_fixture_is_clean() {
 }
 
 #[test]
+fn a_missing_contract_fixture_is_fixable_and_apply_creates_it() {
+    let contract = build();
+    let dir = fixture_repo(&contract);
+    let fixture = dir.path().join(sync::CONTRACT_FILE);
+    fs::remove_dir_all(fixture.parent().expect("fixture parent")).expect("removed fixture dir");
+
+    let report = sync::check_contract(dir.path(), &contract);
+    assert!(
+        matches!(
+            report.issues.as_slice(),
+            [Issue::MissingGeneratedFile { file, .. }] if file == sync::CONTRACT_FILE
+        ),
+        "{}",
+        report.message()
+    );
+    assert!(report.message().contains("repair:"), "{}", report.message());
+    assert!(
+        !report.message().contains("marker pair"),
+        "a generated file is not a marker problem: {}",
+        report.message()
+    );
+
+    let changed = report
+        .apply(dir.path())
+        .expect("a missing generated file is fixable");
+    assert_eq!(changed, [sync::CONTRACT_FILE.to_string()]);
+    assert!(
+        fixture.exists(),
+        "the fixture, and its directory, now exist"
+    );
+    let clean = sync::check_contract(dir.path(), &contract);
+    assert!(clean.is_clean(), "{}", clean.message());
+}
+
+#[test]
 fn removing_a_readme_row_is_a_fixable_diff_that_apply_repairs() {
     let contract = build();
     let dir = fixture_repo(&contract);
@@ -150,13 +185,20 @@ fn missing_files_and_malformed_markers_are_reported() {
             _ => None,
         })
         .collect();
-    assert_eq!(
-        missing,
-        [
-            sync::README_FILE,
-            sync::CLI_REFERENCE_FILE,
-            sync::CONTRACT_FILE
-        ]
+    assert_eq!(missing, [sync::README_FILE, sync::CLI_REFERENCE_FILE]);
+    let generated: Vec<&str> = report
+        .issues
+        .iter()
+        .filter_map(|issue| match issue {
+            Issue::MissingGeneratedFile { file, .. } => Some(file.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(generated, [sync::CONTRACT_FILE]);
+    assert!(
+        report.message().contains("missing generated file"),
+        "{}",
+        report.message()
     );
 
     let dir = tempfile::tempdir().expect("tempdir");

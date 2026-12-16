@@ -33,6 +33,13 @@ with `--bin-dir <DIR>` or `DO_HARNESS_INSTALL_DIR`; pin with `--version` or
 detect corruption, not a compromised origin; verify them out of band when that
 matters.
 
+Each download is retried within a bounded budget — three attempts with a
+doubling backoff — so a transient failure during `curl | sh` does not kill the
+install for a one-liner caller who has no wrapper to retry for it.
+`DO_HARNESS_INSTALL_ATTEMPTS` and `DO_HARNESS_INSTALL_BACKOFF` change the
+budget, and a retry never weakens the checksum guard: it runs once, on the
+artifact the last attempt produced, and a mismatch still stops before install.
+
 Supported platforms: Linux x86_64/aarch64 (static musl), macOS x86_64/arm64,
 and Windows x86_64. **Windows npm installs download the release binary on
 first run** — see below.
