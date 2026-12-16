@@ -13,6 +13,7 @@
 //! failed), and 2 (usage/config errors).
 
 pub mod audit;
+pub mod ci_workflow_costs;
 pub mod commitlint;
 pub mod deps;
 pub mod magic_numbers;
@@ -33,6 +34,11 @@ pub fn run(root: &std::path::Path, action: crate::cli::HelpersAction) -> Result<
             range,
         } => commitlint::run(root, message.as_deref(), count, range.as_deref()),
         HelpersAction::Deps => deps::run(root),
+        HelpersAction::CiWorkflowCosts {
+            baseline,
+            format,
+            check,
+        } => ci_workflow_costs::run(root, baseline.as_ref(), format, check),
         HelpersAction::Audit { args } => audit::run(root, &args),
         HelpersAction::MagicNumbers { limit } => magic_numbers::run(root, limit),
         HelpersAction::Privacy => privacy::run(root),

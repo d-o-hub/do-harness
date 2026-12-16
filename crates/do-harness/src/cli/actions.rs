@@ -394,6 +394,20 @@ pub enum HelpersAction {
     },
     /// Dependency-direction and cargo-deny gate (deps sensor).
     Deps,
+    /// Machine-readable CI workflow cost report and baseline validity check
+    /// (ci-workflow-costs sensor).
+    CiWorkflowCosts {
+        /// Baseline metrics dataset (default:
+        /// `plans/ci-workflow-costs.json` under the workspace root).
+        #[arg(long, value_hint = ValueHint::FilePath, value_name = "FILE")]
+        baseline: Option<PathBuf>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Validate the dataset and print the verdict instead of the report.
+        #[arg(long)]
+        check: bool,
+    },
     /// `RustSec` advisory scan via cargo-audit (audit sensor).
     Audit {
         /// Extra arguments passed through to cargo audit.

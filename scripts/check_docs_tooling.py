@@ -56,7 +56,6 @@ def run_suites() -> list[str]:
             "scripts/test_doc_tools.py",
             "scripts/tests/test_examples.py",
             "scripts/tests/test_doc_impact.py",
-            "scripts/tests/test_ci_workflow_costs.py",
             "scripts/tests/test_docs_review_benchmark.py",
         ],
         cwd=ROOT,

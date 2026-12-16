@@ -1800,7 +1800,7 @@ the tool cannot make compile are refused with a reason.
 <!-- BEGIN GENERATED: cli-contract helpers -->
 `do-harness helpers [OPTIONS] <COMMAND>`
 
-Subcommands: `commitlint`, `deps`, `audit`, `privacy`, `promotions`, `untrusted-ingest`, `repo-links`, `magic-numbers`.
+Subcommands: `commitlint`, `deps`, `ci-workflow-costs`, `audit`, `privacy`, `promotions`, `untrusted-ingest`, `repo-links`, `magic-numbers`.
 <!-- END GENERATED: cli-contract helpers -->
 Run the shipped helper sensors natively (commitlint/deps/audit/magic-numbers).
 Pure-Rust subcommands; the commitlint/deps/audit POSIX shell scripts remain as
@@ -1824,6 +1824,24 @@ Enforce conventional commits with lowercase subjects (commitlint sensor).
 `do-harness helpers deps [OPTIONS]`
 <!-- END GENERATED: cli-contract helpers deps -->
 Dependency-direction and cargo-deny gate (deps sensor).
+
+#### `helpers ci-workflow-costs`
+<!-- BEGIN GENERATED: cli-contract helpers ci-workflow-costs -->
+`do-harness helpers ci-workflow-costs [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--baseline <FILE>` | no | — | — | Baseline metrics dataset (default: `plans/ci-workflow-costs.json` under the workspace root) |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--check` | no | — | — | Validate the dataset and print the verdict instead of the report |
+<!-- END GENERATED: cli-contract helpers ci-workflow-costs -->
+Machine-readable CI workflow cost report and baseline validity check
+(ci-workflow-costs sensor). It reads the recorded dataset
+(`plans/ci-workflow-costs.json` by default) and computes every number from it,
+so it needs no clock, network, runner state, or POSIX shell: `--format json`
+serves a caller that parses, and `--check` prints the sensor verdict instead of
+the report. A missing or incomplete dataset fails closed, and so does a
+negative saving — the projection never hides a broken baseline.
 
 #### `helpers audit`
 <!-- BEGIN GENERATED: cli-contract helpers audit -->

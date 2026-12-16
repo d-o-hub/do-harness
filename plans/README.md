@@ -22,7 +22,7 @@ holds three kinds of file, and only the first kind is a live contract:
 | `methods.json` | `do-harness task add --method`, the HTN runtime | Silent fallback: `methods.rs` uses the embedded catalog, so a local edit disappears |
 | `baselines.json` | `verify --record`'s `FINDINGS: <n>` ratchet | Silent fallback: `Baselines::load` returns the default, so the ratchet stops ratcheting |
 | `dora.json` | `do-harness dora` | Fail closed: `dora::policy::load` errors naming the path |
-| `ci-workflow-costs.json` | `scripts/ci-workflow-costs.sh` | Fail closed: `FileNotFoundError` |
+| `ci-workflow-costs.json` | `do-harness helpers ci-workflow-costs` | Fail closed: a missing dataset is a failure |
 | `pr-merge-policy.toml` | `do-harness pr` readiness checks | Reports `UNKNOWN`, never a pass |
 
 A rename here is not a move, it is a change in gate strength, and which way it
