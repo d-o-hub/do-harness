@@ -1664,6 +1664,7 @@ prints the block without writing.
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 | `--warn` | no | — | — | Show only files at or above the 450-line decomposition threshold |
 | `--strict` | no | — | — | Fail (exit 1) when any measured file exceeds the 500-line ceiling, or when the resolved scope matches no file at all. This is the gate the `loc` sensor runs; without it the command only reports |
+| `--test-globs <GLOB>` (repeatable) | no | — | — | Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file |
 | `[PATH]` (repeatable) | no | — | — | Files or directories to measure (default: scan workspace roots) |
 <!-- END GENERATED: cli-contract loc -->
 Report line-of-code state against the 500-line invariant: one line per file with
@@ -1677,7 +1678,19 @@ threshold, `FAIL` above the ceiling), and the code/test split when an inline
 - `--warn`: Show only files at or above the decomposition threshold.
 - `--strict`: Exit 1 when any measured file exceeds the ceiling, or when the
   resolved scope matches no file at all (the sensor gate).
+- `--test-globs <GLOB>`: Files the ceiling does not gate. Defaults to the
+  conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`,
+  `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured
+  file. A measured test file is reported with the `TEST` band and is never
+  counted in `FINDINGS` or in the `--strict` verdict, because the 500-line
+  ceiling applies to production sources.
 - `--format <Format>`: Output format (`text` or `json`).
+
+A Rust default scope also understands a Cargo workspace: with no explicit scope
+the roots come from the root `Cargo.toml`'s `[workspace] members` (a `*` inside
+a member path expands to the directories that exist), so a tree whose members
+live at the top level (`memory-core/src`, `memory-cli/src`, …) is measured
+instead of reporting an empty scan.
 
 Source discovery resolves from four sources, first match winning: the `--dir`
 and `--ext` flags, the `[loc]` table, the `loc` sensor's `argv`, then the

@@ -347,6 +347,12 @@ pub struct LocArgs {
     /// `loc` sensor runs; without it the command only reports.
     #[arg(long)]
     pub strict: bool,
+    /// Glob for a file the ceiling does not gate (repeatable or
+    /// comma-separated). Defaults to the conventional test paths (`tests/**`,
+    /// `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an
+    /// empty value to gate every measured file.
+    #[arg(long = "test-globs", value_name = "GLOB", action = ArgAction::Append)]
+    pub test_globs: Vec<String>,
     /// Files or directories to measure (default: scan workspace roots).
     #[arg(value_hint = ValueHint::AnyPath, value_name = "PATH")]
     pub paths: Vec<PathBuf>,

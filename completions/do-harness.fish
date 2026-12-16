@@ -768,6 +768,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l dir -d 'Sc
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l ext -d 'Scan extension (repeatable or comma-separated, e.g. rs, ts, tsx)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
+complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l test-globs -d 'Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand loc" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F

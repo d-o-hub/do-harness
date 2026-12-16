@@ -1077,6 +1077,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --dir 'Scan directory, relative to workspace root (repeatable or comma-separated)'
             cand --ext 'Scan extension (repeatable or comma-separated, e.g. rs, ts, tsx)'
             cand --format 'Output format'
+            cand --test-globs 'Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'

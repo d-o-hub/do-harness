@@ -3461,6 +3461,22 @@
           "index": null
         },
         {
+          "id": "test_globs",
+          "kind": "option",
+          "short": null,
+          "long": "test-globs",
+          "value_names": [
+            "GLOB"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Glob for a file the ceiling does not gate (repeatable or comma-separated). Defaults to the conventional test paths (`tests/**`, `**/tests/**`, `**/*_test.*`, `**/*_tests.*`, `**/tests.*`); pass an empty value to gate every measured file",
+          "index": null
+        },
+        {
           "id": "paths",
           "kind": "positional",
           "short": null,

@@ -6717,7 +6717,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__loc)
-            opts="-q -h -V --dir --ext --format --warn --strict --root --config --quiet --output --dry-run --help --version"
+            opts="-q -h -V --dir --ext --format --warn --strict --test-globs --root --config --quiet --output --dry-run --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -6733,6 +6733,10 @@ _do__harness() {
                     ;;
                 --format)
                     COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
+                --test-globs)
+                    COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
                 --root)

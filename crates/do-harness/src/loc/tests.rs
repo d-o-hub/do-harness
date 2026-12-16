@@ -316,3 +316,123 @@ fn the_gate_verdict_covers_over_limit_empty_and_report_only_runs() {
         "an empty scan is a report for the query, not an error"
     );
 }
+
+#[test]
+fn a_cargo_workspace_supplies_the_default_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"memory-core\", \"memory-cli\", \"crates/*\"]\n",
+    )
+    .unwrap();
+    for member in ["memory-core", "memory-cli", "crates/tooling"] {
+        std::fs::create_dir_all(root.join(member).join("src")).unwrap();
+        std::fs::write(root.join(member).join("src/lib.rs"), "fn a() {}\n").unwrap();
+    }
+    let scope = LocScope::resolve(root, None, &[], &[]);
+    assert_eq!(
+        scope.roots,
+        ["crates/tooling", "memory-cli", "memory-core"],
+        "member directories, with `*` expanded"
+    );
+    let measured = scan(root, &scope).unwrap();
+    assert_eq!(measured.len(), 3, "{measured:?}");
+}
+
+#[test]
+fn a_non_workspace_keeps_the_language_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    let scope = LocScope::resolve(dir.path(), None, &[], &[]);
+    assert_eq!(scope.roots, ["src", "crates"]);
+}
+
+#[test]
+fn conventional_test_paths_are_not_gated() {
+    let matchers = test_matchers(&[]);
+    for path in [
+        "tests/e2e/cli.rs",
+        "memory-core/src/tests.rs",
+        "memory-core/src/reward/tests.rs",
+        "src/parser_tests.rs",
+        "src/parser_test.rs",
+    ] {
+        assert!(
+            matchers.iter().any(|matcher| matcher.is_match(path)),
+            "{path} must classify as a test file"
+        );
+    }
+    for path in [
+        "src/lib.rs",
+        "crates/app/src/main.rs",
+        "tests.rs".replace("tests.rs", "src/contests.rs").as_str(),
+    ] {
+        assert!(
+            !matchers.iter().any(|matcher| matcher.is_match(path)),
+            "{path} must stay in the gate"
+        );
+    }
+}
+
+#[test]
+fn an_explicit_test_glob_replaces_the_defaults_and_empty_disables_them() {
+    let narrow = test_matchers(&[String::from("**/fixtures/**")]);
+    assert!(
+        narrow
+            .iter()
+            .any(|matcher| matcher.is_match("a/fixtures/big.rs"))
+    );
+    assert!(
+        !narrow
+            .iter()
+            .any(|matcher| matcher.is_match("tests/e2e/cli.rs"))
+    );
+    assert!(
+        test_matchers(&[String::new()]).is_empty(),
+        "an empty --test-globs gates every file"
+    );
+}
+
+#[test]
+fn a_workspace_member_is_discovered_and_only_its_code_file_is_gated() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("memory-core/src")).unwrap();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"memory-core\"]\n",
+    )
+    .unwrap();
+    let big: String = (0..MAX_LINES + 10).map(|_| "fn f() {}\n").collect();
+    std::fs::write(root.join("memory-core/src/lib.rs"), &big).unwrap();
+    std::fs::write(root.join("memory-core/src/tests.rs"), &big).unwrap();
+
+    let scope = LocScope::resolve(root, None, &[], &[]);
+    let measured = scan(root, &scope).unwrap();
+    assert_eq!(measured.len(), 2, "the member is discovered: {measured:?}");
+
+    let outcome = run(root, None, Format::Json, false, &ScopeArgs::default()).unwrap();
+    assert_eq!(outcome.scanned, 2);
+    assert_eq!(
+        outcome.over_limit, 1,
+        "the oversized test module is reported, not gated"
+    );
+
+    let no_classification = [String::new()];
+    let gated = run(
+        root,
+        None,
+        Format::Json,
+        false,
+        &ScopeArgs {
+            test_globs: &no_classification,
+            ..ScopeArgs::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        gated.over_limit, 2,
+        "an empty --test-globs gates the test module too"
+    );
+}
