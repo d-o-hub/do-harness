@@ -7,11 +7,17 @@
 //! command reads the guide layer and reports those defects without executing
 //! anything.
 //!
-//! Exit codes: `0` when clean or warnings only, `1` when any error is
-//! reported, `2` for a usage or configuration failure (including a missing
-//! `AGENTS.md`, which means the command was pointed at the wrong root).
+//! Exit codes: `0` when clean or within the warning budget, `1` when any error
+//! is reported or the warnings exceed the budget the caller set, and `2` for a
+//! usage or configuration failure (including a missing `AGENTS.md`, which means
+//! the command was pointed at the wrong root).
+//!
+//! A skill that a routing table declares (`.agents/skills/skill-rules.json`) is
+//! reported as `info`: the routing is where that skill is exercised, so "no
+//! sensor names this skill" would be an unactionable warning for an instruction
+//! an agent follows rather than a check a sensor runs.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::Result;
 use serde::Serialize;
@@ -19,6 +25,10 @@ use serde::Serialize;
 use crate::CliError;
 use crate::config;
 use crate::report::Format;
+
+mod guides;
+
+use guides::{SKILLS_ROOT, broken_skill_references, guides};
 
 /// One diagnostic from the guide layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -56,9 +66,44 @@ impl Diagnostic {
         }
     }
 
+    fn info(code: &'static str, path: &Path, line: usize, message: String) -> Self {
+        Self {
+            severity: "info",
+            code,
+            path: path.display().to_string(),
+            line,
+            message,
+        }
+    }
+
     fn is_error(&self) -> bool {
         self.severity == "error"
     }
+
+    fn is_info(&self) -> bool {
+        self.severity == "info"
+    }
+}
+
+/// The diagnostic codes a run can report, in report order. `--only` accepts
+/// exactly these, so a typo cannot silently select nothing and pass.
+pub const CODES: [&str; 5] = [
+    "broken-skill-reference",
+    "skill-without-contract",
+    "duplicate-instruction",
+    "skill-without-sensor",
+    "skill-routed-only",
+];
+
+/// What a run may narrow or gate on.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// Report only these diagnostic codes (`--only`); empty means every code.
+    pub only: Vec<String>,
+    /// Fail when the warning count exceeds this (`--max-warnings`).
+    pub max_warnings: Option<usize>,
+    /// Fail on any warning (`--strict`).
+    pub strict: bool,
 }
 
 /// The machine-readable lint report (`--format json`).
@@ -72,7 +117,11 @@ pub struct LintReport {
     pub errors: usize,
     /// Count of `severity == "warning"` findings.
     pub warnings: usize,
-    /// True when there is at least one error (the exit-1 condition).
+    /// Count of `severity == "info"` findings (routed skills, never a verdict).
+    pub infos: usize,
+    /// The warning budget this run was gated on, when the caller set one.
+    pub max_warnings: Option<usize>,
+    /// True when the run is within its error and warning budgets.
     pub ok: bool,
 }
 
@@ -82,8 +131,20 @@ pub struct LintReport {
 ///
 /// Returns a usage error when the root has no `AGENTS.md`, and a config error
 /// when `do-harness.toml` cannot be read.
-pub async fn run(root: &Path, format: Format) -> std::result::Result<(), CliError> {
-    let report = lint(root).await.map_err(CliError::Usage)?;
+pub async fn run(
+    root: &Path,
+    format: Format,
+    options: &Options,
+) -> std::result::Result<(), CliError> {
+    for code in &options.only {
+        if !CODES.contains(&code.as_str()) {
+            return Err(CliError::Usage(anyhow::anyhow!(
+                "unknown --only check '{code}'; valid checks: {}",
+                CODES.join(", ")
+            )));
+        }
+    }
+    let report = lint(root, options).await.map_err(CliError::Usage)?;
     match format {
         Format::Text => print_text(&report),
         Format::Json => {
@@ -94,13 +155,16 @@ pub async fn run(root: &Path, format: Format) -> std::result::Result<(), CliErro
         }
     }
     if report.ok {
-        Ok(())
-    } else {
-        Err(CliError::Verify(anyhow::anyhow!(
-            "{} guide error(s); see the diagnostics above",
-            report.errors
-        )))
+        return Ok(());
     }
+    let budget = options
+        .max_warnings
+        .map_or_else(String::new, |budget| format!(", {budget} allowed"));
+    Err(CliError::Verify(anyhow::anyhow!(
+        "{} guide error(s), {} warning(s){budget}; see the diagnostics above",
+        report.errors,
+        report.warnings
+    )))
 }
 
 /// Collects every finding for a workspace.
@@ -110,7 +174,7 @@ pub async fn run(root: &Path, format: Format) -> std::result::Result<(), CliErro
 /// Returns an error when `AGENTS.md` is absent (a lint over nothing would
 /// report `ok` for a guide layer that does not exist) or the config cannot be
 /// loaded.
-pub async fn lint(root: &Path) -> Result<LintReport> {
+pub async fn lint(root: &Path, options: &Options) -> Result<LintReport> {
     let agents = guides(root)?;
     if agents.is_empty() {
         anyhow::bail!(
@@ -130,190 +194,26 @@ pub async fn lint(root: &Path) -> Result<LintReport> {
     diagnostics.sort_by(|left, right| {
         (&left.path, left.line, left.code).cmp(&(&right.path, right.line, right.code))
     });
+    if !options.only.is_empty() {
+        diagnostics.retain(|item| options.only.iter().any(|code| code == item.code));
+    }
     let errors = diagnostics.iter().filter(|item| item.is_error()).count();
+    let infos = diagnostics.iter().filter(|item| item.is_info()).count();
+    let warnings = diagnostics.len() - errors - infos;
+    let max_warnings = if options.strict {
+        Some(0)
+    } else {
+        options.max_warnings
+    };
     Ok(LintReport {
         root: root.display().to_string(),
-        warnings: diagnostics.len() - errors,
+        warnings,
+        infos,
+        max_warnings,
         errors,
-        ok: errors == 0,
+        ok: errors == 0 && max_warnings.is_none_or(|budget| warnings <= budget),
         diagnostics,
     })
-}
-
-/// Every `AGENTS.md` under the root, skipping vendored and state trees.
-fn guides(root: &Path) -> Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    collect_guides(root, &mut found)?;
-    found.sort();
-    Ok(found)
-}
-
-fn collect_guides(dir: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
-    const SKIP: [&str; 5] = ["target", ".git", "vendor", "node_modules", ".do-harness"];
-    if dir != dir.parent().unwrap_or(dir) {
-        let name = dir
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("");
-        if SKIP.contains(&name) {
-            return Ok(());
-        }
-    }
-    let agents = dir.join("AGENTS.md");
-    if agents.is_file() {
-        found.push(agents);
-    }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Ok(());
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() && !path.is_symlink() {
-            collect_guides(&path, found)?;
-        }
-    }
-    Ok(())
-}
-
-/// The directory every skill reference resolves inside.
-const SKILLS_ROOT: &str = ".agents/skills";
-
-/// Whether a reference is a glob pattern rather than a literal path.
-///
-/// A guide that describes the layout (`.../skills/*/SKILL.md`) makes a claim
-/// about files, not about a path that must exist literally; testing the pattern
-/// as a path reported every such guide as broken (#782).
-fn is_glob(pattern: &str) -> bool {
-    pattern.contains(glob_character)
-}
-
-/// The characters a guide may use to describe a tree shape.
-fn glob_character(character: char) -> bool {
-    matches!(character, '*' | '?' | '[' | ']' | '{' | '}')
-}
-
-/// Whether `pattern` matches at least one file under `root`.
-///
-/// The walk starts at the pattern's literal prefix, so expanding a glob cannot
-/// make the lint read the whole tree, and it is bounded so a pathological guide
-/// cannot stall the command. An empty expansion is *not* an exemption: the guide
-/// claimed a shape exists, so nothing matching is a broken reference.
-fn glob_matches_any(root: &Path, pattern: &str) -> bool {
-    const MAX_VISITS: usize = 20_000;
-    let Ok(glob) = globset::GlobBuilder::new(pattern)
-        .literal_separator(true)
-        .build()
-    else {
-        return false;
-    };
-    let matcher = glob.compile_matcher();
-    let prefix = pattern.split(glob_character).next().unwrap_or_default();
-    let base = prefix
-        .rsplit_once('/')
-        .map_or(Path::new("."), |(dir, _)| Path::new(dir));
-    let mut visits = 0usize;
-    let mut pending = vec![root.join(base)];
-    while let Some(dir) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            visits += 1;
-            if visits > MAX_VISITS {
-                return false;
-            }
-            let path = entry.path();
-            if path.is_dir() {
-                pending.push(path);
-                continue;
-            }
-            let relative = path.strip_prefix(root).unwrap_or(&path);
-            if matcher.is_match(relative) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Reports skill references whose target does not exist.
-///
-/// Three spellings are recognised: a markdown link to `.agents/skills/<name>`
-/// (with or without `SKILL.md`), a glob pattern over that tree, and the
-/// `skill://<name>` URI the runtime uses. A reference to a skill directory must
-/// carry `SKILL.md`, but the canonical root itself is a container, not a skill:
-/// it is valid whenever it holds at least one skill contract (#782).
-fn broken_skill_references(
-    text: &str,
-    root: &Path,
-    relative: &Path,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    for (index, line) in text.lines().enumerate() {
-        let line_no = index + 1;
-        for reference in skill_references(line) {
-            let reference = reference.trim_end_matches('/');
-            if is_glob(reference) {
-                if !glob_matches_any(root, reference) {
-                    diagnostics.push(Diagnostic::error(
-                        "broken-skill-reference",
-                        relative,
-                        line_no,
-                        format!("references the glob {reference}, which matches no file"),
-                    ));
-                }
-                continue;
-            }
-            let target = root.join(reference);
-            if reference == SKILLS_ROOT {
-                if !glob_matches_any(root, &format!("{SKILLS_ROOT}/*/SKILL.md")) {
-                    diagnostics.push(Diagnostic::error(
-                        "skill-without-contract",
-                        relative,
-                        line_no,
-                        format!("{reference} holds no <skill>/SKILL.md"),
-                    ));
-                }
-                continue;
-            }
-            if !target.exists() {
-                diagnostics.push(Diagnostic::error(
-                    "broken-skill-reference",
-                    relative,
-                    line_no,
-                    format!("references {reference}, which does not exist"),
-                ));
-            } else if target.is_dir() && !target.join("SKILL.md").is_file() {
-                diagnostics.push(Diagnostic::error(
-                    "skill-without-contract",
-                    relative,
-                    line_no,
-                    format!("{reference} has no SKILL.md"),
-                ));
-            }
-        }
-    }
-}
-
-/// Extracts `.agents/skills/...` paths and `skill://<name>` URIs from a line.
-fn skill_references(line: &str) -> Vec<String> {
-    let mut references = Vec::new();
-    for token in line
-        .split(|character: char| character.is_whitespace() || "()[]`'\"<>|,".contains(character))
-    {
-        if let Some(name) = token.strip_prefix("skill://") {
-            let name = name.trim_end_matches('/');
-            if !name.is_empty() {
-                references.push(format!(".agents/skills/{name}/SKILL.md"));
-            }
-            continue;
-        }
-        let trimmed = token.trim_end_matches(['.', ';', ':']);
-        if trimmed.starts_with(".agents/skills/") && !references.iter().any(|r| r == trimmed) {
-            references.push(trimmed.to_owned());
-        }
-    }
-    references
 }
 
 /// Warns when two guide files repeat the same substantive instruction.
@@ -344,14 +244,20 @@ fn duplicate_instructions(text: &str, relative: &Path, diagnostics: &mut Vec<Dia
     }
 }
 
-/// Warns when a skill is not named by any configured sensor.
+/// Warns when a skill is neither named by a sensor nor declared by routing.
 ///
 /// This is a heuristic, and deliberately a warning: a sensor may cover a skill
 /// without naming it (a broad `cargo test` covers every guide claim), and a
 /// skill may be intentionally advisory. The signal is "no sensor mentions this
 /// skill at all", which is what a scaffolded guide drifting from the feedback
 /// layer looks like.
+///
+/// A skill its routing table declares is `info` instead: nothing in the sensor
+/// pack *can* name an instruction an agent follows, and the routing file is
+/// where that skill is actually exercised, so warning about it was
+/// unactionable noise that made the whole lint ungatable (#857).
 fn uncovered_skills(root: &Path, cfg: &config::Config, diagnostics: &mut Vec<Diagnostic>) {
+    let routes = routing_table(root);
     let skills = root.join(".agents/skills");
     let Ok(entries) = std::fs::read_dir(&skills) else {
         return;
@@ -400,15 +306,45 @@ fn uncovered_skills(root: &Path, cfg: &config::Config, diagnostics: &mut Vec<Dia
         let watched = watchers
             .iter()
             .any(|matcher| matcher.is_match(&directory) || matcher.is_match(&contract));
-        if !watched && !haystack.contains(&name) {
-            diagnostics.push(Diagnostic::warning(
-                "skill-without-sensor",
+        if watched || haystack.contains(&name) {
+            continue;
+        }
+        if routes
+            .as_ref()
+            .is_some_and(|table| declares_skill(table, &name))
+        {
+            diagnostics.push(Diagnostic::info(
+                "skill-routed-only",
                 contract.as_path(),
                 0,
-                "no configured sensor names this skill or its directory".to_owned(),
+                format!("no sensor names this skill; {ROUTING_FILE} routes it"),
             ));
+            continue;
         }
+        diagnostics.push(Diagnostic::warning(
+            "skill-without-sensor",
+            contract.as_path(),
+            0,
+            "no configured sensor names this skill or its directory".to_owned(),
+        ));
     }
+}
+
+/// The routing table a repository declares, if it has one.
+///
+/// The file's schema belongs to the adopter, so only the skill names it
+/// mentions are read out of it: a declared name means the skill is routed
+/// somewhere, whatever the table's own shape.
+const ROUTING_FILE: &str = ".agents/skills/skill-rules.json";
+
+/// The routing table's contents, when the workspace has one.
+fn routing_table(root: &Path) -> Option<String> {
+    std::fs::read_to_string(root.join(ROUTING_FILE)).ok()
+}
+
+/// Whether the routing table names `skill` as a JSON string.
+fn declares_skill(table: &str, skill: &str) -> bool {
+    table.contains(&format!("\"{skill}\""))
 }
 
 fn print_text(report: &LintReport) {
@@ -426,13 +362,20 @@ fn print_text(report: &LintReport) {
             diagnostic.message
         );
     }
-    println!("{} error(s), {} warning(s)", report.errors, report.warnings);
+    let budget = report
+        .max_warnings
+        .map_or_else(String::new, |budget| format!(", {budget} allowed"));
+    println!(
+        "{} error(s), {} warning(s){budget}, {} info(s)",
+        report.errors, report.warnings, report.infos
+    );
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+    use super::guides::skill_references;
     use super::*;
 
     #[test]
