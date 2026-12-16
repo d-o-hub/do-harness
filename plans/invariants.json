@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 26
+        "count": 25
       },
       {
         "scope": "ported in this decision",
@@ -618,8 +618,8 @@
           },
           {
             "sensor": "ci-workflow-costs",
-            "native_target": "native ci-workflow-costs check",
-            "status": "planned"
+            "native_target": "do-harness helpers ci-workflow-costs (#684, ported)",
+            "status": "native"
           },
           {
             "sensor": "release-tooling-parity",

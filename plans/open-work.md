@@ -13,7 +13,7 @@ or decide a design.
 
 | Item | What remains | Blocked by | Next action |
 | --- | --- | --- | --- |
-| #684 | 30 shell-routed sensors; `docs sync`/`docs links`/`docs examples`/`docs pins`, `metrics tokens`, `magic-numbers` and `check-invariants` are native | each port needs its own push/PR/merge cycle | port `docs impact` next (the review packet and acknowledgment digests), then the remaining script-routed checks |
+| #684 | 25 shell-routed sensors; `docs sync`/`docs links`/`docs examples`/`docs pins`, `metrics tokens`, `magic-numbers`, `check-invariants` and `ci-workflow-costs` are native, and every remaining entry has a recorded `wontfix` (external tool or CI-only job) in `plans/invariants.json` | each port needs its own push/PR/merge cycle | port `docs impact` next (the review packet and acknowledgment digests), then re-argue a `wontfix` with the tool's own portability surface |
 | #679 | all four subcommands are native and `auto-release.yml` runs them (#825); `scripts/release-manager.sh` is retired and `release self-test` is the shipped control | **#682** (`release scaffold`), which is unblocked by this | write the scaffold against the shipped gate |
 | #682 | `do-harness release scaffold` emitting a release workflow | #679 first; boundary decision in `distribution-epic.md` | after #679 lands, write the scaffold against the shipped gate |
 | #583 | both SDK packages are implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*`; `release-complete` stays red if a channel is enabled without its grant |
