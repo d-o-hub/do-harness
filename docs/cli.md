@@ -1010,6 +1010,12 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.
 
+Discovery reads every directory under `.agents/skills` that holds a `SKILL.md`.
+A root it cannot read is a usage error naming the path, and a suite that
+discovers no skill is refused before any state or baseline is written: a run
+that evaluated nothing is not a pass, and `--dry-run` cannot turn an empty
+selection into a green one.
+
 - Exit codes follow the shared rule: a pre-check discovery problem is usage
   (`2`) — an unknown `--skill` name, or a state database that cannot be opened,
   so no eval ever ran. A skill whose evals ran and failed, whose structure gate
@@ -1056,7 +1062,9 @@ Skill structure validation and evaluation benchmark runner.
   `trials=<completed>/<requested>` whenever more than one trial was requested.
   `--bless` refuses a run that completed fewer trials than it requested, so an
   interrupted or partial run can never raise a blessed floor.
-- `--list-skills`: List discovered skills under `.agents/skills`.
+- `--list-skills`: List discovered skills under `.agents/skills`. A readable
+  directory with no skill in it is an empty inventory; a root that cannot be read
+  is an error naming the path, never an empty listing.
 - `--fail-fast`: Halt evaluation on first failing skill.
 - `--dry-run`: Perform dry-run evaluation without updating state.
 - `--format <Format>`: Output format (`text` or `json`). In JSON mode, stdout

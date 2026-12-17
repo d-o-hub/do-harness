@@ -41,7 +41,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     }
     let skills_root = root.join(".agents/skills");
     if list_skills {
-        let skills = discover_skills(&skills_root);
+        let skills = discover_skills(&skills_root)?;
         if format == Format::Json {
             let names: Vec<_> = skills
                 .iter()
@@ -74,8 +74,18 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             }
             vec![dir]
         }
-        None => discover_skills(&skills_root),
+        None => discover_skills(&skills_root)?,
     };
+
+    // A suite that discovered nothing would report success without evaluating a
+    // single skill, so it fails before any state is created or baseline written.
+    if entries.is_empty() {
+        return Err(crate::exit::UsageError::msg(format!(
+            "no skills discovered under '{}': a suite of zero skills is not a pass",
+            skills_root.display()
+        ))
+        .into());
+    }
 
     // An unreachable state database is a pre-check discovery problem, the same
     // class other persistence commands report as usage.
@@ -448,18 +458,26 @@ pub(super) fn report_json(
 }
 
 /// Returns skill directories that contain a `SKILL.md`, sorted by path.
-#[must_use]
-pub(super) fn discover_skills(skills_root: &Path) -> Vec<PathBuf> {
+pub(super) fn discover_skills(skills_root: &Path) -> Result<Vec<PathBuf>> {
     let mut dirs = Vec::new();
-    let Ok(entries) = fs::read_dir(skills_root) else {
-        return dirs;
-    };
-    for entry in entries.flatten() {
+    let entries = fs::read_dir(skills_root).map_err(|error| {
+        anyhow::Error::from(crate::exit::UsageError::msg(format!(
+            "cannot read skill directory '{}': {error}",
+            skills_root.display()
+        )))
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            anyhow::Error::from(crate::exit::UsageError::msg(format!(
+                "cannot read an entry of '{}': {error}",
+                skills_root.display()
+            )))
+        })?;
         let dir = entry.path();
         if dir.is_dir() && dir.join("SKILL.md").is_file() {
             dirs.push(dir);
         }
     }
     dirs.sort();
-    dirs
+    Ok(dirs)
 }
