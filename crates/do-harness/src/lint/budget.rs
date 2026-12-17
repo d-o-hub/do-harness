@@ -182,9 +182,17 @@ fn first_over(chain: &[(PathBuf, usize)], budget: usize) -> Option<PathBuf> {
     None
 }
 
-/// A path relative to the workspace root, for a diagnostic.
+/// A path relative to the workspace root, for a diagnostic and the JSON report.
+///
+/// Components are joined with `/` on every host: the report is a machine
+/// contract, and `Path::display` would print `sub\AGENTS.md` on Windows, so a
+/// consumer keyed on the path would see a different identifier per platform.
 fn relative(root: &Path, path: &Path) -> String {
-    relative_path(root, path).display().to_string()
+    relative_path(root, path)
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// The same path as a [`Path`], for glob matching.
@@ -234,5 +242,16 @@ mod tests {
             "the root alone is exactly the budget, which is not over it"
         );
         assert_eq!(first_over(&chain, 9), Some(PathBuf::from("AGENTS.md")));
+    }
+
+    #[test]
+    fn a_reported_path_uses_forward_slashes_on_every_host() {
+        // `join` builds the host's native separator, so on Windows this is
+        // `root\sub\AGENTS.md` and only the normalisation makes it match.
+        let root = PathBuf::from("workspace");
+        let nested = root.join("sub").join("deeper").join("AGENTS.md");
+        assert_eq!(relative(&root, &nested), "sub/deeper/AGENTS.md");
+        assert_eq!(relative(&root, &root.join("AGENTS.md")), "AGENTS.md");
+        assert_eq!(directory_label(&root, &nested), "`sub/deeper`");
     }
 }
