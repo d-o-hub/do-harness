@@ -356,3 +356,58 @@ fn eval_json_invalid_fixture_exits_1_and_stdout_is_valid_json() {
     assert_eq!(array[0]["name"], "invalid-skill");
     assert_eq!(array[0]["evals_invalid"], true);
 }
+
+/// A suite that discovers no skill must not report success: zero selected skills
+/// is a discovery failure, and it fails before any state or baseline is written.
+#[test]
+fn a_suite_of_zero_skills_fails_before_writing_state() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("repo");
+    fs::create_dir_all(root.join(".agents/skills")).expect("empty skills root");
+
+    let (code, stdout, stderr) = run_cmd(harness(&root).args(["eval", "--format", "json"]));
+    assert_eq!(
+        code,
+        Some(2),
+        "zero discovered skills is a usage failure: {stderr}"
+    );
+    assert!(stderr.contains("no skills discovered"), "{stderr}");
+    assert!(
+        stderr.contains(".agents/skills"),
+        "the failure names the path it read: {stderr}"
+    );
+    assert!(
+        stdout.trim().is_empty(),
+        "a failed suite writes no report: {stdout}"
+    );
+    assert!(
+        !root.join(".do-harness").exists(),
+        "discovery fails before any state is created"
+    );
+
+    let (code, stdout, stderr) =
+        run_cmd(harness(&root).args(["eval", "--list-skills", "--format", "json"]));
+    assert_eq!(
+        code,
+        Some(0),
+        "a readable empty directory stays a documented empty listing: {stderr}"
+    );
+    assert_eq!(stdout.trim(), "[]");
+}
+
+/// An unreadable skills root fails with its path instead of an empty listing.
+#[test]
+fn an_unreadable_skills_root_fails_the_listing() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("repo");
+    fs::create_dir_all(&root).expect("root");
+
+    let (code, stdout, stderr) =
+        run_cmd(harness(&root).args(["eval", "--list-skills", "--format", "json"]));
+    assert_eq!(code, Some(2), "an unreadable root is a failure: {stderr}");
+    assert!(stderr.contains(".agents/skills"), "{stderr}");
+    assert!(
+        !stdout.contains("[]"),
+        "an unreadable root must not look like an empty inventory: {stdout}"
+    );
+}

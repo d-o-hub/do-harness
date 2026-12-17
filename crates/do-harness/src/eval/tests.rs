@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs;
+use std::path::PathBuf;
 
 use super::gate::{GateVerdict, run_structure_gate};
 use super::grading::{EvalCase, SkillEvals, grade_skill};
@@ -21,12 +22,35 @@ fn discover_skills_filters_and_sorts_by_skill_md() {
     fs::create_dir_all(skills.join("bare")).unwrap();
     fs::write(skills.join("note.txt"), "not a dir").unwrap();
 
-    let found = discover_skills(&skills);
+    let found = discover_skills(&skills).unwrap();
     let names: Vec<String> = found
         .iter()
         .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     assert_eq!(names, vec!["alpha", "zeta"]);
+}
+
+/// A root that cannot be read fails with the path, instead of reporting an
+/// empty inventory that reads like a clean suite.
+#[test]
+fn discover_skills_reports_an_unreadable_root_with_its_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("no-such-skills");
+
+    let error = discover_skills(&missing).expect_err("a missing root is not an empty inventory");
+    let message = error.to_string();
+    assert!(message.contains("no-such-skills"), "{message}");
+}
+
+/// A readable directory with no skill in it is an empty inventory, which the
+/// listing contract reports and the suite gate refuses separately.
+#[test]
+fn discover_skills_returns_empty_for_a_readable_directory_without_skills() {
+    let dir = tempfile::tempdir().unwrap();
+    let skills = dir.path().join("skills");
+    fs::create_dir_all(skills.join("bare")).unwrap();
+
+    assert_eq!(discover_skills(&skills).unwrap(), Vec::<PathBuf>::new());
 }
 
 /// A missing gate script yields an `Unavailable` verdict, not a skill defect.
