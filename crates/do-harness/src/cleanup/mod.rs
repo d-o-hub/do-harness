@@ -207,6 +207,7 @@ pub fn run(root: &Path, options: &Options) -> Result<()> {
     };
     let report = Report {
         schema_version: report::SCHEMA_VERSION,
+        pass: report::PASS_BUILD_OUTPUT,
         root: root.display().to_string(),
         generated_at_unix: now,
         dry_run: options.dry_run,

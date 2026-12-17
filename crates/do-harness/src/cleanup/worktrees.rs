@@ -27,6 +27,7 @@ use anyhow::{Result, bail};
 use serde::Serialize;
 
 use super::discover;
+use super::report;
 use crate::exit::UsageError;
 use crate::report::Format;
 
@@ -57,6 +58,8 @@ pub struct WorktreeVerdict {
     pub action: &'static str,
     /// Why the pass reached this verdict.
     pub reason: String,
+    /// What `--apply` did with the verdict, absent on a dry run.
+    pub outcome: Option<&'static str>,
 }
 
 /// Runs one checkout-reclamation pass.
@@ -118,7 +121,7 @@ pub fn run(root: &Path, options: &WorktreeOptions) -> Result<()> {
     } else {
         false
     };
-    report(&verdicts, options, applied)?;
+    report(root, &verdicts, options, applied)?;
     Ok(())
 }
 
@@ -128,6 +131,7 @@ fn skip(path: &Path, entry: &discover::Entry, reason: &str) -> WorktreeVerdict {
         branch: entry.branch.clone(),
         action: "skip",
         reason: reason.to_owned(),
+        outcome: None,
     }
 }
 
@@ -137,6 +141,7 @@ fn keep(path: &Path, entry: &discover::Entry, reason: &str) -> WorktreeVerdict {
         branch: entry.branch.clone(),
         action: "keep",
         reason: reason.to_owned(),
+        outcome: None,
     }
 }
 
@@ -146,6 +151,7 @@ fn remove(path: &Path, entry: &discover::Entry, reason: &str) -> WorktreeVerdict
         branch: entry.branch.clone(),
         action: "remove",
         reason: reason.to_owned(),
+        outcome: None,
     }
 }
 
@@ -228,6 +234,7 @@ fn kept_unmerged(
             branch: entry.branch.clone(),
             action: "detach",
             reason: format!("local-only; checkout removed, branch {branch} kept"),
+            outcome: None,
         };
     }
     keep(
@@ -280,7 +287,7 @@ fn apply(root: &Path, verdicts: &mut [WorktreeVerdict]) -> bool {
             continue;
         }
         match discover::git(root, &["worktree", "remove", &verdict.worktree]) {
-            Ok(_) => verdict.reason = format!("{} ({})", verdict.reason, "reclaimed"),
+            Ok(_) => verdict.outcome = Some("reclaimed"),
             Err(error) => {
                 verdict.action = "keep";
                 verdict.reason = format!("removal failed: {error:#}");
@@ -291,9 +298,25 @@ fn apply(root: &Path, verdicts: &mut [WorktreeVerdict]) -> bool {
     all_ok
 }
 
-fn report(verdicts: &[WorktreeVerdict], options: &WorktreeOptions, applied_ok: bool) -> Result<()> {
+fn report(
+    root: &Path,
+    verdicts: &[WorktreeVerdict],
+    options: &WorktreeOptions,
+    applied_ok: bool,
+) -> Result<()> {
     match options.format {
-        Format::Json => println!("{}", serde_json::to_string_pretty(verdicts)?),
+        Format::Json => {
+            let document = report::PassReport {
+                schema_version: report::SCHEMA_VERSION,
+                pass: report::PASS_WORKTREES,
+                root: root.display().to_string(),
+                generated_at_unix: super::now_unix(),
+                dry_run: !options.apply,
+                base: Some(options.base.clone()),
+                verdicts,
+            };
+            println!("{}", serde_json::to_string_pretty(&document)?);
+        }
         Format::Text => {
             if verdicts.is_empty() {
                 println!("cleanup --worktrees: no linked worktrees");
@@ -303,7 +326,9 @@ fn report(verdicts: &[WorktreeVerdict], options: &WorktreeOptions, applied_ok: b
                 let branch = verdict.branch.as_deref().unwrap_or("HEAD");
                 println!(
                     "{} {} [{branch}] ({})",
-                    verdict.action, verdict.worktree, verdict.reason
+                    verdict.action,
+                    verdict.worktree,
+                    describe(verdict)
                 );
             }
             let removed = verdicts.iter().filter(|v| v.action == "remove").count();
@@ -325,6 +350,14 @@ fn report(verdicts: &[WorktreeVerdict], options: &WorktreeOptions, applied_ok: b
         bail!("cleanup --worktrees: a removal failed; every failed worktree was kept");
     }
     Ok(())
+}
+
+/// One-line explanation of a verdict, naming the `--apply` outcome when there is one.
+fn describe(verdict: &WorktreeVerdict) -> String {
+    match verdict.outcome {
+        Some(outcome) => format!("{}; {outcome}", verdict.reason),
+        None => verdict.reason.clone(),
+    }
 }
 
 #[cfg(test)]

@@ -8,6 +8,15 @@ use super::proof::MergeProof;
 /// Report schema version.
 pub const SCHEMA_VERSION: u32 = 1;
 
+/// Pass name of the build-output report, the default `cleanup` run.
+pub const PASS_BUILD_OUTPUT: &str = "build-output";
+
+/// Pass name of the checkout report, `cleanup --worktrees`.
+pub const PASS_WORKTREES: &str = "worktrees";
+
+/// Pass name of the orphan report, `cleanup --orphans`.
+pub const PASS_ORPHANS: &str = "orphans";
+
 /// The verdict a candidate received.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,6 +76,8 @@ pub struct Candidate {
 pub struct Report {
     /// Schema version, so a field can be added without breaking a consumer.
     pub schema_version: u32,
+    /// Pass that produced this document.
+    pub pass: &'static str,
     /// Repository root the run inspected.
     pub root: String,
     /// When the run was generated.
@@ -83,6 +94,30 @@ pub struct Report {
     pub candidates: Vec<Candidate>,
     /// Total bytes reclaimed by this run.
     pub reclaimed_bytes: u64,
+}
+
+/// The envelope the checkout passes render as JSON.
+///
+/// Every `cleanup --format json` document carries the same header, so a
+/// consumer reads `schema_version`, `pass` and `dry_run` before it interprets a
+/// verdict, and a saved report identifies the pass that wrote it instead of
+/// being a bare array whose origin and mode are unknowable.
+#[derive(Debug, Serialize)]
+pub struct PassReport<'a, T> {
+    /// Schema version, so a field can be added without breaking a consumer.
+    pub schema_version: u32,
+    /// Pass that produced this document.
+    pub pass: &'static str,
+    /// Repository root the run inspected.
+    pub root: String,
+    /// When the run was generated.
+    pub generated_at_unix: i64,
+    /// Whether the pass only reported instead of acting.
+    pub dry_run: bool,
+    /// Comparison ref the pass judged against, when it uses one.
+    pub base: Option<String>,
+    /// Every verdict, in discovery order.
+    pub verdicts: &'a [T],
 }
 
 impl Report {

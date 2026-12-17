@@ -28,6 +28,7 @@ use serde::Serialize;
 
 use super::discover::{self, Registry};
 use super::guard;
+use super::report;
 use crate::exit::UsageError;
 use crate::report::Format;
 
@@ -61,6 +62,8 @@ pub struct OrphanVerdict {
     pub action: &'static str,
     /// Why the pass reached this verdict.
     pub reason: String,
+    /// What `--apply` did with the verdict, absent on a dry run.
+    pub outcome: Option<&'static str>,
     /// Rescue pack written for a removed checkout.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rescue: Option<String>,
@@ -83,7 +86,7 @@ pub fn run(root: &Path, options: &OrphanOptions) -> Result<()> {
     } else {
         true
     };
-    report(&verdicts, options)?;
+    report(root, &verdicts, options)?;
     if !applied {
         bail!("cleanup --orphans: a removal failed; every failed checkout was kept");
     }
@@ -225,6 +228,7 @@ fn judge(path: &Path, options: &OrphanOptions) -> OrphanVerdict {
         bytes,
         action: "keep",
         reason: String::new(),
+        outcome: None,
         rescue: None,
         unpushed: false,
     };
@@ -277,7 +281,7 @@ fn apply(verdicts: &mut [OrphanVerdict], options: &OrphanOptions) -> bool {
             }
         }
         match std::fs::remove_dir_all(&path) {
-            Ok(()) => verdict.reason = format!("{} (reclaimed)", verdict.reason),
+            Ok(()) => verdict.outcome = Some("reclaimed"),
             Err(error) => {
                 verdict.action = "keep";
                 verdict.reason = format!("removal failed: {error}");
@@ -323,9 +327,20 @@ fn rescue(verdict: &OrphanVerdict, into: &Path) -> Result<PathBuf> {
     Ok(pack)
 }
 
-fn report(verdicts: &[OrphanVerdict], options: &OrphanOptions) -> Result<()> {
+fn report(root: &Path, verdicts: &[OrphanVerdict], options: &OrphanOptions) -> Result<()> {
     match options.format {
-        Format::Json => println!("{}", serde_json::to_string_pretty(verdicts)?),
+        Format::Json => {
+            let document = report::PassReport {
+                schema_version: report::SCHEMA_VERSION,
+                pass: report::PASS_ORPHANS,
+                root: root.display().to_string(),
+                generated_at_unix: super::now_unix(),
+                dry_run: !options.apply,
+                base: None,
+                verdicts,
+            };
+            println!("{}", serde_json::to_string_pretty(&document)?);
+        }
         Format::Text => {
             if verdicts.is_empty() {
                 println!("cleanup --orphans: no orphaned checkouts");
@@ -338,7 +353,7 @@ fn report(verdicts: &[OrphanVerdict], options: &OrphanOptions) -> Result<()> {
                     verdict.action,
                     verdict.path,
                     human(verdict.bytes),
-                    verdict.reason
+                    describe(verdict)
                 );
             }
             let removable: Vec<&OrphanVerdict> = verdicts
@@ -370,6 +385,14 @@ fn report(verdicts: &[OrphanVerdict], options: &OrphanOptions) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// One-line explanation of a verdict, naming the `--apply` outcome when there is one.
+fn describe(verdict: &OrphanVerdict) -> String {
+    match verdict.outcome {
+        Some(outcome) => format!("{}; {outcome}", verdict.reason),
+        None => verdict.reason.clone(),
+    }
 }
 
 fn human(bytes: u64) -> String {
