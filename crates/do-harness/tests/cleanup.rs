@@ -394,9 +394,12 @@ fn an_orphaned_clone_is_reported_then_reclaimed() {
 
     let (code, document, stderr) = fixture.json(&["cleanup", "--orphans", "--format", "json"]);
     assert_eq!(code, Some(0), "{stderr}\n{document}");
-    let entry = document
+    assert_eq!(document["schema_version"], 1, "{document}");
+    assert_eq!(document["pass"], "orphans", "{document}");
+    assert_eq!(document["dry_run"], true, "{document}");
+    let entry = document["verdicts"]
         .as_array()
-        .unwrap()
+        .unwrap_or_else(|| panic!("the orphan report carries a verdicts array: {document}"))
         .iter()
         .find(|entry| {
             entry["path"]
@@ -412,6 +415,25 @@ fn an_orphaned_clone_is_reported_then_reclaimed() {
         fixture.json(&["cleanup", "--orphans", "--apply", "--format", "json"]);
     assert_eq!(code, Some(0), "{stderr}\n{document}");
     assert!(!orphan.exists(), "the reported clone must be reclaimed");
+    assert_eq!(document["dry_run"], false, "{document}");
+    let applied = document["verdicts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| {
+            entry["path"]
+                .as_str()
+                .is_some_and(|path| path.ends_with("orphan-clone"))
+        })
+        .unwrap_or_else(|| panic!("the reclaimed clone must stay reported: {document}"));
+    assert_eq!(applied["outcome"], "reclaimed", "{document}");
+    assert!(
+        !applied["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("reclaimed"),
+        "the outcome belongs in its own field, not inside the reason: {document}"
+    );
 }
 
 #[test]

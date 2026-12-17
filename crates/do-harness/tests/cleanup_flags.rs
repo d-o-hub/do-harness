@@ -112,9 +112,12 @@ fn build_filters_and_checkout_previews_still_report_their_candidates() {
 
     let (code, document, stderr) = fixture.json(&["cleanup", "--worktrees", "--format", "json"]);
     assert_eq!(code, Some(0), "{stderr}\n{document}");
-    let verdicts = document
+    assert_eq!(document["schema_version"], 1, "{document}");
+    assert_eq!(document["pass"], "worktrees", "{document}");
+    assert_eq!(document["dry_run"], true, "{document}");
+    let verdicts = document["verdicts"]
         .as_array()
-        .unwrap_or_else(|| panic!("a checkout preview is a JSON array: {document}"));
+        .unwrap_or_else(|| panic!("a checkout preview carries a verdicts array: {document}"));
     let verdict = verdicts
         .iter()
         .find(|verdict| {
@@ -128,4 +131,7 @@ fn build_filters_and_checkout_previews_still_report_their_candidates() {
 
     let (code, document, stderr) = fixture.json(&["cleanup", "--orphans", "--format", "json"]);
     assert_eq!(code, Some(0), "{stderr}\n{document}");
+    assert_eq!(document["pass"], "orphans", "{document}");
+    assert_eq!(document["dry_run"], true, "{document}");
+    assert!(document["verdicts"].is_array(), "{document}");
 }

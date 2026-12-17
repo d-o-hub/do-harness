@@ -2033,7 +2033,10 @@ reached through a symlink are never touched.
   registry update.
 - `--format json`: one schema-versioned document with per-candidate worktree,
   branch, head, target directory and size, probe, merge proof, verdict, reason,
-  reclaimed bytes, and duration.
+  reclaimed bytes, and duration. Its header — `schema_version`, `pass`,
+  `root`, `generated_at_unix`, `dry_run` — is the same one the two checkout
+  passes emit, so every `cleanup --format json` document identifies its pass
+  and its mode before a consumer reads a verdict.
 - `--keep <N>`: retain the N most recently used eligible build trees; the rest
   are reported as `kept`.
 - `--worktree <PATH>`: restrict to the named worktrees (repeatable).
@@ -2071,7 +2074,11 @@ author knows whether the work is abandoned.
   branches, keeping every branch ref.
 - `--base <REF>`: comparison ref for the landed-work evidence (default
   `origin/main`); it must resolve, or the pass fails closed.
-- `--format json`: per-worktree verdicts with actions and reasons.
+- `--format json`: the shared envelope — `schema_version`, `pass`
+  (`worktrees`), `root`, `generated_at_unix`, `dry_run`, `base` — around a
+  `verdicts` array of worktree, branch, action, reason, and the `outcome` an
+  `--apply` run recorded. The orphan pass emits the same document with
+  `pass: "orphans"`, so one parser reads all three passes.
 
 Exit `0` when the report was produced (a kept or skipped worktree is a
 verdict, not an error); `1` when an `--apply` removal failed and every failed

@@ -250,3 +250,53 @@ fn an_apply_run_clears_the_stale_registry_entry() {
         "an apply pass clears the entry it reported as stale"
     );
 }
+
+#[test]
+fn the_json_report_is_an_envelope_that_names_the_pass_and_the_mode() {
+    let verdicts = [super::WorktreeVerdict {
+        worktree: "/tmp/wt".to_owned(),
+        branch: Some("test/wt".to_owned()),
+        action: "remove",
+        reason: "no commits ahead of origin/main".to_owned(),
+        outcome: None,
+    }];
+    let document = crate::cleanup::report::PassReport {
+        schema_version: crate::cleanup::report::SCHEMA_VERSION,
+        pass: crate::cleanup::report::PASS_WORKTREES,
+        root: "/repo".to_owned(),
+        generated_at_unix: 0,
+        dry_run: true,
+        base: Some("origin/main".to_owned()),
+        verdicts: &verdicts,
+    };
+    let value = serde_json::to_value(&document).unwrap();
+    assert_eq!(value["schema_version"], serde_json::json!(1));
+    assert_eq!(value["pass"], serde_json::json!("worktrees"));
+    assert_eq!(value["dry_run"], serde_json::json!(true));
+    assert_eq!(value["base"], serde_json::json!("origin/main"));
+    assert_eq!(
+        value["verdicts"][0]["action"],
+        serde_json::json!("remove"),
+        "the verdicts keep their shape inside the envelope"
+    );
+}
+
+#[test]
+fn an_applied_verdict_names_its_outcome_instead_of_nesting_it_in_the_reason() {
+    let verdict = super::WorktreeVerdict {
+        worktree: "/tmp/wt".to_owned(),
+        branch: Some("test/wt".to_owned()),
+        action: "remove",
+        reason: "no commits ahead of origin/main".to_owned(),
+        outcome: None,
+    };
+    assert_eq!(super::describe(&verdict), "no commits ahead of origin/main");
+    let applied = super::WorktreeVerdict {
+        outcome: Some("reclaimed"),
+        ..verdict
+    };
+    assert_eq!(
+        super::describe(&applied),
+        "no commits ahead of origin/main; reclaimed"
+    );
+}
