@@ -155,8 +155,9 @@ argv = ["do-harness", "loc", "--strict"]
 
 [[sensors]]
 # The guide layer's own gate. `lint` reports the UTF-8 byte cost of every
-# `AGENTS.md` against `[guides] budget-bytes`, and `--strict` makes a warning
-# (a broken skill reference, a skill no sensor names) fail rather than print.
+# `AGENTS.md` against `[guides] budget-bytes`, and `--strict` turns the remaining
+# warnings (`duplicate-instruction`, `skill-without-sensor`) into failures
+# instead of printing them; a broken skill reference is already an error.
 # Native, so the gate runs on every host the CLI supports.
 name = "guides"
 argv = ["do-harness", "lint", "--strict"]

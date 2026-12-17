@@ -240,6 +240,18 @@ impl Config {
         if let Some(0) = self.guides.budget_bytes {
             anyhow::bail!("[guides] budget-bytes must be at least 1; omit the key for no budget");
         }
+        // A pattern the matcher cannot compile would silently widen to "no
+        // exclusions", which reads as a budget failure in a scaffolded tree
+        // rather than as the typo it is.
+        for pattern in &self.guides.exclude {
+            if pattern.trim().is_empty() {
+                anyhow::bail!("[guides] exclude declares an empty pattern");
+            }
+            globset::GlobBuilder::new(pattern)
+                .literal_separator(true)
+                .build()
+                .with_context(|| format!("[guides] exclude pattern '{pattern}' is not a glob"))?;
+        }
         Ok(())
     }
 

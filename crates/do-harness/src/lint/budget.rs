@@ -68,7 +68,7 @@ pub(super) fn measure(
         })
         .collect();
     let mut measurements = Vec::with_capacity(guides.len());
-    let mut reported: Vec<PathBuf> = Vec::new();
+    let mut reported: Vec<String> = Vec::new();
     for path in guides {
         let chain = chain(root, path, &sizes, &starts_payload);
         let loaded_bytes = payload_bytes(&chain);
@@ -86,11 +86,11 @@ pub(super) fn measure(
         let Some(crossing) = first_over(&chain, budget) else {
             continue;
         };
+        let crossing = relative(root, &crossing);
         if reported.contains(&crossing) {
             continue;
         }
-        let crossing = relative(root, &crossing);
-        reported.push(PathBuf::from(&crossing));
+        reported.push(crossing.clone());
         diagnostics.push(Diagnostic::error(
             "guide-over-budget",
             Path::new(&crossing),
@@ -122,29 +122,26 @@ fn payload_roots(config: &GuidesConfig) -> Vec<globset::GlobMatcher> {
 
 /// The guide files an agent reads for `path`, root first.
 ///
-/// A payload root is the whole chain: it stands alone, and it is not inherited
-/// by a deeper guide, so a scaffolded tree never pays for the repository's own
-/// entry point.
+/// A payload root restarts the payload. It stands alone, and neither it nor its
+/// ancestors are inherited by a deeper guide, so a scaffolded tree never pays
+/// for the repository's own entry point.
 fn chain(
     root: &Path,
     path: &Path,
     sizes: &BTreeMap<PathBuf, usize>,
     starts_payload: &dyn Fn(&Path) -> bool,
 ) -> Vec<(PathBuf, usize)> {
-    if starts_payload(path) {
-        return sizes
-            .get_key_value(path)
-            .map(|(found, bytes)| vec![(found.clone(), *bytes)])
-            .unwrap_or_default();
-    }
     let deepest = path.parent().unwrap_or(root);
     let mut chain = Vec::new();
     let mut current = PathBuf::from(root);
     loop {
         if let Some(guide) = sizes.get_key_value(&current.join("AGENTS.md")) {
-            if !starts_payload(guide.0.as_path()) {
-                chain.push((guide.0.clone(), *guide.1));
+            if starts_payload(guide.0.as_path()) {
+                // A payload root restarts the payload: nothing above it is
+                // loaded with it, so a guide below it inherits only from here.
+                chain.clear();
             }
+            chain.push((guide.0.clone(), *guide.1));
         }
         if current == deepest || !current.starts_with(root) {
             break;
@@ -184,7 +181,12 @@ fn first_over(chain: &[(PathBuf, usize)], budget: usize) -> Option<PathBuf> {
 
 /// A path relative to the workspace root, for a diagnostic.
 fn relative(root: &Path, path: &Path) -> String {
-    relative_path(root, path).display().to_string()
+    // The report and the diagnostics are consumed on every host, and a Windows
+    // separator would make the same guide read as two different paths.
+    relative_path(root, path)
+        .display()
+        .to_string()
+        .replace('\\', "/")
 }
 
 /// The same path as a [`Path`], for glob matching.

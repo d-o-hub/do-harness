@@ -225,3 +225,99 @@ fn an_excluded_guide_starts_its_own_payload() {
         "the excluded guide must not inherit the root payload: {report}"
     );
 }
+
+/// Every guide below one over-budget file crosses the budget inside that same
+/// file, so the finding is reported once rather than once per descendant.
+#[test]
+fn one_crossing_file_is_reported_once() {
+    let root_body = guide("");
+    let sub_body = "# Sub\n\nLocal rule for the sub tree.\n";
+    let a_body = "# A\n\nRule a.\n";
+    let b_body = "# B\n\nRule b.\n";
+    let budget = root_body.len() + 10;
+    let (_dir, root) = fixture(Some(budget));
+    std::fs::write(root.join("AGENTS.md"), &root_body).unwrap();
+    for (path, body) in [
+        ("sub/AGENTS.md", sub_body),
+        ("sub/a/AGENTS.md", a_body),
+        ("sub/b/AGENTS.md", b_body),
+    ] {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), body).unwrap();
+    }
+
+    let (code, report) = lint(&root);
+    assert_eq!(code, Some(1), "{report}");
+    let crossings: Vec<&Value> = report["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .filter(|item| item["code"] == serde_json::json!("guide-over-budget"))
+        .collect();
+    assert_eq!(
+        crossings.len(),
+        1,
+        "the same crossing file must be reported once: {report}"
+    );
+    assert_eq!(crossings[0]["path"], serde_json::json!("sub/AGENTS.md"));
+    assert_eq!(report["errors"], serde_json::json!(1), "{report}");
+}
+
+/// A payload root restarts the payload, so a guide below an excluded one
+/// inherits the excluded file instead of the repository entry point above it.
+#[test]
+fn a_guide_below_an_excluded_root_inherits_only_from_there() {
+    let root_body = guide("");
+    let scaffold_body = "# Scaffold\n\nShipped to adopters.\n";
+    let nested_body = "# Nested\n\nLocal rule inside the scaffold.\n";
+    let scaffold_payload = scaffold_body.len() + 1 + nested_body.len();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    std::fs::write(
+        root.join("do-harness.toml"),
+        format!(
+            "{SENSOR}\n[guides]\nbudget-bytes = {scaffold_payload}\nexclude = \
+             [\"templates/AGENTS.md\"]\n"
+        ),
+    )
+    .unwrap();
+    let skill = root.join(".agents/skills/harness-sensor");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "# harness-sensor\n").unwrap();
+    std::fs::write(root.join("AGENTS.md"), &root_body).unwrap();
+    std::fs::create_dir_all(root.join("templates/lang")).unwrap();
+    std::fs::write(root.join("templates/AGENTS.md"), scaffold_body).unwrap();
+    std::fs::write(root.join("templates/lang/AGENTS.md"), nested_body).unwrap();
+
+    let (code, report) = lint(&root);
+    assert_eq!(code, Some(0), "the scaffold payload is its own: {report}");
+    let nested = report["guides"]
+        .as_array()
+        .expect("guides")
+        .iter()
+        .find(|item| item["path"] == serde_json::json!("templates/lang/AGENTS.md"))
+        .expect("nested measurement");
+    assert_eq!(
+        nested["loaded_bytes"],
+        serde_json::json!(scaffold_payload),
+        "the entry point above the payload root must not be charged: {report}"
+    );
+}
+
+/// A pattern that cannot compile would silently widen to "no exclusions", so it
+/// is a configuration error rather than a budget failure in a scaffolded tree.
+#[test]
+fn an_unparsable_exclude_pattern_is_a_configuration_error() {
+    let body = guide("");
+    let (_dir, root) = fixture(Some(body.len()));
+    let config = std::fs::read_to_string(root.join("do-harness.toml")).unwrap();
+    std::fs::write(
+        root.join("do-harness.toml"),
+        format!("{config}\nexclude = [\"templates/[**\"]\n"),
+    )
+    .unwrap();
+    std::fs::write(root.join("AGENTS.md"), &body).unwrap();
+    let (code, _stdout, stderr) = run(harness(&root).arg("lint"));
+    assert_eq!(code, Some(2), "an unusable glob is a usage error: {stderr}");
+    assert!(stderr.contains("exclude"), "{stderr}");
+}
