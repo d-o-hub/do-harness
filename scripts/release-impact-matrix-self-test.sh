@@ -6,7 +6,7 @@
 # function has returned and a `local` would already be out of scope.
 WORK=""
 self_test() {
-    local repo failures=0
+    local repo failures=0 escaped
     WORK="$(mktemp -d)"
     repo="$WORK/repo"
     trap 'rm -rf "$WORK"' EXIT
@@ -111,6 +111,35 @@ self_test() {
         printf 'FAIL the matrix dropped the required migration\n' >&2
         failures=$((failures + 1))
     fi
+    ACTIONS=""
+    FORMAT=json
+
+    # The action prose is free text, so a pipe and an angle bracket are escaped
+    # for the table cell instead of failing the whole release body (#893: a
+    # `release next|eligible|prepare` instruction died the v0.12.0 release).
+    printf '%s\n' \
+        'Consumer-Impact: cli | run do-harness release next|eligible|prepare' \
+        'Consumer-Impact: contract | migrate to the <version> schema' \
+        >"$WORK/actions-escaped"
+    ACTIONS="$WORK/actions-escaped"
+    FORMAT=plain
+    escaped="$(matrix v0.4.9)"
+    for want in 'release next\|eligible\|prepare' 'migrate to the &lt;version&gt; schema'; do
+        if [[ "$escaped" == *"$want"* ]]; then
+            printf 'ok   the matrix escaped the action cell (%s)\n' "$want"
+        else
+            printf 'FAIL the matrix did not escape the action cell: expected %s\n' "$want" >&2
+            failures=$((failures + 1))
+        fi
+    done
+    # Escaping is not a relaxation of the metadata contract: an entry naming no
+    # published group, or carrying no ` | ` separator, still fails closed.
+    printf '%s\n' 'Consumer-Impact: docs | not a published group' >"$WORK/actions-bad-group"
+    ACTIONS="$WORK/actions-bad-group"
+    expect_die 'invalid Consumer-Impact entry' 'an unknown consumer group still fails closed' matrix v0.4.9
+    printf '%s\n' 'Consumer-Impact: none' >"$WORK/actions-no-separator"
+    ACTIONS="$WORK/actions-no-separator"
+    expect_die 'invalid Consumer-Impact entry' 'an entry without a separator still fails closed' matrix v0.4.9
     ACTIONS=""
     FORMAT=json
 

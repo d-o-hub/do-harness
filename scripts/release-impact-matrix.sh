@@ -216,11 +216,25 @@ classify_range() {
     done <<<"$records"
 }
 
+# Neutralises the characters a Markdown table cell cannot carry literally: an
+# unescaped pipe would end the cell, and a raw angle bracket would be parsed as
+# an HTML tag. The action prose is free text — `release next|eligible|prepare`
+# and `release prepare <version>` are real upgrade instructions — so it is
+# escaped rather than refused, while an entry that names no published group or
+# carries no ` | ` separator still fails closed (#893).
+escape_action_cell() {
+    local text="$1"
+    text="${text//|/\\|}"
+    text="${text//</\&lt;}"
+    text="${text//>/\&gt;}"
+    printf '%s' "$text"
+}
+
 # Runs `matrix` with the current ROOT/REF/FORMAT/OUT and prints the result.
 matrix() {
     local ref="$1" basis range group hash impact path paths hashes line action i
     local -A GROUP_FILES IMPACT REQUIRED_ACTION
-    local action_pattern='^Consumer-Impact: (cli|npm|packs|guides|contract) [|] ([^|<>]+)$'
+    local action_pattern='^Consumer-Impact: (cli|npm|packs|guides|contract) [|] (.+)$'
     if [ -n "$ACTIONS" ]; then
         while IFS= read -r line || [ -n "$line" ]; do
             line="${line%$'\r'}"
@@ -228,7 +242,7 @@ matrix() {
                 'Consumer-Impact:'*)
                     [[ "$line" =~ $action_pattern ]] || die "invalid Consumer-Impact entry"
                     group="${BASH_REMATCH[1]}"
-                    action="${BASH_REMATCH[2]}"
+                    action="$(escape_action_cell "${BASH_REMATCH[2]}")"
                     REQUIRED_ACTION["$group"]="${REQUIRED_ACTION[$group]:+${REQUIRED_ACTION[$group]}<br>}$action"
                     ;;
             esac
