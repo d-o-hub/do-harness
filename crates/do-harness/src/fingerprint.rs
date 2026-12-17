@@ -281,6 +281,7 @@ mod tests {
             generated_paths: Vec::new(),
             release: crate::config::ReleaseConfig::default(),
             loc: crate::config::LocConfig::default(),
+            guides: crate::config::GuidesConfig::default(),
             contract_version: None,
             language: None,
             hooks: crate::config::HooksConfig::default(),

@@ -206,7 +206,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand explain" -s h -l h
 complete -c do-harness -n "__fish_do_harness_using_subcommand explain" -s V -l version -d 'Print version'
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l format -d 'Output format' -r -f -a "text\t'Human-readable text output'
 json\t'Machine-readable JSON output'"
-complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l only -d 'Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l only -d 'Report only this check; repeatable. An unknown name is a usage error that lists the valid checks, so this help does not repeat them and cannot drift from the linter\'s own table' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l max-warnings -d 'Fail when the warning count exceeds this budget' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand lint" -l config -d 'Explicit path to do-harness.toml' -r -F

@@ -26,6 +26,7 @@ impl Config {
         }
         self.validate_release()?;
         self.validate_loc()?;
+        self.validate_guides()?;
         let known: Vec<&str> = self
             .effective_sensors()
             .iter()
@@ -225,6 +226,19 @@ impl Config {
             if ext.trim().trim_start_matches('.').is_empty() {
                 anyhow::bail!("[loc] exts declares an empty extension");
             }
+        }
+        Ok(())
+    }
+
+    /// Rejects an instruction budget that cannot express a policy.
+    ///
+    /// A zero-byte budget forbids every guide, which is a mistake rather than a
+    /// strict rule, and a budget under one byte is unreachable for the same
+    /// reason. The ceiling is otherwise unbounded: a repository on a large-context
+    /// client may legitimately declare far more than the conservative default.
+    fn validate_guides(&self) -> Result<()> {
+        if let Some(0) = self.guides.budget_bytes {
+            anyhow::bail!("[guides] budget-bytes must be at least 1; omit the key for no budget");
         }
         Ok(())
     }

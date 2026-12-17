@@ -562,7 +562,7 @@ is involved, and the report never runs a job by itself.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
-| `--only <CHECK>` (repeatable) | no | — | — | Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only |
+| `--only <CHECK>` (repeatable) | no | — | — | Report only this check; repeatable. An unknown name is a usage error that lists the valid checks, so this help does not repeat them and cannot drift from the linter's own table |
 | `--max-warnings <N>` | no | — | — | Fail when the warning count exceeds this budget |
 | `--strict` | no | — | — | Fail on any warning (a zero warning budget) |
 <!-- END GENERATED: cli-contract lint -->
@@ -579,6 +579,9 @@ plus `.agents/skills/` — without running anything:
 - **info `skill-routed-only`**: no sensor names the skill but the routing table
   `.agents/skills/skill-rules.json` declares it, so the routing — not a sensor —
   is where that instruction is exercised. An `info` never affects the verdict.
+- **error `guide-over-budget`**: the `[guides]` table declares a budget and the
+  instruction payload for a directory exceeds it. The finding lands on the file
+  the budget runs out inside, which is where a reader has to start cutting.
 
 Exit `1` when any error is reported or the warnings exceed the budget, `0`
 otherwise, and `2` when the root has no `AGENTS.md` (a lint over nothing must
@@ -591,8 +594,38 @@ not report green) or `--only` names a check that does not exist.
 - `--strict`: the same gate with a zero budget.
 
 `--format json` emits `{root, diagnostics, errors, warnings, infos,
-max_warnings, ok}` with every diagnostic carrying `severity`, `code`, `path`,
-`line`, and `message`.
+max_warnings, guides, budget_bytes, ok}` with every diagnostic carrying
+`severity`, `code`, `path`, `line`, and `message`.
+
+### Instruction budgets
+
+An agent's client limits its project instructions in bytes, and a line count
+hides that limit: a guide can read as reasonable and still push the sections an
+adopter cares about past the cutoff. `lint` therefore measures every `AGENTS.md`
+in UTF-8 bytes and reports the payload each one costs under `guides` in the JSON
+report — `path`, its own `bytes`, and the `loaded_bytes` an agent assembles for
+that directory.
+
+The payload for a directory is not one file: an agent reads every `AGENTS.md`
+from the workspace root down to it, so a small nested guide inherits a large
+root guide's cost. The files are joined, so each join counts one byte too. That
+is what makes `loaded_bytes` larger than `bytes`, and why a nested guide can
+fail a budget its own line count clears.
+
+The `[guides]` table declares how much is allowed. `budget-bytes` is optional
+and measured against `loaded_bytes`; a repository that declares none still gets
+the measurement, and no diagnostic fires — a budget is a contract a repository
+opts into, not one the harness imposes. `0` is rejected, because a zero-byte
+budget forbids every guide rather than expressing a strict policy.
+
+`exclude` marks guides that are payload roots instead of nested extensions: a
+scaffolded guide ships to adopters, so an adopter's copy is what an agent loads,
+and charging the artifact for this repository's entry point measures a payload no
+agent ever assembles. An excluded guide neither inherits nor contributes to a
+chain — and it is still linted for broken references and duplicated
+instructions, because those defects ship with it. `lint` reads the table, so the
+budget and the exclusion live with the rest of the configuration rather than in
+a sensor's argv.
 
 ### `init-db`
 <!-- BEGIN GENERATED: cli-contract init-db -->

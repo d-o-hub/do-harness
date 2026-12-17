@@ -19,6 +19,7 @@ fn allow_failure_sensor_does_not_fail_gate_but_surfaces_output() {
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
+        guides: crate::config::GuidesConfig::default(),
         language: None,
         hooks: HooksConfig::default(),
         signal_sets: BTreeMap::new(),

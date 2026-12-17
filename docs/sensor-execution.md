@@ -185,3 +185,71 @@ cleanup; unsupported behavior is explicitly unverified.
 Git hooks follow the caller's trusted Git metadata and `core.hooksPath`, which
 may intentionally select an external hooks directory. Treat that local Git
 configuration as executable policy when installing hooks.
+
+## Sensor policies
+
+What each workspace sensor enforces, and why a tool-dependent one fails closed
+instead of passing when it cannot run.
+
+Explicit wontfix entries (gitleaks, SBOM, lockfile freshness, eval bless-drift)
+live in `plans/invariants.json`; `do-harness seed --prune` keeps libSQL in sync
+and drops stale rows.
+
+- `shell` — shellcheck, fail-closed in CI.
+- `actionlint` — GitHub Actions workflow semantics. Tool-dependent, so it SKIPs
+  locally and fails closed under `CI=true`/`DO_HARNESS_REQUIRE_TOOLS=1`,
+  mirroring shellcheck.
+- `action-pins` — every external action and reusable workflow must reference a
+  full 40-hexadecimal commit SHA, and every Docker action image a `sha256:`
+  digest. The parser is PyYAML, so a missing parser SKIPs locally and fails
+  closed under `CI=true`/`DO_HARNESS_REQUIRE_TOOLS=1`, mirroring the actionlint
+  policy.
+- `workflow-shell` — every workflow `run:` block is re-checked with shellcheck's
+  SC2154 enabled after its workflow-, job- and step-level `env:` keys are
+  declared, which `actionlint` cannot do because it excludes that check for
+  embedded scripts: a step that reads a variable it only wrote to
+  `$GITHUB_OUTPUT` fails this gate instead of failing the release run, and
+  `--self-test` proves both directions.
+- `docs-sync` — the generated regions of `README.md` and `docs/cli.md`, plus
+  `tests/fixtures/cli-contract.json`, must render byte-for-byte from the Clap
+  definitions. Repair with `do-harness docs sync --write`, never by hand-editing
+  a region.
+- `docs-examples` — every `<!-- example: ... -->` block in a maintained document
+  executes against its manifest fixture as the native
+  `do-harness docs examples`, or parses as its classification declares. An
+  unmarked CLI/config fence fails, and each fixture runs in its own temporary
+  `HOME` through the binary executing the check.
+- `docs-links` — maintained-document link and anchor existence as the native
+  `do-harness docs links`, inventoried by `docs/contracts.toml`, which is what
+  exempts historical, fixture, and vendored documents. It fails closed on an
+  empty inventory, and its slugs are a `github-slugger` parity port rather than
+  an approximation.
+- `check-agt` — guardian-proxy governance feature.
+- `check-mcp` — guardian-proxy MCP surface feature.
+- `powerset` — guardian-proxy feature-powerset check.
+- `machete` — unused-dependency pruning.
+- `magic-numbers` — section 5's named-constants rule, warn severity with a
+  blessed findings baseline so only an *increase* fails.
+- `untrusted-ingest` — the `pr-triage` skill is the only component whose input is
+  attacker-controlled by design: its ingest scripts must hold no
+  dynamic-execution sink — `eval`, `sh -c`, `child_process.exec`, shell-enabled
+  `spawn` — and its untrusted-data contract clause must still be stated. A sink
+  lint, not a taint tracker, so it proves the dangerous sinks are absent rather
+  than exhaustively proving no path exists.
+- `repo-links` — the CLI works in every GitHub repository: no shipped source,
+  scaffolded template or release script names this one where the current
+  repository is meant. The tool's own identity links are allowlisted with a
+  reason and `--self-test` proves both directions.
+- `check-promotions` — every recorded `*-promotion` verdict must agree with the
+  shipped Cargo defaults. A coherence gate only; it does not re-derive GA,
+  because the GA watch exits 0 on every verdict and needs the network, so the
+  dated verdict stays recorded epic evidence.
+- `release-tooling-parity` — also proves
+  `scripts/release_failure_report.py --self-test`, the rules behind `release.yml`'s
+  `report-failure` job: `always()`, one issue per release, **failure** naming the
+  failing jobs and steps, **warning** when every job passed but the run carries
+  warning annotations, nothing when green, and the green run closes the issue a
+  red one opened — because `main` takes no repair push and a red badge is not a
+  work item, while the job itself never runs on a green pipeline and cannot prove
+  itself. The proof rides an existing suite rather than a new script wrapper, so
+  the portability ratchet stays monotonic.

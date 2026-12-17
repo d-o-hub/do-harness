@@ -230,7 +230,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;lint'= {
             cand --format 'Output format'
-            cand --only 'Report only this check; repeatable. Valid: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only'
+            cand --only 'Report only this check; repeatable. An unknown name is a usage error that lists the valid checks, so this help does not repeat them and cannot drift from the linter''s own table'
             cand --max-warnings 'Fail when the warning count exceeds this budget'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'

@@ -21,6 +21,7 @@ fn severity_config(name: &str, argv: &[&str], severity: SensorSeverity) -> Confi
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
+        guides: crate::config::GuidesConfig::default(),
         language: None,
         hooks: HooksConfig::default(),
         signal_sets,
