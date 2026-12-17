@@ -1199,7 +1199,11 @@ Include one line per required action in the pull request body. Use
 `Consumer-Impact: contract | Run do-harness migrate --write`. The release
 workflow reads the PR bodies and includes these instructions in the **Action
 required** column. Path and commit classification supplies the default wording
-when a PR supplies no action.
+when a PR supplies no action. The action itself is free text: a pipe or an
+angle bracket in it is escaped for the table cell, so
+`Consumer-Impact: cli | run release next|eligible|prepare` reads literally
+instead of ending the row. An entry that names no published group, or carries
+no ` | ` separator, still fails the run before the body exists.
 
 Release recovery uses the composition script from the tagged tree. Tags cut
 before the matrix was introduced retain their original notes format.
