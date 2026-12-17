@@ -36,7 +36,7 @@ impl Fixture {
         git(&root, &["init", "-b", branch]);
         git(&root, &["config", "user.email", "fixture@example.invalid"]);
         git(&root, &["config", "user.name", "Fixture"]);
-        std::fs::write(root.join(".gitignore"), "/target\n").unwrap();
+        std::fs::write(root.join(".gitignore"), "/target\n.env\n").unwrap();
         std::fs::write(root.join("README.md"), "fixture\n").unwrap();
         git(&root, &["add", "."]);
         git(&root, &["commit", "-m", "init"]);

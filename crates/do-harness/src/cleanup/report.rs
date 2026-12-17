@@ -57,6 +57,8 @@ pub struct Candidate {
     pub target_dir: Option<String>,
     /// Size of the build tree when it could be measured.
     pub target_bytes: Option<u64>,
+    /// Size of the checkout's own content, which removal deletes as well.
+    pub checkout_bytes: Option<u64>,
     /// Liveness probes that ran.
     pub probe: Option<&'static str>,
     /// Merge proof recorded for this candidate.
@@ -152,12 +154,13 @@ impl Report {
                 .map_or_else(|| "unknown size".to_owned(), human_bytes);
             let _ = writeln!(
                 out,
-                "  {:<8} {} [{}] {} - {}",
+                "  {:<8} {} [{}] {} - {}{}",
                 candidate.verdict.as_str(),
                 candidate.worktree,
                 branch,
                 bytes,
-                describe(candidate)
+                describe(candidate),
+                checkout_note(candidate)
             );
         }
         let _ = writeln!(
@@ -171,6 +174,18 @@ impl Report {
             }
         );
         out
+    }
+}
+
+/// What the pass does to the checkout itself, which `target_bytes` does not cover.
+pub(super) fn checkout_note(candidate: &Candidate) -> String {
+    let bytes = candidate
+        .checkout_bytes
+        .map_or_else(String::new, |bytes| format!(" ({})", human_bytes(bytes)));
+    match candidate.verdict {
+        Verdict::Cleaned => format!("; checkout removed{bytes}"),
+        Verdict::Eligible => format!("; checkout would be removed{bytes}"),
+        Verdict::Refused | Verdict::Failed => String::new(),
     }
 }
 
