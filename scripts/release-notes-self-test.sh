@@ -182,7 +182,7 @@ EOF
     # job runs.
     local stub="$WORK/stub.md" seeded="$WORK/seeded.md"
     seed "v0.1.3" "$stub" >/dev/null
-    cmp -s "$stub" "$TEMPLATE" ||
+    cmp -s "$stub" "$(template)" ||
         fail "self-test: the seeded stub is not byte-identical to the template"
     seed "v0.1.3" "$seeded" >/dev/null
     printf 'edited during review\n' >>"$seeded"
@@ -202,6 +202,33 @@ EOF
     check "v0.1.3" "$WORK/stubbed.md" >/dev/null ||
         fail "self-test: an unedited seeded stub failed the check"
 
-    echo "release-notes.sh self-test OK (regroups by type, files contributors apart, keeps every bullet, places the impact matrix before the changes, seeds without overwriting, rejects a bare dump, an empty section, and a missing or empty matrix)"
+    # `--root` controls: the composer reads the curated header and the artifact
+    # versions of the tree it is pointed at, not of its own checkout. That is
+    # what lets the `release` job run this file from the control plane against a
+    # payload checkout, so a composer fix reaches an already-pushed tag.
+    local payload="$WORK/payload" payload_body="$WORK/payload-body.md"
+    local own_body="$WORK/own-body.md" header_marker='# Curated header from the payload tree (v0.1.3)'
+    local contract_row='| Adoption contract (do-harness.toml) | 9.9.9 |'
+    mkdir -p "$payload/docs/releases"
+    printf 'contract_version = "9.9.9"\n' >"$payload/do-harness.toml"
+    printf '%s\n' "$header_marker" >"$payload/docs/releases/v0.1.3.md"
+    bash "$SCRIPT_DIR/release-notes.sh" compose v0.1.3 "$generated" "$payload_body" \
+        "" "$WORK/impact.md" --root "$payload"
+    grep -qxF "$header_marker" "$payload_body" ||
+        fail "self-test: --root did not take the curated header from the named tree"
+    grep -qxF "$contract_row" "$payload_body" ||
+        fail "self-test: --root did not read the artifact versions from the named tree"
+    # The control: without `--root` the composer stays on its own checkout, so
+    # neither the payload's header nor its versions can reach the body.
+    bash "$SCRIPT_DIR/release-notes.sh" compose v0.1.3 "$generated" "$own_body" \
+        "" "$WORK/impact.md"
+    if grep -qxF "$header_marker" "$own_body"; then
+        fail "self-test: the composer read a foreign header without --root"
+    fi
+    if grep -qxF "$contract_row" "$own_body"; then
+        fail "self-test: the composer read foreign versions without --root"
+    fi
+
+    echo "release-notes.sh self-test OK (regroups by type, files contributors apart, keeps every bullet, places the impact matrix before the changes, seeds without overwriting, rejects a bare dump, an empty section, and a missing or empty matrix, and composes from the tree --root names)"
 }
 self_test

@@ -19,6 +19,7 @@ the requirement restored passes.
 """
 
 import pathlib
+import re
 import subprocess  # nosec B404 - temporary-repository git, fixed argv
 import sys
 import unittest
@@ -162,6 +163,173 @@ class ReleaseToolingParity(unittest.TestCase):
             "python3 -m pip install --disable-pip-version-check -r scripts/requirements-docs.txt yamllint"
         )
         self.assertEqual(compare(verify, release), [])
+
+
+# --- the body composition and the completion receipt -------------------------
+#
+# Two step contracts only a red tag run otherwise reveals: `release` must compose
+# the body with the composer from the workflow ref, and `release-complete` must
+# read the jobs its probes are gated on before the probes. Both were wrong on
+# v0.12.0 (run 50041664742): the payload's composer rejected a `|` inside a
+# Consumer-Impact action cell that the workflow ref already escapes, which no
+# recovery dispatch could bypass, and the receipt reported "verify-published is
+# skipped, not success" about a `release` job that had failed. The helpers read
+# the steps as text, so either regression fails the pull request that makes it.
+
+_SCRIPT_REFERENCE = re.compile(
+    r"((?:control-plane/)?scripts/release-(?:notes|impact-matrix)\.sh)"
+)
+_SCRIPT_BINDING = re.compile(r"^(notes|matrix)=(\S+)$")
+_SCRIPT_CALL = re.compile(r'bash "\$(notes|matrix)" (.+)$')
+# The jobs `verify-published` and `verify-windows-npm` run behind, in the order
+# the receipt has to read them.
+GATE_PREREQUISITES = ("attest", "publish", "registry-validation", "release", "npm-publish")
+GATE_PROBES = ("verify-published", "verify-windows-npm")
+
+
+def _logical_lines(run: str) -> list[str]:
+    """The run block's shell lines, with backslash continuations joined."""
+    lines: list[str] = []
+    buffer = ""
+    for line in run.splitlines():
+        stripped = line.strip()
+        if stripped.endswith("\\"):
+            buffer += stripped[:-1].strip() + " "
+            continue
+        lines.append((buffer + stripped).strip())
+        buffer = ""
+    if buffer:
+        lines.append(buffer.strip())
+    return lines
+
+
+def composition_problems(run: str) -> list[str]:
+    """Why a compose step would not follow a composer fix on the workflow ref."""
+    problems: list[str] = []
+    if 'payload="$(pwd)"' not in run:
+        problems.append("the step never names the payload root")
+    lines = _logical_lines(run)
+    bound: dict[str, str] = {}
+    calls = 0
+    for line in lines:
+        binding = _SCRIPT_BINDING.match(line)
+        if binding:
+            name, path = binding.groups()
+            bound[name] = path
+            if not path.startswith("control-plane/"):
+                problems.append(f"the {name} script comes from the payload tree")
+        # The payload-presence guard is deliberately payload-relative: it is how
+        # a tag cut before the matrix keeps its original notes format.
+        if line.startswith("if [ -f scripts/"):
+            continue
+        for reference in _SCRIPT_REFERENCE.findall(line):
+            if not reference.startswith("control-plane/") and not binding:
+                problems.append(f"{reference} comes from the payload tree")
+        call = _SCRIPT_CALL.search(line)
+        if not call:
+            continue
+        calls += 1
+        if call.group(2).split()[0] == "check":
+            continue
+        if '--root "$payload"' not in line:
+            problems.append(f"the {call.group(1)} call is not scoped to the payload root")
+    for name in ("notes", "matrix"):
+        if name not in bound:
+            problems.append(f"the step never binds the {name} script")
+    if calls == 0:
+        problems.append("the step invokes no release script")
+    return problems
+
+
+def gate_problems(needs: list[str], run: str) -> list[str]:
+    """Why a completion gate would report a skip instead of the failing job."""
+    problems: list[str] = []
+    checked = re.findall(r'require_success "([a-z-]+)"', run)
+    for job in (*GATE_PREREQUISITES, *GATE_PROBES):
+        if job not in needs:
+            problems.append(f"{job} is not a needs entry")
+        if job not in checked:
+            problems.append(f"{job} is not required")
+    for prerequisite in GATE_PREREQUISITES:
+        for probe in GATE_PROBES:
+            if (
+                prerequisite in checked
+                and probe in checked
+                and checked.index(prerequisite) > checked.index(probe)
+            ):
+                problems.append(f"{probe} is checked before {prerequisite}")
+    return problems
+
+
+def _step_run(workflow: dict, job: str, step: str) -> str:
+    for candidate in workflow["jobs"][job]["steps"]:
+        if candidate.get("name") == step:
+            return candidate["run"]
+    raise AssertionError(f"job {job} has no step named {step!r}")
+
+
+class ReleaseComposition(unittest.TestCase):
+    def setUp(self):
+        self.release = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))
+
+    def test_the_release_composes_from_the_control_plane(self):
+        run = _step_run(self.release, "release", "Compose release notes")
+        self.assertEqual(
+            composition_problems(run),
+            [],
+            "the notes composer does not follow the workflow ref, so a composer "
+            "fix cannot repair an already-pushed tag",
+        )
+
+    def test_control_detects_a_payload_composer(self):
+        run = (
+            'payload="$(pwd)"\n'
+            "bash scripts/release-notes.sh compose v1.2.3 generated.md "
+            'release-notes.md "" impact.md --root "$payload"\n'
+        )
+        problems = composition_problems(run)
+        self.assertTrue(
+            any("comes from the payload tree" in problem for problem in problems),
+            problems,
+        )
+
+    def test_control_detects_a_call_without_the_payload_root(self):
+        run = (
+            'payload="$(pwd)"\n'
+            "notes=control-plane/scripts/release-notes.sh\n"
+            "matrix=control-plane/scripts/release-impact-matrix.sh\n"
+            'bash "$notes" compose v1.2.3 generated.md release-notes.md "" impact.md\n'
+        )
+        problems = composition_problems(run)
+        self.assertTrue(
+            any("not scoped to the payload root" in problem for problem in problems),
+            problems,
+        )
+
+    def test_the_completion_gate_names_the_failing_prerequisite(self):
+        job = self.release["jobs"]["release-complete"]
+        run = _step_run(
+            self.release, "release-complete", "Require every enabled channel to be proved"
+        )
+        self.assertEqual(
+            gate_problems(list(job["needs"]), run),
+            [],
+            "the receipt reads a probe before the job it is gated on, so a "
+            "failure there is reported as a skip",
+        )
+
+    def test_control_detects_the_probe_read_first(self):
+        run = (
+            'require_success "verify-published" "$VERIFY_PUBLISHED"\n'
+            'require_success "verify-windows-npm" "$VERIFY_WINDOWS"\n'
+            'require_success "release" "$RELEASE"\n'
+        )
+        problems = gate_problems(["verify-published", "verify-windows-npm", "release"], run)
+        self.assertTrue(
+            any("verify-published is checked before release" in problem for problem in problems),
+            problems,
+        )
+        self.assertTrue(any("not a needs entry" in problem for problem in problems), problems)
 
 
 # --- the release control plane (scripts/release_identity.py) -----------------

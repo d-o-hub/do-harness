@@ -204,6 +204,8 @@ Covered by a test, one case per line:
 | a receipt needs the exact assets, a success status from the bot, and a successful `release.yml` run at that status's target | `test_receipt_requires_a_complete_verified_release`, `test_receipt_refuses_every_incomplete_shape`, `test_receipt_treats_a_malformed_target_as_unreadable` |
 | a dispatched run reports the dispatched ref, not the release commit, so a receipt must not compare them | `test_receipt_accepts_a_dispatched_run_whose_head_is_the_dispatch_ref` |
 | `auto-release.yml` cannot stand in for `release.yml` as a receipt's target | `test_receipt_refuses_every_incomplete_shape` (the file name is compared, not a substring) |
+| the notes composer and the matrix run from the workflow ref against the payload root, so a composer fix reaches an already-pushed tag | `test_the_release_composes_from_the_control_plane`, `test_control_detects_a_payload_composer`, `test_control_detects_a_call_without_the_payload_root` |
+| the receipt reads the jobs its probes are gated on before the probes, so a failure there names the cause instead of a skip | `test_the_completion_gate_names_the_failing_prerequisite`, `test_control_detects_the_probe_read_first` |
 
 The same entry points were also exercised **live, read-only**, against this
 repository's production state (`gh api` reads only; nothing was created):
@@ -221,7 +223,13 @@ tag, publish, or status was performed.
 Not expressible hermetically, because they are workflow ordering rather than
 resolver facts — a failed or missing build, an untagged dry run writing nothing,
 a skipped enabled SDK channel, and a second upload on reuse are decided by job
-`needs`/`if` edges and by the shell steps that call the helper. What only a real
+`needs`/`if` edges and by the shell steps that call the helper.
+
+The two step contracts a red run did expose — which tree composes the body, and
+the order the receipt reads its jobs — are the exception, because both are
+visible in `release.yml` itself: `scripts/tests/test_release_tooling_parity.py`
+reads them as text, so a regression fails on the pull request that makes it
+rather than on the tag. v0.12.0 (run 50041664742) is the reason they exist. What only a real
 run can prove, in this order, each needing authorization:
 
 1. an untagged `release.yml` dry run: five builds, no tag, no attestation, no
