@@ -885,6 +885,14 @@ jobs:
         # by `release-impact-matrix.sh`, and composed between the header and the
         # change list. `check` refuses a body that is missing a section, so a
         # release cannot ship a bare commit dump or a release without a matrix.
+        #
+        # The composer and the matrix run from `control-plane` (the workflow's
+        # ref) and name the payload with `--root`: the curated header, the
+        # artifact versions and the change range stay the tagged tree's, while a
+        # composer fix reaches an already-pushed tag. Both used to run from the
+        # payload, so a defect in the tagged copy was unrepairable by dispatch —
+        # v0.12.0 failed "invalid Consumer-Impact entry" on a `|` inside an
+        # action cell that the workflow ref already escapes (run 50041664742).
         # See docs/releasing.md ("Release notes", "Consumer Impact Matrix").
         env:
           GH_TOKEN: ${{ github.token }}
@@ -904,6 +912,9 @@ jobs:
             api+=(-f "previous_tag_name=$previous")
           fi
           gh api "${api[@]}" --jq .body > generated-notes.md
+          notes=control-plane/scripts/release-notes.sh
+          matrix=control-plane/scripts/release-impact-matrix.sh
+          payload="$(pwd)"
           if [ -f scripts/release-impact-matrix.sh ]; then
             range="$RELEASE_TAG"
             if [ -n "$previous" ]; then range="$previous..$RELEASE_TAG"; fi
@@ -915,14 +926,16 @@ jobs:
               gh pr view "$pr" --json body --jq '.body // ""' >> consumer-actions.txt
               printf '\n' >> consumer-actions.txt
             done <<< "$prs"
-            bash scripts/release-impact-matrix.sh matrix "$RELEASE_TAG" \
+            bash "$matrix" matrix "$RELEASE_TAG" --root "$payload" \
               --previous "$previous" --actions consumer-actions.txt --out impact-matrix.md
-            bash scripts/release-notes.sh compose "$RELEASE_TAG" generated-notes.md release-notes.md "" impact-matrix.md
+            bash "$notes" compose "$RELEASE_TAG" generated-notes.md release-notes.md \
+              "" impact-matrix.md --root "$payload"
           else
             # A recovery dispatch can check out a tag from before the matrix.
-            bash scripts/release-notes.sh compose "$RELEASE_TAG" generated-notes.md release-notes.md
+            bash "$notes" compose "$RELEASE_TAG" generated-notes.md release-notes.md \
+              --root "$payload"
           fi
-          bash scripts/release-notes.sh check "${RELEASE_TAG}" release-notes.md
+          bash "$notes" check "${RELEASE_TAG}" release-notes.md
           echo "composed release notes ($(wc -l < release-notes.md) lines)"
       - name: Publish the GitHub Release
         env:
@@ -1511,8 +1524,15 @@ jobs:
     # A skipped SDK channel is accepted only for a channel this repository has
     # explicitly disabled (`vars.PUBLISH_SDK_*` absent or false). An enabled
     # channel that skipped or failed keeps the release red.
+    #
+    # Every job the probes sit behind is a `needs` entry and is checked first, in
+    # dependency order: `verify-published` runs only when `npm-publish` succeeded,
+    # so a job gated on a skipped predecessor used to report the *skip* — v0.12.0
+    # said "verify-published is skipped, not success" about a `release` job that
+    # had failed (run 50041664742). The first non-success now names the cause.
     needs:
-      [resolve, preflight, build, tag-ready, release, verify-published,
+      [resolve, preflight, build, attest, tag-ready, publish,
+       registry-validation, release, npm-publish, verify-published,
        verify-windows-npm, sdk-package, sdk-publish-pypi, sdk-publish-npm]
     if: always() && needs.tag-ready.result == 'success'
     runs-on: ubuntu-latest
@@ -1530,6 +1550,11 @@ jobs:
           persist-credentials: false
       - name: Require every enabled channel to be proved
         env:
+          ATTEST: ${{ needs.attest.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          REGISTRY_VALIDATION: ${{ needs.registry-validation.result }}
+          RELEASE: ${{ needs.release.result }}
+          NPM_PUBLISH: ${{ needs.npm-publish.result }}
           VERIFY_PUBLISHED: ${{ needs.verify-published.result }}
           VERIFY_WINDOWS: ${{ needs.verify-windows-npm.result }}
           SDK_PACKAGE: ${{ needs.sdk-package.result }}
@@ -1545,6 +1570,14 @@ jobs:
               exit 1
             }
           }
+          # Dependency order, stopping at the first job that did not succeed:
+          # the probes below are gated on these, so reading them first would
+          # report a derived skip instead of the job that actually broke.
+          require_success "attest" "$ATTEST"
+          require_success "publish" "$PUBLISH"
+          require_success "registry-validation" "$REGISTRY_VALIDATION"
+          require_success "release" "$RELEASE"
+          require_success "npm-publish" "$NPM_PUBLISH"
           require_success "verify-published" "$VERIFY_PUBLISHED"
           require_success "verify-windows-npm" "$VERIFY_WINDOWS"
           for channel in PYPI NPM; do

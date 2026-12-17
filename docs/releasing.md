@@ -381,8 +381,9 @@ written by `release-complete`, the only job with `statuses: write`.
 
 Every payload checkout — preflight, build, registry validation, the Release, npm
 packaging, the Windows smoke, the SDK pack — uses that resolved commit, while the
-control-plane script comes from the workflow source, so a pipeline fix applies to
-an older tag without changing the payload. Preflight additionally asserts
+control-plane scripts (`release_identity.py`, `release-notes.sh`,
+`release-impact-matrix.sh`) come from the workflow source, so a pipeline fix
+applies to an older tag without changing the payload. Preflight additionally asserts
 `git rev-parse HEAD` equals it, refuses a dirty tree, and requires the recorded
 evidence to name it: green evidence for another commit proves nothing about this
 payload. The `resolve` → `tag-candidate` → `tag-ready` chain keeps three
@@ -394,7 +395,10 @@ The last job is `release-complete`. It requires `verify-published`,
 `verify-windows-npm`, and every *enabled* SDK channel to be proved from the
 consumer's side (a skipped channel is accepted only while its `PUBLISH_*`
 variable is off), then posts `release/verified/<tag>` on the release commit with
-this run as its target. `receipt` reads that status; without it, `auto-release`
+this run as its target. It reads those results in dependency order, `attest`
+through `npm-publish` first: both probes are gated on `npm-publish`, so reading
+them first reports a *skip* for a job that never ran and hides the one that
+failed. `receipt` reads that status; without it, `auto-release`
 keeps the next derivation held and `plans/release-reliability.md` records the
 missing step.
 
@@ -1205,5 +1209,17 @@ angle bracket in it is escaped for the table cell, so
 instead of ending the row. An entry that names no published group, or carries
 no ` | ` separator, still fails the run before the body exists.
 
-Release recovery uses the composition script from the tagged tree. Tags cut
-before the matrix was introduced retain their original notes format.
+The composer and the matrix run from the control plane, with the payload named
+through `--root`: the curated header, the artifact versions and the change range
+stay the tagged tree's, and a fix to the composition itself reaches an
+already-pushed tag. A tag cut before the matrix was introduced has no
+`scripts/release-impact-matrix.sh` in its payload and keeps its original notes
+format.
+
+A payload-side composer was the v0.12.0 blocker: the tagged copy rejected a `|`
+inside a Consumer-Impact action cell that the workflow ref already escapes, so
+every recovery dispatch of that tag failed at `Compose release notes` with
+`release-impact-matrix: invalid Consumer-Impact entry` (run 50041664742). With
+the composer on the control plane, `gh workflow run release.yml -f tag=v0.12.0`
+from a fixed `main` composes that tag's body and finishes a publication a
+payload-only defect had blocked.

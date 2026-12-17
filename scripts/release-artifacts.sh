@@ -26,6 +26,9 @@ toml_string_value() {
 # frontmatter_version <file> — the `version:` value in YAML frontmatter.
 # Empty when the file is absent or has no frontmatter version.
 frontmatter_version() {
+    # A guide absent from the tree reads as empty, like every other version file
+    # this table consults: awk on a missing path would abort the composer.
+    [[ -f "$1" ]] || return 0
     awk '
         NR == 1 && $0 == "---" { fm = 1; next }
         fm && $0 == "---" { exit }

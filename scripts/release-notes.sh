@@ -28,6 +28,13 @@
 #       rejected, and a bullet the composer fails to place is reported. A check
 #       that cannot fail is decoration.
 #
+#   --root <dir>
+#       Compose from <dir> instead of this script's own repository. The
+#       `release` job runs this file from the control plane (the workflow's ref)
+#       and names the payload checkout here, so the composer follows a fix on
+#       the workflow ref while the header, the artifact versions and the change
+#       range stay the tagged tree's.
+#
 # Why the regrouping lives here instead of in `.github/release.yml`: GitHub's
 # generated changelog groups by pull-request label, and this repository labels no
 # pull requests (0 of the 74 merged between v0.1.1 and v0.1.2 carried any label),
@@ -45,9 +52,15 @@ set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 ROOT="$(dh_repo_root)"
-TEMPLATE="$ROOT/.github/release-notes-template.md"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+
+# The template of whichever tree ROOT names. Read at call time, not here: the
+# `release` job runs this composer from the control plane against the payload
+# root, so the header a tag publishes is the tagged tree's own.
+template() {
+    printf '%s\n' "$ROOT/.github/release-notes-template.md"
+}
 
 # Section order for the generated side of the body. "Breaking changes" is first
 # because it is the only section a reader must not miss.
@@ -82,6 +95,9 @@ Usage:
   release-notes.sh check <tag> <file>
   release-notes.sh seed <tag> [<out>]
   release-notes.sh --self-test
+
+options:
+  --root <dir>   tree to compose from (default: this script's repository)
 EOF
 }
 
@@ -186,7 +202,7 @@ compose() {
     elif [[ -f "$ROOT/docs/releases/$tag.md" ]]; then
         header="$ROOT/docs/releases/$tag.md"
     else
-        header="$TEMPLATE"
+        header="$(template)"
     fi
 
     regroup <"$generated" >"$changes"
@@ -283,18 +299,40 @@ seed() {
     [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
         fail "seed needs a release tag like v1.2.3, got '$tag'"
     out="${out:-$ROOT/docs/releases/$tag.md}"
-    [[ -f "$TEMPLATE" ]] || fail "release-notes template not found: $TEMPLATE"
+    [[ -f "$(template)" ]] || fail "release-notes template not found: $(template)"
     if [[ -e "$out" ]]; then
         echo "release-notes.sh: $out exists; leaving it unchanged"
         return 0
     fi
     mkdir -p "$(dirname "$out")"
-    cp "$TEMPLATE" "$out"
+    cp "$(template)" "$out"
     echo "release-notes.sh: seeded $out — edit it before the release pull request merges"
 }
 
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+# `--root` names the tree the body is composed from, so this composer can run
+# from the control plane (`control-plane/`) against a payload checkout: a
+# composer fix then reaches an already-pushed tag, while the curated header, the
+# artifact versions and the change list stay the tagged tree's.
+args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --root)
+            [[ $# -ge 2 ]] || {
+                usage
+                exit 2
+            }
+            ROOT="$2"
+            shift 2
+            ;;
+        *)
+            args+=("$1")
+            shift
+            ;;
+    esac
+done
+set -- ${args[@]+"${args[@]}"}
 case "${1:-}" in
     compose)
         [[ $# -ge 4 ]] || {
