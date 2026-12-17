@@ -48,3 +48,32 @@ fn every_reason_round_trips_and_only_failures_are_errors() {
         assert!(reason.is_error_class(), "{} is an error", reason.as_str());
     }
 }
+
+#[test]
+fn a_candidate_names_the_checkout_the_pass_removes() {
+    let candidate = super::Candidate {
+        worktree: "/wt".to_owned(),
+        branch: Some("b".to_owned()),
+        head: "abc".to_owned(),
+        target_dir: Some("/wt/target".to_owned()),
+        target_bytes: Some(2048),
+        checkout_bytes: Some(1024),
+        probe: None,
+        merge_proof: super::proof::MergeProof::unproven(),
+        verdict: super::Verdict::Cleaned,
+        reason: None,
+        reclaimed_bytes: Some(3072),
+        duration_ms: 0,
+    };
+    let cleaned = super::report::checkout_note(&candidate);
+    assert!(cleaned.contains("checkout removed"), "{cleaned}");
+    assert!(cleaned.contains("1.0 KiB"), "{cleaned}");
+    let eligible = super::Candidate {
+        verdict: super::Verdict::Eligible,
+        ..candidate
+    };
+    assert!(
+        super::report::checkout_note(&eligible).contains("checkout would be removed"),
+        "a dry run states what it would delete"
+    );
+}

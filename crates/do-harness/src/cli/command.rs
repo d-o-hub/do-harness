@@ -359,6 +359,10 @@ pub enum Command {
     /// the fetched `origin/main` and nothing is using its build tree. A safety
     /// refusal is reported and left untouched; an unprovable candidate exits 1.
     ///
+    /// The default pass reclaims the build tree and then removes the checkout,
+    /// so the reported total counts both; a checkout that holds ignored files
+    /// outside its build tree is refused rather than deleted.
+    ///
     /// One pass per invocation:
     ///   cleanup [--keep N] [--worktree PATH] [--target-dir PATH]
     ///           [--include-shared] [--optimistic]

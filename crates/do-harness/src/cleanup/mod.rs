@@ -45,6 +45,8 @@ pub use report::{Candidate, Report, Verdict};
 pub enum Reason {
     /// The worktree has uncommitted or untracked files.
     Dirty,
+    /// The checkout holds ignored files outside its build tree.
+    IgnoredFiles,
     /// `git worktree lock` pinned the worktree.
     Locked,
     /// The worktree directory is already gone.
@@ -85,6 +87,7 @@ impl Reason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dirty => "dirty",
+            Self::IgnoredFiles => "ignored_files",
             Self::Locked => "locked",
             Self::Prunable => "prunable",
             Self::InUse => "in_use",
@@ -131,8 +134,9 @@ impl Reason {
 }
 
 /// Every reason, for code parsing.
-const ALL_REASONS: [Reason; 17] = [
+const ALL_REASONS: [Reason; 18] = [
     Reason::Dirty,
+    Reason::IgnoredFiles,
     Reason::Locked,
     Reason::Prunable,
     Reason::InUse,
@@ -268,6 +272,7 @@ impl Context<'_> {
             head: entry.head.clone(),
             target_dir: None,
             target_bytes: None,
+            checkout_bytes: None,
             probe: None,
             merge_proof: proof::MergeProof::unproven(),
             verdict: Verdict::Eligible,
@@ -282,6 +287,8 @@ impl Context<'_> {
         }
         if candidate.reason.is_some() {
             candidate.verdict = Verdict::Refused;
+        } else if let Some(target) = candidate.target_dir.clone() {
+            candidate.checkout_bytes = Some(checkout_size(&entry.path, Path::new(&target)));
         }
         candidate.duration_ms = duration_ms(started);
         candidate
@@ -404,6 +411,19 @@ fn reclaim(root: &Path, candidates: &mut [Candidate]) -> u64 {
     reclaimed
 }
 
+/// Size of a checkout's own content, excluding a build tree inside it.
+///
+/// `remove` deletes the build tree and the checkout, so the reclaimed total is
+/// the sum of both; counting the target twice would inflate it.
+fn checkout_size(worktree: &Path, target: &Path) -> u64 {
+    let total = guard::dir_size(worktree);
+    if target.starts_with(worktree) {
+        total.saturating_sub(guard::dir_size(target))
+    } else {
+        total
+    }
+}
+
 /// Cleans one build tree, then removes the worktree.
 fn remove(root: &Path, candidate: &Candidate) -> Result<u64> {
     let worktree = PathBuf::from(&candidate.worktree);
@@ -412,7 +432,10 @@ fn remove(root: &Path, candidate: &Candidate) -> Result<u64> {
         .as_ref()
         .map(PathBuf::from)
         .ok_or_else(|| anyhow::anyhow!("candidate has no target directory"))?;
-    let bytes = candidate.target_bytes.unwrap_or(0);
+    let bytes = candidate
+        .target_bytes
+        .unwrap_or(0)
+        .saturating_add(candidate.checkout_bytes.unwrap_or(0));
     clean(&worktree, &target)?;
     discover::git(root, &["worktree", "remove", &candidate.worktree])?;
     Ok(bytes)

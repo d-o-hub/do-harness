@@ -2029,11 +2029,20 @@ Reclamation is `cargo clean --target-dir`, then `git worktree remove`, then one
 git's API for its own registry. `.do-harness/`, the main worktree, and any path
 reached through a symlink are never touched.
 
+`git worktree remove` takes the whole checkout with it, so the pass reports what
+it removes rather than the build tree alone: `checkout_bytes` is the checkout's
+own size and `reclaimed_bytes` is the build tree plus the checkout. A dry run
+names the checkout it would remove. A checkout holding files Git ignores outside
+its build tree is `ignored_files` and left untouched, because `git status
+--porcelain` reports nothing for them while the removal deletes them — the build
+tree itself is excluded from that probe, since every repository that writes one
+ignores it.
+
 - `--dry-run`: print the plan and write nothing — no state, no evidence, no
   registry update.
 - `--format json`: one schema-versioned document with per-candidate worktree,
-  branch, head, target directory and size, probe, merge proof, verdict, reason,
-  reclaimed bytes, and duration. Its header — `schema_version`, `pass`,
+  branch, head, target directory and size, checkout size, probe, merge proof,
+  verdict, reason, reclaimed bytes, and duration. Its header — `schema_version`, `pass`,
   `root`, `generated_at_unix`, `dry_run` — is the same one the two checkout
   passes emit, so every `cleanup --format json` document identifies its pass
   and its mode before a consumer reads a verdict.

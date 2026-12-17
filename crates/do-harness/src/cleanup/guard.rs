@@ -73,6 +73,11 @@ fn refusal(entry: &Entry, main: &Path, target: Option<&Path>, optimistic: bool) 
     if dirty(&entry.path) {
         return Some(Reason::Dirty);
     }
+    if let Some(target) = target {
+        if ignored_outside_target(&entry.path, target) {
+            return Some(Reason::IgnoredFiles);
+        }
+    }
     target.and_then(|target| in_use(&entry.path, target, optimistic))
 }
 
@@ -85,6 +90,32 @@ fn dirty(worktree: &Path) -> bool {
         Ok(output) => !output.stdout.is_empty(),
         Err(_) => true,
     }
+}
+
+/// Whether the checkout holds ignored files outside the build tree.
+///
+/// `dirty` reads `git status --porcelain`, which reports nothing for an ignored
+/// file, while `git worktree remove` deletes it. Counting them is what keeps a
+/// `.env` or a local cache from disappearing behind a clean-looking status.
+///
+/// The build tree is excluded because it is ignored by construction in every
+/// repository that writes one; the pass reclaims it deliberately. A status
+/// failure counts as present, for the same reason a failed status counts dirty.
+fn ignored_outside_target(worktree: &Path, target: &Path) -> bool {
+    let Ok(output) = git(worktree, &["status", "--porcelain", "--ignored=matching"]) else {
+        return true;
+    };
+    let target = target
+        .canonicalize()
+        .unwrap_or_else(|_| target.to_path_buf());
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("!! "))
+        .map(|path| worktree.join(path.trim_end_matches('/')))
+        .any(|path| {
+            let absolute = path.canonicalize().unwrap_or(path);
+            !absolute.starts_with(&target)
+        })
 }
 
 /// Whether a path is one this command may never delete.
