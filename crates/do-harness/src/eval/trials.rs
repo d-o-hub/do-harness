@@ -102,10 +102,14 @@ pub(super) async fn check_skill_trials(
         counts.attempted += 1;
         let sandbox = Sandbox::for_skill(real_root, entry, name)?;
         let root = sandbox.root().to_path_buf();
-        let dir = root.join(".agents").join("skills").join(name);
 
+        // The structure gate, the fixture and the walkthrough all come from the
+        // controller's copy of the skill, never from the workspace the trial can
+        // write to: `evals/` is not mirrored, and a grader that read its own
+        // expectations out of a directory the subject can edit would grade
+        // whatever the subject left there (#805).
         if evals.is_none() {
-            match gate_and_parse(&dir, name, gate_script).await? {
+            match gate_and_parse(entry, name, gate_script).await? {
                 GateOutcome::Ready {
                     structure: parsed,
                     evals: suite,
@@ -130,7 +134,7 @@ pub(super) async fn check_skill_trials(
 
         let started = Instant::now();
         let walk = {
-            let dir = dir.clone();
+            let dir = entry.to_path_buf();
             let root = root.clone();
             tokio::task::spawn_blocking(move || run_walkthrough(&dir, &root))
                 .await
@@ -183,8 +187,11 @@ pub(super) async fn check_skill_without_trials(
         counts.attempted += 1;
         let sandbox = Sandbox::for_skill(real_root, entry, name)?;
         sandbox.strip_guidance(name)?;
-        let dir = sandbox.root().join(".agents").join("skills").join(name);
-        let mut outcome = check_skill_without(sandbox.root(), &dir).await?;
+        // The fixture and the walkthrough are the controller's, and only the
+        // workspace is the sandbox: the baseline measures the same task the
+        // with-skill arm ran, minus guidance, and `evals/` is not mirrored to
+        // strip or read (#805).
+        let mut outcome = check_skill_without(sandbox.root(), entry).await?;
         for case in &mut outcome.cases {
             case.trial = Some(trial);
         }
