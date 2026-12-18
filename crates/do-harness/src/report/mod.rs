@@ -4,6 +4,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::diag;
+use crate::output;
 
 /// Structured process failure, distinct from a sensor's ordinary exit status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -310,22 +311,22 @@ pub fn print_report(
         };
         let line = format!("{verdict}  {}{detail}", sensor.name);
         if format == Format::Json {
-            eprintln!("{line}");
+            output::err(&line);
         } else {
-            println!("{line}");
+            output::out(&line);
         }
         if !sensor.ok && matches!(sensor.execution, Execution::Ran | Execution::NotRun) {
             // Mirrored into the defect-report capture: a report without the
             // failing sensor's own output is not actionable.
             diag::record(&line);
             if let Some(fix) = &sensor.fix {
-                eprintln!("      FIX: {fix}");
+                output::err(format!("      FIX: {fix}"));
                 diag::record(&format!("      FIX: {fix}"));
             }
             let lines: Vec<&str> = sensor.output.lines().collect();
             let start = lines.len().saturating_sub(OUTPUT_TAIL_LINES);
             for line in &lines[start..] {
-                eprintln!("      {line}");
+                output::err(format!("      {line}"));
                 diag::record(&format!("      {line}"));
             }
         }
@@ -337,9 +338,9 @@ pub fn print_report(
         for skipped in &selection.skipped {
             let line = format!("SKIP  {}  (not selected: {})", skipped.name, skipped.reason);
             if format == Format::Json {
-                eprintln!("{line}");
+                output::err(&line);
             } else {
-                println!("{line}");
+                output::out(&line);
             }
         }
     }
@@ -399,10 +400,10 @@ pub fn print_names(names: &[String], format: Format) -> anyhow::Result<()> {
     match format {
         Format::Text => {
             for name in names {
-                println!("{name}");
+                output::out(name);
             }
         }
-        Format::Json => println!("{}", json_compact(names)?),
+        Format::Json => output::out(&json_compact(names)?),
     }
     Ok(())
 }

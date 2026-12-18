@@ -14,6 +14,7 @@ use anyhow::Result;
 use super::exec::run_sensor;
 use super::{VerifyOpts, sensor_blocked};
 use crate::config::SensorSpec;
+use crate::output;
 use crate::report::SensorResult;
 
 /// Resolves the worker bound: explicit `--jobs` wins, then `jobs` from
@@ -105,7 +106,7 @@ fn cancelled_result(spec: &SensorSpec) -> SensorResult {
 /// on stderr per spawn makes that visible immediately and keeps stdout's text
 /// report - or its single JSON object - unchanged.
 fn announce(spec: &SensorSpec) {
-    eprintln!("RUN  {}", spec.name);
+    output::err(format!("RUN  {}", spec.name));
 }
 
 /// Runs one chunk of specs on scoped worker threads.
