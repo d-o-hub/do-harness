@@ -68,15 +68,18 @@ impl TrialCounts {
     }
 }
 
-/// Outcome of running the without-skill baseline once per requested trial.
+/// Outcome of running the without-skill baseline once per requested trial, by
+/// either executor (the deterministic walkthrough or an external agent).
 pub(super) struct BaselineTrials {
     /// Pooled grading across every completed trial.
     pub(super) outcome: GradeOutcome,
     /// Trial accounting for the baseline arm.
     pub(super) counts: TrialCounts,
-    /// At least one trial regenerated the guidance it was stripped of, which
-    /// makes the subtraction meaningless.
-    pub(super) contaminated: bool,
+    /// Where a trial re-created the guidance it was stripped of, as a locus
+    /// (`trial 2`, `case 1 trial 3`). One rebuilt trial makes the whole arm
+    /// unusable, so the subtraction is suppressed rather than averaged over a
+    /// mixed set; `None` means every trial kept the payload stripped.
+    pub(super) contaminated_at: Option<String>,
 }
 
 /// Runs the with-skill deterministic arm `trials` times, each in a fresh
@@ -181,7 +184,7 @@ pub(super) async fn check_skill_without_trials(
     let requested = trials.max(1);
     let mut counts = TrialCounts::new(requested);
     let mut pooled = GradeOutcome::empty();
-    let mut contaminated = false;
+    let mut contaminated_at: Option<String> = None;
 
     for trial in 1..=requested {
         counts.attempted += 1;
@@ -196,7 +199,9 @@ pub(super) async fn check_skill_without_trials(
             case.trial = Some(trial);
         }
         pooled.merge_case(outcome);
-        contaminated |= sandbox.guidance_present(name);
+        if contaminated_at.is_none() && sandbox.guidance_present(name) {
+            contaminated_at = Some(format!("trial {trial}"));
+        }
         counts.completed += 1;
         drop(sandbox);
     }
@@ -204,6 +209,6 @@ pub(super) async fn check_skill_without_trials(
     Ok(BaselineTrials {
         outcome: pooled,
         counts,
-        contaminated,
+        contaminated_at,
     })
 }

@@ -29,7 +29,7 @@ use crate::eval_sandbox::Sandbox;
 use crate::eval_walk::{WalkRun, stderr_tail};
 
 use super::grading::{GradeOutcome, SkillEvals, grade_skill, single_case};
-use super::trials::TrialCounts;
+use super::trials::{BaselineTrials, TrialCounts};
 
 /// Poll interval for agent exit and timeout checks.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -49,7 +49,11 @@ pub(super) struct AgentSpec {
 ///
 /// With `without_guidance`, each sandbox has `SKILL.md` + `references/`
 /// stripped before the agent runs: the same task without the skill's
-/// guidance, which is the baseline Skill Lift subtracts.
+/// guidance, which is the baseline Skill Lift subtracts. The stripped payload
+/// is re-checked after every such trial, because an agent that re-creates it
+/// (or bootstraps a scaffold containing it) has graded a copy of the guidance;
+/// [`BaselineTrials::contaminated_at`] then names the first trial that did, so
+/// the caller suppresses the lift instead of averaging a mixed baseline.
 pub(super) async fn check_skill_agent(
     real_root: &Path,
     skill_dir: &Path,
@@ -58,8 +62,9 @@ pub(super) async fn check_skill_agent(
     spec: &AgentSpec,
     without_guidance: bool,
     trials: usize,
-) -> Result<(GradeOutcome, TrialCounts)> {
+) -> Result<BaselineTrials> {
     let mut total = GradeOutcome::empty();
+    let mut contaminated_at: Option<String> = None;
     let num_trials = trials.max(1);
     // One trial is one pass over every case, so a trial only counts as
     // completed once each of its cases ran to a graded outcome.
@@ -95,6 +100,9 @@ pub(super) async fn check_skill_agent(
             total.walk_secs += elapsed;
             total.merge_case(case_outcome);
             per_trial[trial - 1] += 1;
+            if without_guidance && contaminated_at.is_none() && sandbox.guidance_present(name) {
+                contaminated_at = Some(format!("case {} trial {trial}", case.id));
+            }
             drop(sandbox);
         }
     }
@@ -108,7 +116,11 @@ pub(super) async fn check_skill_agent(
         attempted: num_trials,
         completed,
     };
-    Ok((total, counts))
+    Ok(BaselineTrials {
+        outcome: total,
+        counts,
+        contaminated_at,
+    })
 }
 
 /// Runs the agent command once against `root` and returns its outcome.
@@ -381,64 +393,5 @@ fn wait_for_agent(
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-    use super::*;
-
-    #[test]
-    fn agent_failure_surfaces_stderr_tail() {
-        let dir = tempfile::tempdir().unwrap();
-        let spec = AgentSpec {
-            command: "echo boom-marker >&2; exit 3".to_owned(),
-            timeout: Duration::from_secs(5),
-        };
-        let run = run_agent(&spec, "prompt", dir.path());
-        assert!(run.present);
-        assert!(!run.success);
-        let detail = run.detail.expect("failure detail");
-        assert!(detail.contains("boom-marker"), "detail: {detail}");
-        assert!(detail.starts_with("agent command failed:"));
-    }
-
-    #[test]
-    fn agent_stdout_is_captured_for_assertions() {
-        let dir = tempfile::tempdir().unwrap();
-        let spec = AgentSpec {
-            command: "printf 'final answer: 42\\n'".to_owned(),
-            timeout: Duration::from_secs(5),
-        };
-        let run = run_agent(&spec, "prompt", dir.path());
-        assert!(run.success, "detail: {:?}", run.detail);
-        let saved = std::fs::read_to_string(dir.path().join("agent_stdout.txt")).unwrap();
-        assert!(saved.contains("final answer: 42"));
-    }
-
-    #[test]
-    fn agent_receives_prompt_via_env_and_stdin() {
-        let dir = tempfile::tempdir().unwrap();
-        let spec = AgentSpec {
-            command: "printf '%s|' \"$DO_HARNESS_PROMPT\" > prompt.txt; cat >> prompt.txt"
-                .to_owned(),
-            timeout: Duration::from_secs(5),
-        };
-        let run = run_agent(&spec, "hello-spike", dir.path());
-        assert!(run.success, "detail: {:?}", run.detail);
-        let seen = std::fs::read_to_string(dir.path().join("prompt.txt")).unwrap();
-        assert_eq!(seen, "hello-spike|hello-spike");
-    }
-
-    #[test]
-    fn agent_timeout_kills_the_run() {
-        let dir = tempfile::tempdir().unwrap();
-        let spec = AgentSpec {
-            command: "sleep 30".to_owned(),
-            timeout: Duration::from_millis(200),
-        };
-        let run = run_agent(&spec, "prompt", dir.path());
-        assert!(run.present);
-        assert!(!run.success);
-        let detail = run.detail.expect("timeout detail");
-        assert!(detail.contains("timed out"), "detail: {detail}");
-    }
-}
+#[path = "agent_run_tests.rs"]
+mod tests;

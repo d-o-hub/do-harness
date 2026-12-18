@@ -80,9 +80,10 @@ impl Sandbox {
     }
 
     /// Strips the guidance payload (`SKILL.md` + `references/`) from the
-    /// mirrored skill, leaving `scripts/` (the tooling) so the identical
-    /// walkthrough and assertions can run as the without-skill baseline. Skill
-    /// Lift is the with-skill score minus the score measured here.
+    /// mirrored skill so the identical walkthrough runs as the without-skill
+    /// baseline. The grader-private `evals/` fixture is never mirrored
+    /// (`GRADER_PRIVATE`), so the task data stays controller-owned. Skill Lift
+    /// is the with-skill score minus the score measured here.
     pub(super) fn strip_guidance(&self, name: &str) -> Result<()> {
         let skill = self.root.join(".agents").join("skills").join(name);
         for payload in [skill.join("SKILL.md"), skill.join("references")] {

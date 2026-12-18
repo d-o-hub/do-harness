@@ -17,7 +17,7 @@ use super::grading::{
     GateOutcome, LiftState, gate_and_parse, lift_floor_miss, load_evals, report_from_outcome,
     skill_words,
 };
-use super::trials::{check_skill_trials, check_skill_without_trials};
+use super::trials::{BaselineTrials, check_skill_trials, check_skill_without_trials};
 
 /// Runs the skill-eval benchmark for skills under `.agents/skills`.
 #[allow(clippy::too_many_lines)]
@@ -151,8 +151,9 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         let mut report = if let Some(spec) = &agent_spec {
             match gate_and_parse(&entry, &name, &gate_script).await? {
                 GateOutcome::Ready { structure, evals } => {
-                    let (outcome, counts) =
-                        check_skill_agent(root, &entry, &name, &evals, spec, false, trials).await?;
+                    let BaselineTrials {
+                        outcome, counts, ..
+                    } = check_skill_agent(root, &entry, &name, &evals, spec, false, trials).await?;
                     let mut report = report_from_outcome(
                         &name,
                         &structure,
@@ -182,7 +183,12 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             LiftState::Missing
         };
         if !no_lift && !report.gate_failed && report.pass_rate.is_some() {
-            let mut contaminated = false;
+            // Each trial strips its own fresh sandbox, on both executors. A
+            // sandbox that re-created the guidance it was stripped of (e.g.
+            // `do-harness init` re-scaffolding SKILL.md, or an agent writing the
+            // file back) grades a copy of the guidance, which makes the whole
+            // baseline unusable, not just that trial: the arm reports where it
+            // was contaminated and the lift is suppressed rather than averaged.
             let baseline = if let Some(spec) = &agent_spec {
                 match load_evals(&entry).await? {
                     Some(evals) => {
@@ -191,33 +197,29 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     None => Err(anyhow::anyhow!("evals vanished for '{name}'")),
                 }
             } else {
-                // Each trial strips its own fresh sandbox. A sandbox that
-                // regenerated the guidance it was stripped of (e.g. `do-harness
-                // init` re-scaffolding SKILL.md) grades a copy of the guidance,
-                // which makes the whole baseline unusable, not just that trial.
-                check_skill_without_trials(root, &entry, &name, trials)
-                    .await
-                    .map(|baseline| {
-                        contaminated = baseline.contaminated;
-                        (baseline.outcome, baseline.counts)
-                    })
+                check_skill_without_trials(root, &entry, &name, trials).await
             };
             match baseline {
-                Ok((baseline, counts)) => {
+                Ok(BaselineTrials {
+                    outcome: baseline,
+                    counts,
+                    contaminated_at,
+                }) => {
                     report.without_trials = counts;
                     report.without_graded = baseline.graded;
                     report.without_passed = baseline.passed;
                     report.without_pass_rate = baseline.pass_rate;
-                    if contaminated {
+                    if let Some(locus) = contaminated_at {
                         eprintln!(
                             "warning: skill '{name}' baseline regenerated its guidance \
-                             (SKILL.md/references reappeared during the without-skill run); \
-                             lift is not measurable and is reported as n/a"
+                             at {locus} (SKILL.md/references reappeared during the \
+                             without-skill run); lift is not measurable and is reported as n/a"
                         );
                         report.lift_contaminated = true;
                         report.lift_state = LiftState::Contaminated;
-                        report.lift_reason =
-                            Some("without-skill baseline regenerated its guidance".to_owned());
+                        report.lift_reason = Some(format!(
+                            "without-skill baseline regenerated its guidance at {locus}"
+                        ));
                     } else {
                         if let (Some(with), Some(without)) = (report.pass_rate, baseline.pass_rate)
                         {
