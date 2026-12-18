@@ -112,9 +112,9 @@ pub struct LintArgs {
     /// Output format.
     #[arg(long, value_enum, default_value_t = crate::report::Format::Text)]
     pub format: crate::report::Format,
-    /// Report only this check; repeatable. Valid: broken-skill-reference,
-    /// skill-without-contract, duplicate-instruction, skill-without-sensor,
-    /// skill-routed-only.
+    /// Report only this check; repeatable. An unknown name is a usage error
+    /// that lists the valid checks, so this help does not repeat them and
+    /// cannot drift from the linter's own table.
     #[arg(long, value_name = "CHECK")]
     pub only: Vec<String>,
     /// Fail when the warning count exceeds this budget.

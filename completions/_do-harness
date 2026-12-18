@@ -217,7 +217,7 @@ json\:"Machine-readable JSON output"))' \
 _arguments "${_arguments_options[@]}" : \
 '--format=[Output format]:FORMAT:((text\:"Human-readable text output"
 json\:"Machine-readable JSON output"))' \
-'*--only=[Report only this check; repeatable. Valid\: broken-skill-reference, skill-without-contract, duplicate-instruction, skill-without-sensor, skill-routed-only]:CHECK:_default' \
+'*--only=[Report only this check; repeatable. An unknown name is a usage error that lists the valid checks, so this help does not repeat them and cannot drift from the linter'\''s own table]:CHECK:_default' \
 '(--strict)--max-warnings=[Fail when the warning count exceeds this budget]:N:_default' \
 '--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
 '--config=[Explicit path to do-harness.toml]:FILE:_files' \

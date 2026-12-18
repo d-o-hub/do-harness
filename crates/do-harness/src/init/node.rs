@@ -415,6 +415,7 @@ pub fn generate_node_config(sensors: &[SensorSpec]) -> Result<String> {
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
+        guides: crate::config::GuidesConfig::default(),
     };
     let body = toml::to_string(&cfg).context("failed to render generated config")?;
     Ok(format!(

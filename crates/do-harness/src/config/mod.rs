@@ -6,9 +6,11 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+pub mod guides;
 pub mod loc;
 pub mod release;
 
+pub use guides::GuidesConfig;
 pub use loc::LocConfig;
 pub use release::ReleaseConfig;
 
@@ -114,6 +116,14 @@ pub struct Config {
     /// existed parses unchanged; the language defaults apply when it is absent.
     #[serde(default, skip_serializing_if = "LocConfig::is_empty")]
     pub loc: LocConfig,
+    /// Instruction payload budget for `do-harness lint`: how many UTF-8 bytes
+    /// of composed `AGENTS.md` guidance one directory may load.
+    ///
+    /// Optional and empty by default, so a config written before the table
+    /// existed parses unchanged; the lint then reports the measurement without
+    /// gating on it.
+    #[serde(default, skip_serializing_if = "GuidesConfig::is_empty")]
+    pub guides: GuidesConfig,
 }
 
 /// `skip_serializing_if` predicate for an unconfigured `[release]` table.
@@ -422,6 +432,7 @@ pub fn rust_default() -> Config {
         generated_paths: Vec::new(),
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
+        guides: crate::config::GuidesConfig::default(),
     }
 }
 

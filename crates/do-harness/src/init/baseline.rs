@@ -128,6 +128,7 @@ mod tests {
             generated_paths: Vec::new(),
             release: crate::config::ReleaseConfig::default(),
             loc: crate::config::LocConfig::default(),
+            guides: crate::config::GuidesConfig::default(),
             language: Some("generic".to_owned()),
             hooks: crate::config::HooksConfig::default(),
             env: std::collections::BTreeMap::new(),

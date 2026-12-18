@@ -26,8 +26,10 @@ use crate::CliError;
 use crate::config;
 use crate::report::Format;
 
+mod budget;
 mod guides;
 
+use budget::GuideMeasurement;
 use guides::{SKILLS_ROOT, broken_skill_references, guides};
 
 /// One diagnostic from the guide layer.
@@ -87,12 +89,13 @@ impl Diagnostic {
 
 /// The diagnostic codes a run can report, in report order. `--only` accepts
 /// exactly these, so a typo cannot silently select nothing and pass.
-pub const CODES: [&str; 5] = [
+pub const CODES: [&str; 6] = [
     "broken-skill-reference",
     "skill-without-contract",
     "duplicate-instruction",
     "skill-without-sensor",
     "skill-routed-only",
+    "guide-over-budget",
 ];
 
 /// What a run may narrow or gate on.
@@ -121,6 +124,12 @@ pub struct LintReport {
     pub infos: usize,
     /// The warning budget this run was gated on, when the caller set one.
     pub max_warnings: Option<usize>,
+    /// The instruction payload each guide file costs, whether or not a budget
+    /// is declared. Reported so an adopter can size a budget from evidence.
+    pub guides: Vec<GuideMeasurement>,
+    /// The declared instruction budget this run was gated on, when the
+    /// configuration sets one.
+    pub budget_bytes: Option<usize>,
     /// True when the run is within its error and warning budgets.
     pub ok: bool,
 }
@@ -191,6 +200,7 @@ pub async fn lint(root: &Path, options: &Options) -> Result<LintReport> {
         duplicate_instructions(&text, relative, &mut diagnostics);
     }
     uncovered_skills(root, &cfg, &mut diagnostics);
+    let measurements = budget::measure(root, &agents, &cfg.guides, &mut diagnostics);
     diagnostics.sort_by(|left, right| {
         (&left.path, left.line, left.code).cmp(&(&right.path, right.line, right.code))
     });
@@ -213,6 +223,8 @@ pub async fn lint(root: &Path, options: &Options) -> Result<LintReport> {
         errors,
         ok: errors == 0 && max_warnings.is_none_or(|budget| warnings <= budget),
         diagnostics,
+        guides: measurements,
+        budget_bytes: cfg.guides.budget_bytes,
     })
 }
 
@@ -360,6 +372,15 @@ fn print_text(report: &LintReport) {
             diagnostic.code,
             location,
             diagnostic.message
+        );
+    }
+    for guide in &report.guides {
+        let budget = report
+            .budget_bytes
+            .map_or_else(String::new, |budget| format!(" of {budget}"));
+        println!(
+            "GUIDE {} {} bytes, loads {}{budget}",
+            guide.path, guide.bytes, guide.loaded_bytes
         );
     }
     let budget = report
