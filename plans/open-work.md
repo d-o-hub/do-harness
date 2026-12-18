@@ -1,7 +1,7 @@
 # Open work: issues and plan residuals
 
 > **Status:** live — the single queue for "what is left, who can move it, and what proves it".
-> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-04.
+> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-18.
 
 This file exists so the backlog is one list rather than a directory of epics plus a
 GitHub issue tracker. Each row names the evidence that it is still open and the
@@ -9,31 +9,43 @@ smallest next action. A row whose next action needs a human is marked so: the
 harness can write code, but it cannot grant a registry publisher, approve a spend,
 or decide a design.
 
+**Ordering.** Bugs land before a release proposal is cut or merged (AGENTS.md,
+"Ordering the work"). #906 is held by that rule.
+
 ## Queue
 
 | Item | What remains | Blocked by | Next action |
 | --- | --- | --- | --- |
-| #684 | 25 shell-routed sensors; `docs sync`/`docs links`/`docs examples`/`docs pins`, `metrics tokens`, `magic-numbers`, `check-invariants` and `ci-workflow-costs` are native, and every remaining entry has a recorded `wontfix` (external tool or CI-only job) in `plans/invariants.json` | each port needs its own push/PR/merge cycle | port `docs impact` next (the review packet and acknowledgment digests), then re-argue a `wontfix` with the tool's own portability surface |
-| #679 | all four subcommands are native and `auto-release.yml` runs them (#825); `scripts/release-manager.sh` is retired and `release self-test` is the shipped control | **#682** (`release scaffold`), which is unblocked by this | write the scaffold against the shipped gate |
-| #682 | `do-harness release scaffold` emitting a release workflow | #679 first; boundary decision in `distribution-epic.md` | after #679 lands, write the scaffold against the shipped gate |
-| #583 | both SDK packages are implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*`; `release-complete` stays red if a channel is enabled without its grant |
-| #575 | main ships the feature in a different shape than the branch; the cutover was deliberately deferred | **human**: design decision — adopt the branch's protocol-crate design or keep `config/plugins.rs` | decide, then either re-apply the richer design on main or close the branch as superseded |
-| #499 | protocol and machinery landed; thresholds are placeholders | **human**: held-out evaluation runs and a GO/NO_GO verdict | run the protocol, fill the four `null` thresholds, record the verdict |
-| #458 | adopter benchmark mechanics landed | **human**: spend authorization and a pinned model/adapter | authorize the run, then record provenance-labelled usage |
-| #648 | timeline exists; no timed observations | **human**: reviewers and sessions | run protocol v1 (12 cases, 6 reviewers) and record the decision |
-| `development-signals-epic.md` | implemented in PR #819: `check-coverage.sh` excludes test-only/vendored rows by default, reads the executed-test count and fails closed below the minimum, fails closed on a zero-line surface, and proves every rule with `--self-test` | **merge**: PR #819 | review and merge the PR; the PR-signal half (coverage on every pull request) stays open |
-| `libsql-distribution.md` | the 0.10.0 rebase decision is due | **human**: rebase or formally re-defer against the tracked upstream issues | decide and record |
-| `actions-lockfile-evaluation.md` | verdict is Defer, with four preconditions recorded | **human**: policy decision | leave deferred until a precondition changes |
-| guardian-proxy residuals | a failed audit write still lets an allowed call through; caller identity comes from a client-supplied header; client errors echo upstream detail; the audit log has no rotation and records parameters unredacted | **human**: each changes the documented fail-open/audit contract, so it needs a design decision | decide per item, then implement against `.agents/skills/fail-closed-proxy/SKILL.md` |
-| `dependency-checkpoints.md` | next checkpoint 2027-02-15 | calendar | nothing until then; a *yank* is not covered by a dated checkpoint (see #696) |
+| **#805** *(bug, P0)* | Slice 1 merged (#911): the agent workspace no longer mirrors `evals/`, and every arm grades from the controller copy. Remaining: outer isolation for an untrusted executor with a *denied* access test, the declared input allowlist with its versioned migration, contamination/isolation fields in the JSON schema, and suppressing paired lift on a contaminated agent trial | the isolation slice needs a container/VM decision | implement contamination suppression on the agent arm next (uses `guidance_present`, `lift_contaminated`); the isolation slice after that decision |
+| **#906** *(release)* | `chore(release): v0.13.0` opened by `auto-release`: 7 release-worthy commits, minor bump | **#805** (bug-first rule) | after #805 closes, approve the held `verify`/`semver` runs on `release/v0.13.0` and merge |
+| #881, #880 | release publication stages and revision-bound evidence revalidation before automated writes | design decision per item | triage, then pick the smaller one (record stages) |
+| #879, #878 | documented commands/flags validated against Clap; eval history compared only when configurations match | none | #879 next: a native check over the docs' CLI surfaces |
+| #883, #884, #885 | eval selection from a diff, base/head comparison, portable eval maintenance skill | none | #883 first (selection feeds the other two) |
+| #863 | attach `install.sh` and its SHA-256 to each GitHub Release | none | add the two assets beside `checksums.txt` in `release.yml`'s `release` job, with a parity test |
+| #807, #895 | task-level success/paired pass@k reporting; an explicit repository-root product skill | #884 for the comparison half | triage both; they share the reporting surface |
+| #753, #744, #890 | task dependency readiness, obsolete-assignment detection, incremental skill context on resume | none | experiments: each needs a recorded measurement, not just code |
+| #755, #754 | recurring review findings as executable checks; client-runtime-free sensors after edits | none | experiments, same rule as above |
+| #735 | retire the `serde_json` advisory waiver via the agentmesh migration | upstream migration | revisit when agentmesh publishes |
+| #684 | 25 shell-routed sensors; the native set (`docs sync/links/examples/pins`, `metrics tokens`, `magic-numbers`, `check-invariants`, `ci-workflow-costs`) is done and every remaining entry has a recorded `wontfix` | each port needs its own cycle | port `docs impact` next, then re-argue one `wontfix` with the tool's portability surface |
+| #682 | `release scaffold` emitting a release workflow | **unblocked** — #679 closed | write the scaffold against the shipped `release self-test` gate |
+| #583 | both SDK packages implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*` |
+| #499, #458, #648 | fresh-context review verdict, adopter benchmark run, verification-timeline study | **human**: reviewers, spend authorization, sessions | run the recorded protocol for whichever gains capacity first |
+| `libsql-distribution.md` | 0.10.0 rebase decision is due | **human**: rebase or re-defer | decide and record |
+| `actions-lockfile-evaluation.md` | verdict Defer, four preconditions recorded | **human**: policy decision | leave deferred until a precondition changes |
+| `dependency-checkpoints.md` | next checkpoint 2027-02-15 | calendar | nothing until then |
+| guardian-proxy residuals | failed audit write still allows the call; caller identity from a client header; client errors echo upstream; no audit rotation and unredacted parameters | **human**: each changes the documented fail-open/audit contract | decide per item against `.agents/skills/fail-closed-proxy/SKILL.md` |
 
 ## Recently closed by this queue
 
-- #691 — release gate could not post a receipt. Two causes: a skipped `tag-candidate` disabled the publish chain (#690), and the release-notes step read an undeclared `RELEASE_TAG` (#694). v0.7.0's receipt now exists and `release next` derives `0.8.0`.
-- #692 — `plans/` index omitted eight live records and three status lines were stale (#693).
-- #696 — `pin-project-lite 0.2.17` was yanked, so `audit` failed every push (#697).
-- #695 — the `dora_sensor` fixture no longer inherits `CARGO_TARGET_DIR` (#701).
-- #702, #703, #704 — guardian-proxy and persistence hardening from a workspace review: unmediated MCP methods are denied by default, audit records bind `seq` and `created_at`, upstream bodies are capped while streaming, the upstream host is parsed with the client's own URL parser, hostnames are vetted at connect time, and concurrent first-run migrations keep the pre-migration backup. Docs-only pull requests now skip the MSRV, Windows and macOS jobs.
+- #899, #907, #908, #909 — a failing run could abort instead of reporting its verdict: `println!`/`eprintln!` panic when the sink refuses a write (`EPIPE`, `EAGAIN`, `ENOSPC`), and the panic hook then filed the abort as an internal defect, which is how the duplicates were generated. Fixed by #910: `output::out`/`output::err` retry a transient refusal and never panic, proved against the released `v0.12.0` binary (`/dev/full`: SIGABRT before, exit 1 after).
+- #805 slice 1 — #911: the sandbox no longer mirrors `evals/`, and the deterministic and baseline arms grade from the controller copy instead of a directory the subject can write.
+- #888 — #905: `lint` measures every guide in UTF-8 bytes against `[guides] budget-bytes`, and the entry point was cut from 47,749 to 31,627 bytes.
+- #900, #892 — v0.12.0 was tagged but unpublished; the tagged recovery run published crates.io, npm, the immutable Release and the `release/verified/v0.12.0` receipt.
+- #691 — release gate could not post a receipt (#690, #694); v0.7.0's receipt exists.
+- #692 — this index omitted live records; #693 fixed it.
+- #696 — `pin-project-lite 0.2.17` was yanked; #697 replaced it.
+- #695 — the `dora_sensor` fixture inherited `CARGO_TARGET_DIR`; #701 fixed it.
+- #702, #703, #704 — guardian-proxy and persistence hardening from a workspace review.
 
 ## How to use this file
 
