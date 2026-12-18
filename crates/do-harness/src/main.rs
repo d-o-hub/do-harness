@@ -72,6 +72,8 @@ mod managed_path;
 mod methods;
 mod metrics;
 mod migrate;
+mod output;
+
 mod overlap;
 mod pr;
 mod provenance;
@@ -200,6 +202,6 @@ fn report_and_exit(err: &CliError, root: Option<&std::path::Path>) -> ExitCode {
     let message = format!("{err:#}");
     diag::record(&format!("error: {message}"));
     feedback::report::file_failure(root, class, &message, &diag::argv(), code);
-    eprintln!("error: {message}");
+    output::err(format!("error: {message}"));
     ExitCode::from(code)
 }

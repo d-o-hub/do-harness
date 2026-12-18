@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 use super::submit::submit_draft;
 use super::types::{FeedbackDraft, SubmissionResult};
 use crate::diag;
+use crate::output;
 use crate::redaction::Redactor;
 
 /// Environment variable naming the tool's own repository.
@@ -398,16 +399,18 @@ pub fn file_failure(
             if let SubmissionResult::Created { issue_url, .. }
             | SubmissionResult::LinkedExisting { issue_url, .. } = &result
             {
-                eprintln!("note: filed do-harness defect report: {issue_url}");
+                output::err(format!("note: filed do-harness defect report: {issue_url}"));
             }
             Some(result)
         }
         Ok(Err(error)) => {
-            eprintln!("note: could not file a do-harness defect report: {error:#}");
+            output::err(format!(
+                "note: could not file a do-harness defect report: {error:#}"
+            ));
             None
         }
         Err(_) => {
-            eprintln!("note: could not file a do-harness defect report: reporting panicked");
+            output::err("note: could not file a do-harness defect report: reporting panicked");
             None
         }
     }

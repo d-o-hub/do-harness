@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::baselines::{Baselines, BlessOutcome};
 use crate::config::SensorSeverity;
+use crate::output;
 use crate::sensors::VerifyOpts;
 use crate::{CliError, config, evidence, report, sensors, telemetry};
 
@@ -68,9 +69,9 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
         opts.global,
         std::env::var_os(HOOK_MARKER).as_deref(),
     ) {
-        eprintln!(
+        output::err(
             "warning: verify --record without --task records beats in the global namespace; \
-             pass --task <id> to scope them to a task"
+             pass --task <id> to scope them to a task",
         );
     }
     if opts.bless && !opts.record {
@@ -90,7 +91,9 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
     }
     let selection = sensors::resolve_selection(&cfg, root, &opts).map_err(CliError::Usage)?;
     if let Some(error) = &selection.discovery_error {
-        eprintln!("warning: change discovery failed ({error}); selecting every candidate sensor");
+        output::err(format!(
+            "warning: change discovery failed ({error}); selecting every candidate sensor"
+        ));
     }
 
     // A binary compiled from another commit reports a verdict about another
@@ -107,7 +110,7 @@ pub(crate) async fn run(root: &Path, mut opts: VerifyOpts) -> std::result::Resul
             crate::version::VersionInfo::current().commit,
             crate::binary::head_commit(root).as_deref(),
         ) {
-            eprintln!("warning: {warning}");
+            output::err(format!("warning: {warning}"));
         }
     }
 
@@ -360,10 +363,10 @@ async fn prepare_reuse(
                     if opts.unchanged == sensors::UnchangedMode::Skip {
                         opts.reused.insert(spec.name.clone(), latest.id);
                     } else {
-                        eprintln!(
+                        output::err(format!(
                             "warning: {}: unchanged inputs; would reuse beat {} with --unchanged=skip",
                             spec.name, latest.id
-                        );
+                        ));
                     }
                 }
             }
@@ -394,7 +397,7 @@ async fn bless_baselines(
         })
         .collect();
     if observed.is_empty() {
-        eprintln!("warning: --bless found no FINDINGS markers; baselines unchanged");
+        output::err("warning: --bless found no FINDINGS markers; baselines unchanged");
         return Ok(());
     }
     let mut baselines = opts.baselines.clone();
@@ -410,7 +413,7 @@ async fn bless_baselines(
                 do_harness_db::insert_sensor_bless(&conn, name, to_i64(to), None, &approver, now)
                     .await
                     .map_err(|e| CliError::Usage(e.into()))?;
-                eprintln!("{name}: baseline initialized at {to}");
+                output::err("{name}: baseline initialized at {to}");
             }
             BlessOutcome::Lowered { from, to } => {
                 changed = true;
@@ -424,16 +427,16 @@ async fn bless_baselines(
                 )
                 .await
                 .map_err(|e| CliError::Usage(e.into()))?;
-                eprintln!("{name}: baseline lowered {from} -> {to}");
+                output::err("{name}: baseline lowered {from} -> {to}");
             }
             BlessOutcome::Unchanged(baseline) => {
-                eprintln!("{name}: baseline unchanged at {baseline}");
+                output::err(format!("{name}: baseline unchanged at {baseline}"));
             }
             BlessOutcome::Refused { baseline, observed } => {
-                eprintln!(
+                output::err(format!(
                     "warning: {name}: observed {observed} exceeds baseline {baseline}; \
                      a bless never raises a baseline"
-                );
+                ));
             }
         }
     }

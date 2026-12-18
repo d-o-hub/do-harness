@@ -40,8 +40,7 @@ pub const SIGPIPE_EXIT_CODE: u8 = 141;
 /// say), keeps its normal abort behaviour and its report.
 #[must_use]
 pub fn is_broken_pipe_message(message: &str) -> bool {
-    message.contains("Broken pipe")
-        && (message.contains("failed printing to") || message.contains("failed to write"))
+    crate::output::is_refusing_sink_message(message)
 }
 
 /// The exit status for a caught broken-pipe panic, or `None` when the panic is

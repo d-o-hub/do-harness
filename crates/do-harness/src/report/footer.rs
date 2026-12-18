@@ -5,6 +5,7 @@
 //! rows, which only the footer needs.
 
 use super::{Execution, Format, VerifyReport, diag, json_pretty};
+use crate::output;
 
 pub(super) fn print(
     report: &VerifyReport,
@@ -22,9 +23,9 @@ pub(super) fn print(
             _ => "VACUOUS: no sensors selected; this run is not verification evidence.",
         };
         if format == Format::Json {
-            eprintln!("{footer}");
+            output::err(footer);
         } else {
-            println!("{footer}");
+            output::out(footer);
         }
     } else if report.ok {
         // A reused run is green but produced no fresh observations, so the
@@ -50,9 +51,9 @@ pub(super) fn print(
         };
         if !quiet {
             if format == Format::Json {
-                eprintln!("{footer}");
+                output::err(footer);
             } else {
-                println!("{footer}");
+                output::out(footer);
             }
         }
     } else if report
@@ -67,13 +68,13 @@ pub(super) fn print(
             report.sensors.len()
         );
         if format == Format::Json {
-            eprintln!("{footer}");
+            output::err(&footer);
         } else {
-            println!("{footer}");
+            output::out(&footer);
         }
     } else if !report.failed.is_empty() {
         let footer = format!("Failed sensors: {}", report.failed.join(", "));
-        eprintln!("{footer}");
+        output::err(&footer);
         diag::record(&footer);
     } else if scenarios
         .iter()
@@ -87,7 +88,7 @@ pub(super) fn print(
             .map(|scenario| scenario.scenario.as_str())
             .collect();
         let footer = format!("Scenario checks failed: {}", failed.join(", "));
-        eprintln!("{footer}");
+        output::err(&footer);
         diag::record(&footer);
     }
 }
@@ -102,6 +103,6 @@ pub(super) fn emit_json(
     if !scenarios.is_empty() {
         value["scenario_results"] = serde_json::to_value(scenarios)?;
     }
-    println!("{}", json_pretty(&value)?);
+    output::out(&json_pretty(&value)?);
     Ok(())
 }
