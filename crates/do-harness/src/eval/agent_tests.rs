@@ -9,8 +9,9 @@ use std::time::Instant;
 
 use anyhow::Result;
 
-use super::agent::{AgentSpec, run_agent, run_agent_with_redactor};
+use super::agent::{AgentSpec, check_skill_agent, run_agent, run_agent_with_redactor};
 use super::eval_tests::{VALID_SKILL_MD, fixture_root};
+use super::grading::SkillEvals;
 use super::orchestrator::run_eval;
 use crate::report::Format;
 
@@ -126,6 +127,58 @@ async fn agent_failure_fails_all_graded_assertions() {
         .unwrap()
         .unwrap();
     assert_eq!(run.pass_rate, Some(0.0));
+}
+
+/// Issue #805: an agent that re-creates the payload its baseline stripped has
+/// graded a copy of the guidance, so the arm must report where it happened and
+/// keep its counts — the caller then suppresses the paired lift instead of
+/// publishing a contaminated number.
+#[tokio::test(flavor = "current_thread")]
+async fn a_baseline_agent_that_recreates_guidance_contaminates_the_arm() {
+    let json = agent_case_json(&["exists:answer.txt"]);
+    let dir = fixture_root(VALID_SKILL_MD, Some(&json));
+    let skill_dir = dir.path().join(".agents/skills/test-skill");
+    let evals: SkillEvals = serde_json::from_str(&json).unwrap();
+    let spec = AgentSpec {
+        command: "echo '# restored guidance' > .agents/skills/test-skill/SKILL.md; \
+                  printf ok > answer.txt"
+            .to_owned(),
+        timeout: Duration::from_secs(30),
+    };
+
+    let baseline = check_skill_agent(dir.path(), &skill_dir, "test-skill", &evals, &spec, true, 1)
+        .await
+        .unwrap();
+    assert_eq!(
+        baseline.contaminated_at.as_deref(),
+        Some("case 1 trial 1"),
+        "the re-created guidance must name its case and trial"
+    );
+    assert_eq!(baseline.counts.completed, 1, "counts stay as evidence");
+    assert!(
+        baseline.outcome.graded > 0,
+        "the contaminated trial still grades its assertions"
+    );
+}
+
+/// The control: an agent that leaves the stripped payload absent keeps the
+/// baseline measurable, so the detection cannot fire on an ordinary run.
+#[tokio::test(flavor = "current_thread")]
+async fn a_baseline_agent_that_leaves_guidance_stripped_is_clean() {
+    let json = agent_case_json(&["exists:answer.txt"]);
+    let dir = fixture_root(VALID_SKILL_MD, Some(&json));
+    let skill_dir = dir.path().join(".agents/skills/test-skill");
+    let evals: SkillEvals = serde_json::from_str(&json).unwrap();
+    let spec = AgentSpec {
+        command: "printf ok > answer.txt".to_owned(),
+        timeout: Duration::from_secs(30),
+    };
+
+    let baseline = check_skill_agent(dir.path(), &skill_dir, "test-skill", &evals, &spec, true, 1)
+        .await
+        .unwrap();
+    assert_eq!(baseline.contaminated_at, None);
+    assert_eq!(baseline.counts.completed, 1);
 }
 
 #[tokio::test(flavor = "current_thread")]
