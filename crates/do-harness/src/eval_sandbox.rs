@@ -15,6 +15,15 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+/// Entries of a skill directory that hold grader inputs.
+///
+/// These are the assertions, expected outcomes and walkthrough script: reading
+/// them answers the task, so they are controller-owned and never mirrored into a
+/// workspace an agent can search. Grading and the walkthrough still read the
+/// real skill directory, so nothing the harness measures depends on the copy
+/// (#805).
+const GRADER_PRIVATE: [&str; 1] = ["evals"];
+
 /// A hermetic sandbox that mirrors a skill plus skill-creator into a temp dir.
 ///
 /// The temp root becomes the workspace root for the walkthrough and every
@@ -26,8 +35,8 @@ pub(super) struct Sandbox {
 }
 
 impl Sandbox {
-    /// Copies `skill_dir` (SKILL.md + evals) and skill-creator into a fresh
-    /// temp root shaped like a harness workspace.
+    /// Copies `skill_dir` and skill-creator into a fresh temp root shaped like
+    /// a harness workspace, minus the grader inputs (see [`GRADER_PRIVATE`]).
     ///
     /// Only the repository paths a skill's own files actually name are
     /// mirrored (`scripts/publish-npm.sh`, `docs/releasing.md`, ...), never
@@ -61,7 +70,7 @@ impl Sandbox {
                 })?;
             }
         }
-        copy_dir(skill_dir, &dest_skill)?;
+        copy_dir_without(skill_dir, &dest_skill, &GRADER_PRIVATE)?;
         Ok(Sandbox { _dir: dir, root })
     }
 
@@ -71,10 +80,9 @@ impl Sandbox {
     }
 
     /// Strips the guidance payload (`SKILL.md` + `references/`) from the
-    /// mirrored skill, leaving `evals/` (the task) and `scripts/` (the
-    /// tooling) so the identical walkthrough and assertions can run as the
-    /// without-skill baseline. Skill Lift is the with-skill score minus the
-    /// score measured here.
+    /// mirrored skill, leaving `scripts/` (the tooling) so the identical
+    /// walkthrough and assertions can run as the without-skill baseline. Skill
+    /// Lift is the with-skill score minus the score measured here.
     pub(super) fn strip_guidance(&self, name: &str) -> Result<()> {
         let skill = self.root.join(".agents").join("skills").join(name);
         for payload in [skill.join("SKILL.md"), skill.join("references")] {
@@ -240,10 +248,19 @@ fn copy_if_dir(src: &Path, dest: &Path) -> Result<()> {
 /// built per eval case. The eval result must not depend on whether a developer
 /// happened to run the scripts locally first.
 fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
+    copy_dir_without(src, dest, &[])
+}
+
+/// Copies a tree, leaving out the named top-level entries.
+///
+/// The exclusion is top-level only and matched exactly: a nested `evals`
+/// directory is a skill's own asset, while the root one is the grader's.
+fn copy_dir_without(src: &Path, dest: &Path, skip: &[&str]) -> Result<()> {
     fs::create_dir_all(dest).with_context(|| format!("failed to create {}", dest.display()))?;
     for entry in fs::read_dir(src).with_context(|| format!("failed to read {}", src.display()))? {
         let entry = entry?;
-        if is_cache_entry(&entry.file_name()) {
+        let name = entry.file_name();
+        if is_cache_entry(&name) || skip.iter().any(|skipped| name == *skipped) {
             continue;
         }
         let from = entry.path();

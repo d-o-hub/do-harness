@@ -344,3 +344,46 @@ fn evals_schema_accepts_top_level_version() {
         serde_json::from_str(json_number).expect("parse evals with numeric version");
     assert_eq!(parsed_num.version, Some(serde_json::json!(1)));
 }
+
+/// The grader's own inputs must not exist in the workspace an agent searches.
+///
+/// Reading `evals/` answers the task: the assertions name the expected outcome,
+/// and the walkthrough script spells out the solution. Grading and the
+/// walkthrough run against the real skill directory, so the mirrored copy was
+/// never needed and was pure exposure (#805).
+#[test]
+fn grader_inputs_never_enter_the_agent_workspace() {
+    let real = tempfile::tempdir().unwrap();
+    let skill = real.path().join(".agents/skills/demo");
+    fs::create_dir_all(skill.join("evals")).unwrap();
+    fs::create_dir_all(skill.join("scripts")).unwrap();
+    fs::write(skill.join("SKILL.md"), "---\nname: demo\n---\nbody\n").unwrap();
+    fs::write(
+        skill.join("evals/evals.json"),
+        r#"{"evals":[{"id":"c1","assert":{"output":"expected-answer"}}]}"#,
+    )
+    .unwrap();
+    fs::write(skill.join("evals/walkthrough.sh"), "#!/bin/sh\nexit 0\n").unwrap();
+    fs::write(skill.join("scripts/helper.sh"), "#!/bin/sh\nexit 0\n").unwrap();
+
+    let sandbox = crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo").unwrap();
+    let mirrored = sandbox.root().join(".agents/skills/demo");
+
+    assert!(
+        mirrored.join("SKILL.md").is_file(),
+        "the guidance payload is what the with-skill arm needs"
+    );
+    assert!(
+        mirrored.join("scripts/helper.sh").is_file(),
+        "legitimate skill tooling stays in the workspace"
+    );
+    assert!(
+        !mirrored.join("evals").exists(),
+        "the grader's assertions must not be reachable from the workspace: {}",
+        mirrored.join("evals").display()
+    );
+    assert!(
+        skill.join("evals/evals.json").is_file(),
+        "the controller's own copy must survive"
+    );
+}
