@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use crate::eval_sandbox::Sandbox;
+use crate::eval_sandbox::{InputPolicy, Sandbox};
 use crate::eval_walk::{WalkRun, stderr_tail};
 
 use super::grading::{GradeOutcome, SkillEvals, grade_skill, single_case};
@@ -45,7 +45,25 @@ pub(super) struct AgentSpec {
     pub(super) timeout: Duration,
 }
 
-/// Runs every case of `evals` through the agent, one sandbox per case.
+/// One fixture under test, as the agent arm needs it.
+///
+/// The grader reads `evals` and `skill_dir` from the controller copy, and
+/// `inputs` is the declaration resolved once, so every case and both arms get
+/// the same workspace shape (#805).
+pub(super) struct Fixture<'a> {
+    /// Repository root the sandbox mirrors declared inputs from.
+    pub(super) real_root: &'a Path,
+    /// Controller-owned skill directory the grader reads.
+    pub(super) skill_dir: &'a Path,
+    /// Skill name, which is also the sandbox's skill directory name.
+    pub(super) name: &'a str,
+    /// Parsed fixture: prompts, assertions and expected outcomes.
+    pub(super) evals: &'a SkillEvals,
+    /// Resolved agent-visible inputs.
+    pub(super) inputs: &'a InputPolicy,
+}
+
+/// Runs every case of `fixture.evals` through the agent, one sandbox per case.
 ///
 /// With `without_guidance`, each sandbox has `SKILL.md` + `references/`
 /// stripped before the agent runs: the same task without the skill's
@@ -54,15 +72,23 @@ pub(super) struct AgentSpec {
 /// (or bootstraps a scaffold containing it) has graded a copy of the guidance;
 /// [`BaselineTrials::contaminated_at`] then names the first trial that did, so
 /// the caller suppresses the lift instead of averaging a mixed baseline.
+///
+/// The declared inputs belong to the fixture, so both arms hand the agent the
+/// same readable set and the only difference between them stays the guidance
+/// payload (#805).
 pub(super) async fn check_skill_agent(
-    real_root: &Path,
-    skill_dir: &Path,
-    name: &str,
-    evals: &SkillEvals,
+    fixture: &Fixture<'_>,
     spec: &AgentSpec,
     without_guidance: bool,
     trials: usize,
 ) -> Result<BaselineTrials> {
+    let Fixture {
+        real_root,
+        skill_dir,
+        name,
+        evals,
+        inputs,
+    } = *fixture;
     let mut total = GradeOutcome::empty();
     let mut contaminated_at: Option<String> = None;
     let num_trials = trials.max(1);
@@ -72,7 +98,7 @@ pub(super) async fn check_skill_agent(
     let mut per_trial = vec![0usize; num_trials];
     for case in &evals.evals {
         for trial in 1..=num_trials {
-            let sandbox = Sandbox::for_skill(real_root, skill_dir, name)?;
+            let sandbox = Sandbox::for_skill(real_root, skill_dir, name, inputs)?;
             if without_guidance {
                 sandbox.strip_guidance(name)?;
             }

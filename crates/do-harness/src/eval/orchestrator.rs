@@ -10,13 +10,14 @@ use do_harness_types::EvalMode;
 use crate::report::Format;
 
 use super::EvalOpts;
-use super::agent::{AgentSpec, check_skill_agent};
+use super::agent::{AgentSpec, Fixture, check_skill_agent};
 use super::bless::bless_skill;
-use super::fixture::{AgentMode, fixture_diagnostics};
+use super::fixture::{AgentMode, fixture_diagnostics, input_policy};
 use super::grading::{
-    GateOutcome, LiftState, gate_and_parse, lift_floor_miss, load_evals, report_from_outcome,
-    skill_words,
+    FixtureInputs, GateOutcome, LiftState, gate_and_parse, invalid_fixture, lift_floor_miss,
+    load_evals, report_from_outcome, skill_words,
 };
+use super::render::{finish_line, print_case_failures, report_json};
 use super::trials::{BaselineTrials, check_skill_trials, check_skill_without_trials};
 
 /// Runs the skill-eval benchmark for skills under `.agents/skills`.
@@ -150,20 +151,32 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
 
         let mut report = if let Some(spec) = &agent_spec {
             match gate_and_parse(&entry, &name, &gate_script).await? {
-                GateOutcome::Ready { structure, evals } => {
-                    let BaselineTrials {
-                        outcome, counts, ..
-                    } = check_skill_agent(root, &entry, &name, &evals, spec, false, trials).await?;
-                    let mut report = report_from_outcome(
-                        &name,
-                        &structure,
-                        outcome,
-                        skill_words(&entry),
-                        fixture_diagnostics(&evals, AgentMode::Agent),
-                    );
-                    report.trials = counts;
-                    report
-                }
+                GateOutcome::Ready { structure, evals } => match input_policy(root, &evals) {
+                    Ok(inputs) => {
+                        let fixture = Fixture {
+                            real_root: root,
+                            skill_dir: &entry,
+                            name: &name,
+                            evals: &evals,
+                            inputs: &inputs,
+                        };
+                        let BaselineTrials {
+                            outcome, counts, ..
+                        } = check_skill_agent(&fixture, spec, false, trials).await?;
+                        let mut report = report_from_outcome(
+                            &name,
+                            &structure,
+                            outcome,
+                            skill_words(&entry),
+                            fixture_diagnostics(&evals, AgentMode::Agent),
+                        );
+                        report.trials = counts;
+                        report.fixture_inputs =
+                            Some(FixtureInputs::new(evals.fixture_version, &inputs));
+                        report
+                    }
+                    Err(err) => invalid_fixture(&name, &structure, &format!("{err:#}")),
+                },
                 GateOutcome::Failed(report)
                 | GateOutcome::NoEvals(report)
                 | GateOutcome::InvalidEvals(report) => report,
@@ -192,7 +205,18 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             let baseline = if let Some(spec) = &agent_spec {
                 match load_evals(&entry).await? {
                     Some(evals) => {
-                        check_skill_agent(root, &entry, &name, &evals, spec, true, trials).await
+                        // The same fixture, so the same declaration: the
+                        // baseline is the identical task without the guidance,
+                        // never a task with a different readable input set.
+                        let inputs = input_policy(root, &evals)?;
+                        let fixture = Fixture {
+                            real_root: root,
+                            skill_dir: &entry,
+                            name: &name,
+                            evals: &evals,
+                            inputs: &inputs,
+                        };
+                        check_skill_agent(&fixture, spec, true, trials).await
                     }
                     None => Err(anyhow::anyhow!("evals vanished for '{name}'")),
                 }
@@ -362,101 +386,6 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     } else {
         bail!("eval failed for skill(s): {}", invalid.join(", "))
     }
-}
-
-/// Prints one line per failing assertion in text mode, so a sub-1.00 skill is
-/// diagnosable without re-grading by hand; `--format json` carries the same
-/// detail under `cases`.
-fn print_case_failures(name: &str, report: &super::grading::SkillReport) {
-    for case in &report.cases {
-        for assertion in &case.assertions {
-            if !assertion.passed {
-                println!(
-                    "{name}: CASE-FAIL: case {} ({}, {}): {} -> {}",
-                    case.id,
-                    case.kind.as_str(),
-                    case.dim.as_str(),
-                    assertion.spec,
-                    assertion.reason
-                );
-            }
-        }
-    }
-}
-
-/// Appends lift, cost proxies, and the eval mode to the human-readable
-/// report line once the baseline has been measured.
-fn finish_line(report: &mut super::grading::SkillReport, mode: EvalMode) {
-    if report.gate_failed || report.pass_rate.is_none() {
-        return;
-    }
-    let lift = if report.lift_contaminated {
-        // Distinct from `n/a`: the baseline ran but is unusable, which is a
-        // defect in the fixture/executor rather than a missing measurement.
-        "contaminated".to_owned()
-    } else {
-        report
-            .lift
-            .map_or_else(|| "n/a".to_owned(), |lift| format!("{lift:+.2}"))
-    };
-    let fixture = if report.fixture_warnings.is_empty() {
-        "ok"
-    } else {
-        "warn"
-    };
-    // Reported as completed/requested so a shortfall is visible in the same
-    // line a maintainer already reads: one observation can never print as N.
-    let trials = report.trials;
-    let trials_suffix = if trials.requested > 1 || !trials.complete() {
-        format!(" trials={}/{}", trials.completed, trials.requested)
-    } else {
-        String::new()
-    };
-    report.line = format!(
-        "{} lift={lift} words={} walk={:.1}s mode={mode}{trials_suffix} fixture={fixture}",
-        report.line, report.skill_words, report.walk_secs
-    );
-}
-
-/// Machine-readable eval report including mode, lift, dimensions, and cost.
-pub(super) fn report_json(
-    name: &str,
-    report: &super::grading::SkillReport,
-    mode: EvalMode,
-) -> serde_json::Value {
-    serde_json::json!({
-        "name": name,
-        "mode": mode.as_str(),
-        "line": report.line,
-        "pass_rate": report.pass_rate,
-        "trials": report.trials.completed,
-        "trials_requested": report.trials.requested,
-        "trials_attempted": report.trials.attempted,
-        "without_trials": report.without_trials.completed,
-        "without_trials_requested": report.without_trials.requested,
-        "without_trials_attempted": report.without_trials.attempted,
-        "graded": report.graded,
-        "passed": report.passed,
-        "gate_failed": report.gate_failed,
-        "evals_invalid": report.evals_invalid,
-        "lift": report.lift,
-        "lift_contaminated": report.lift_contaminated,
-        "lift_state": report.lift_state.as_str(),
-        "lift_reason": report.lift_reason,
-        "without_pass_rate": report.without_pass_rate,
-        "without_graded": report.without_graded,
-        "without_passed": report.without_passed,
-        "skill_words": report.skill_words,
-        "walk_secs": report.walk_secs,
-        "fixture_warnings": report.fixture_warnings,
-        "dims": report.dims.iter().map(|d| serde_json::json!({
-            "dim": d.dim.as_str(),
-            "graded": d.graded,
-            "passed": d.passed,
-            "without_passed": d.without_passed,
-        })).collect::<Vec<_>>(),
-        "cases": &report.cases,
-    })
 }
 
 /// Returns skill directories that contain a `SKILL.md`, sorted by path.

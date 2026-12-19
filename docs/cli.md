@@ -1129,6 +1129,23 @@ Failing runs print one `CASE-FAIL:` line per failing assertion in text mode
 json` carries the same detail per skill under `cases[].assertions[]`, so a
 sub-1.00 pass rate is diagnosable without re-grading by hand.
 
+**Fixture contract and agent-visible inputs.** `evals/evals.json` carries a
+`fixture_version`; an absent key is version `1`. A version-2 fixture declares
+`agent_inputs`, the repository-relative paths the evaluated subject may read.
+Each entry must exist, stay inside the repository, and may not name the
+`evals/` tree of any skill: assertions, expected outcomes and walkthroughs are
+controller-owned, so a declaration reaching them is refused as an invalid
+fixture instead of handing the answer over. Both arms receive the same
+declared set, so the only difference between them stays the guidance payload,
+and an undeclared repository path is absent from the workspace rather than
+inferred from the skill's prose. Version 1 fixtures keep the earlier behavior
+— the repository paths the skill's own text names are mirrored — so an
+existing corpus needs no edit to keep measuring what it measured before. The
+JSON report states the effective contract per skill under `fixture_inputs`
+(`version`, `source` as `declared` or `derived`, plus the declared count), and
+`null` when no fixture parsed; the text line shows `inputs=declared:<n>` or
+`inputs=derived`.
+
 **Sandbox boundary:** walkthroughs, agent commands, and graded assertions
 execute in a `tempfile` filesystem sandbox only. There is no seccomp/netns/
 gVisor isolation; children run with the caller's privileges. Treat skill

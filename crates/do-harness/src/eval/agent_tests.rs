@@ -9,10 +9,11 @@ use std::time::Instant;
 
 use anyhow::Result;
 
-use super::agent::{AgentSpec, check_skill_agent, run_agent, run_agent_with_redactor};
+use super::agent::{AgentSpec, Fixture, check_skill_agent, run_agent, run_agent_with_redactor};
 use super::eval_tests::{VALID_SKILL_MD, fixture_root};
 use super::grading::SkillEvals;
 use super::orchestrator::run_eval;
+use crate::eval_sandbox::InputPolicy;
 use crate::report::Format;
 
 async fn eval_run_agent(dir: &Path, agent_cmd: &str, timeout_secs: u64) -> Result<()> {
@@ -34,6 +35,24 @@ async fn eval_run_agent(dir: &Path, agent_cmd: &str, timeout_secs: u64) -> Resul
         },
     )
     .await
+}
+
+/// A legacy input policy, borrowed by the fixtures below.
+static DERIVED: InputPolicy = InputPolicy::Derived;
+
+/// A legacy fixture under test, with its inputs derived as before #805.
+fn inputs<'a>(
+    dir: &'a tempfile::TempDir,
+    skill_dir: &'a Path,
+    evals: &'a SkillEvals,
+) -> Fixture<'a> {
+    Fixture {
+        real_root: dir.path(),
+        skill_dir,
+        name: "test-skill",
+        evals,
+        inputs: &DERIVED,
+    }
 }
 
 fn agent_case_json(assertions: &[&str]) -> String {
@@ -146,7 +165,7 @@ async fn a_baseline_agent_that_recreates_guidance_contaminates_the_arm() {
         timeout: Duration::from_secs(30),
     };
 
-    let baseline = check_skill_agent(dir.path(), &skill_dir, "test-skill", &evals, &spec, true, 1)
+    let baseline = check_skill_agent(&inputs(&dir, &skill_dir, &evals), &spec, true, 1)
         .await
         .unwrap();
     assert_eq!(
@@ -174,7 +193,7 @@ async fn a_baseline_agent_that_leaves_guidance_stripped_is_clean() {
         timeout: Duration::from_secs(30),
     };
 
-    let baseline = check_skill_agent(dir.path(), &skill_dir, "test-skill", &evals, &spec, true, 1)
+    let baseline = check_skill_agent(&inputs(&dir, &skill_dir, &evals), &spec, true, 1)
         .await
         .unwrap();
     assert_eq!(baseline.contaminated_at, None);
