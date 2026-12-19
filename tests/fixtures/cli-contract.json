@@ -5447,6 +5447,7 @@
         "eligible",
         "prepare",
         "self-test",
+        "scaffold",
         "notes"
       ],
       "invocable": false
@@ -5724,6 +5725,117 @@
       "usage": "do-harness release self-test [OPTIONS]",
       "aliases": [],
       "args": [],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release scaffold",
+      "about": "Render the release workflow this repository's own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter's release contract rather than a copy of this project's",
+      "usage": "do-harness release scaffold [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "write",
+          "kind": "option",
+          "short": null,
+          "long": "write",
+          "value_names": [
+            "WRITE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Write the workflow to the destination instead of printing it",
+          "index": null
+        },
+        {
+          "id": "force",
+          "kind": "option",
+          "short": null,
+          "long": "force",
+          "value_names": [
+            "FORCE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Replace a destination whose bytes differ from the rendered workflow. Without it an edited file is never overwritten",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "out",
+          "kind": "option",
+          "short": null,
+          "long": "out",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Destination (default: `.github/workflows/release.yml`)",
+          "index": null
+        },
+        {
+          "id": "crate_name",
+          "kind": "option",
+          "short": null,
+          "long": "crate",
+          "value_names": [
+            "NAME"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "The crate to publish when the repository has several publishable ones. Without it the crates.io job is left out rather than guessing",
+          "index": null
+        },
+        {
+          "id": "self_test",
+          "kind": "option",
+          "short": null,
+          "long": "self-test",
+          "value_names": [
+            "SELF_TEST"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Hermetic can-fail proofs of the detection and the renderer",
+          "index": null
+        }
+      ],
       "subcommands": [],
       "invocable": true
     },

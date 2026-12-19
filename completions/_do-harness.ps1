@@ -1837,6 +1837,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('eligible', 'eligible', [CompletionResultType]::ParameterValue, 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal')
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
+            [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Render the release workflow this repository''s own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter''s release contract rather than a copy of this project''s')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -1912,6 +1913,25 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;scaffold' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--out', '--out', [CompletionResultType]::ParameterName, 'Destination (default: `.github/workflows/release.yml`)')
+            [CompletionResult]::new('--crate', '--crate', [CompletionResultType]::ParameterName, 'The crate to publish when the repository has several publishable ones. Without it the crates.io job is left out rather than guessing')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--write', '--write', [CompletionResultType]::ParameterName, 'Write the workflow to the destination instead of printing it')
+            [CompletionResult]::new('--force', '--force', [CompletionResultType]::ParameterName, 'Replace a destination whose bytes differ from the rendered workflow. Without it an edited file is never overwritten')
+            [CompletionResult]::new('--self-test', '--self-test', [CompletionResultType]::ParameterName, 'Hermetic can-fail proofs of the detection and the renderer')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
@@ -2025,6 +2045,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('eligible', 'eligible', [CompletionResultType]::ParameterValue, 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal')
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
+            [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Render the release workflow this repository''s own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter''s release contract rather than a copy of this project''s')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -2042,6 +2063,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;release;help;self-test' {
+            break
+        }
+        'do-harness;release;help;scaffold' {
             break
         }
         'do-harness;release;help;notes' {
@@ -2947,6 +2971,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('eligible', 'eligible', [CompletionResultType]::ParameterValue, 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal')
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
+            [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Render the release workflow this repository''s own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter''s release contract rather than a copy of this project''s')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
             break
         }
@@ -2963,6 +2988,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;release;self-test' {
+            break
+        }
+        'do-harness;help;release;scaffold' {
             break
         }
         'do-harness;help;release;notes' {

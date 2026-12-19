@@ -1100,6 +1100,52 @@ the binary with inherited stdio; `node --test integrations/npm/test/*.test.mjs`
 covers resolution, arg passthrough, exit-code propagation, and the
 missing/unsupported-platform diagnostics.
 
+## Adopting the release workflow in another repository
+
+`release.yml`, `auto-release.yml`, `semver.yml` and the scripts behind them are
+*this* repository's release contract, and the workflow alone runs to roughly 3000
+lines. Copying them into an adopter's tree carries facts that are not theirs: a
+version source they do not keep, artifacts they do not build, a publish
+destination they do not have. Each of those fails silently until a release does.
+
+`do-harness release scaffold` renders the workflow an adopter's own facts call
+for, and refuses — naming what it looked for — when a fact it must render is
+absent.
+
+<!-- example: id=releasing_scaffold_adoption classification=illustrative reason="Scaffold invocation" -->
+```bash
+do-harness release scaffold                  # the workflow, and the profile it detected
+do-harness release scaffold --write          # write .github/workflows/release.yml
+do-harness release scaffold --write --force  # replace a file you edited
+do-harness release scaffold --self-test      # prove detection and rendering here
+```
+
+**What it detects, and in what order.** The version source is a `VERSION` file,
+then `[workspace.package] version`, then the root `package` table, then
+`package.json` — a repository that keeps one short file as its single source of
+truth has already decided, so that file wins. Artifacts are native binaries (a
+`[[bin]]` entry, `src/main.rs`, `src/bin/`, or a workspace member that has one) and
+a wasm package (a `cdylib` crate type or a `wasm-bindgen` dependency).
+Destinations are the GitHub Release always, a crate when exactly one package is
+publishable, and an npm package when `package.json` is not `private`.
+
+**What remains the adopter's decision.** The native matrix is a fixed, documented
+set — `x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`,
+`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc` — rather
+than a guess from the checkout, because what a project ships is a product decision
+and a wrong guess stops publishing a platform quietly; edit the matrix in the
+generated file. Several publishable packages are a release policy the generator
+does not invent, so the crates.io job is left out and the report says so until
+`--crate NAME` selects one. The npm job relies on the package's own
+`prepublishOnly` build, and the registry secret (`NPM_TOKEN`) plus the `release`
+environment for crates.io are yours to create.
+
+**What it will not do.** It does not tag, publish, or commit: it renders a file,
+and the tag boundary described in "Cutting a release" is unchanged. Every action
+in the generated workflow is pinned to a full commit SHA, and no template names
+this repository where the adopter's belongs — a render that did would fail
+`--self-test` and the `repo-links` sensor rather than shipping.
+
 ## Install channels
 
 | Channel | Command | Windows |

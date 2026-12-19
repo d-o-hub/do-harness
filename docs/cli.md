@@ -2197,7 +2197,7 @@ when a structural gap remains, `2` when writing is refused because `CI` is set.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`.
+Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `scaffold`, `notes`.
 <!-- END GENERATED: cli-contract release -->
 Release tooling shipped with the binary: the derivation half (`status`, `next`)
 and the notes half (`notes`), both offline and hermetic. The derivation reads
@@ -2372,6 +2372,51 @@ network, no `cargo`, and nothing written to the repository you run it in, which 
 what lets an adopter run `do-harness release self-test` in their own checkout to
 prove the policy this binary ships still answers their history. This is the
 `release-manager` sensor, and it is why the policy needed no shell successor.
+
+#### `release scaffold`
+<!-- BEGIN GENERATED: cli-contract release scaffold -->
+`do-harness release scaffold [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--write` | no | — | — | Write the workflow to the destination instead of printing it |
+| `--force` | no | — | — | Replace a destination whose bytes differ from the rendered workflow. Without it an edited file is never overwritten |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--out <FILE>` | no | — | — | Destination (default: `.github/workflows/release.yml`) |
+| `--crate <NAME>` | no | — | — | The crate to publish when the repository has several publishable ones. Without it the crates.io job is left out rather than guessing |
+| `--self-test` | no | — | — | Hermetic can-fail proofs of the detection and the renderer |
+<!-- END GENERATED: cli-contract release scaffold -->
+Render the release workflow *this* repository's facts call for, instead of the one
+this project publishes. Adopting here meant copying roughly 3000 lines of workflow
+and adapting the version source, the artifacts and the publish destinations by
+hand; the generator inverts that, and refuses when a fact it must render is
+absent.
+
+Detection states its precedence rather than assuming a layout. The version source
+is a `VERSION` file, then `[workspace.package] version`, then the root `package`
+table, then `package.json` — a repository that keeps one short file as its single
+source of truth has already decided, so that file wins. Artifacts are native
+binaries (a `[[bin]]` entry, `src/main.rs`, `src/bin/`, or a workspace member that
+has one) and a wasm package (a `cdylib` crate type or a `wasm-bindgen`
+dependency). Destinations are the GitHub release always, a crate when one package
+is publishable, and an npm package when `package.json` is not `private`.
+
+The renderer is fail-closed twice: a placeholder the profile cannot fill fails the
+render rather than shipping a `@@…@@` for the adopter to find, and the composed
+text must parse as YAML, so composition cannot emit a file that only looks
+assembled. Every action in the templates is pinned to a full commit SHA, and no
+template names this repository where the adopter's belongs.
+
+Several publishable packages are a release policy the generator does not invent:
+the crates.io job is left out and the report says so, until `--crate NAME` selects
+one. Without `--write` the workflow is printed; with it the file is written, and an
+existing file whose bytes differ is never replaced without `--force`. `--format
+json` reports the detected profile beside the text it rendered.
+
+`--self-test` proves both directions over scratch repositories — the four version
+sources, the wasm and npm combinations, the two detection refusals, byte-stable
+pinned and repository-agnostic output, the overwrite refusal, and the unfilled
+placeholder — so an adopter can run it in their own checkout.
 
 #### `docs links`
 <!-- BEGIN GENERATED: cli-contract docs links -->

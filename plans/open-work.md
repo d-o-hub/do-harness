@@ -27,7 +27,6 @@ or decide a design.
 | #755, #754 | recurring review findings as executable checks; client-runtime-free sensors after edits | none | experiments, same rule as above |
 | #735 | retire the `serde_json` advisory waiver via the agentmesh migration | upstream migration | revisit when agentmesh publishes |
 | #684 | 25 shell-routed sensors; the native set (`docs sync/links/examples/pins`, `metrics tokens`, `magic-numbers`, `check-invariants`, `ci-workflow-costs`) is done and every remaining entry has a recorded `wontfix` | each port needs its own cycle | port `docs impact` next, then re-argue one `wontfix` with the tool's portability surface |
-| #682 | `release scaffold` emitting a release workflow | **unblocked** — #679 closed | write the scaffold against the shipped `release self-test` gate |
 | #583 | both SDK packages implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*` |
 | #499, #458, #648 | fresh-context review verdict, adopter benchmark run, verification-timeline study | **human**: reviewers, spend authorization, sessions | run the recorded protocol for whichever gains capacity first |
 | `libsql-distribution.md` | 0.10.0 rebase decision is due | **human**: rebase or re-defer | decide and record |
@@ -37,6 +36,11 @@ or decide a design.
 
 ## Recently closed by this queue
 
+- #682, #916 — adopting the release workflow meant copying it and adapting the
+  version source, the artifacts and the publish destinations by hand. `do-harness
+  release scaffold` detects those facts in the adopting repository, renders the
+  workflow they call for, refuses when one is missing, and proves both directions
+  with `--self-test`.
 - #899, #907, #908, #909 — a failing run could abort instead of reporting its verdict: `println!`/`eprintln!` panic when the sink refuses a write (`EPIPE`, `EAGAIN`, `ENOSPC`), and the panic hook then filed the abort as an internal defect, which is how the duplicates were generated. Fixed by #910: `output::out`/`output::err` retry a transient refusal and never panic, proved against the released `v0.12.0` binary (`/dev/full`: SIGABRT before, exit 1 after).
 - #805 slice 1 — #911: the sandbox no longer mirrors `evals/`, and the deterministic and baseline arms grade from the controller copy instead of a directory the subject can write.
 - #888 — #905: `lint` measures every guide in UTF-8 bytes against `[guides] budget-bytes`, and the entry point was cut from 47,749 to 31,627 bytes.

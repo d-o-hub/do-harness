@@ -409,6 +409,24 @@ printf '%s\n' "$out"
 ! grep -q '\[no test files\]' <<<"$out"
 ```
 
+## Release automation
+
+Adopting the sensors does not adopt the release workflow, because that workflow is
+built from facts about the repository it runs in. `do-harness release scaffold`
+reads the adopting repository instead — the version source it keeps (a `VERSION`
+file, `[workspace.package]`, a root `package` table or `package.json`, in that
+precedence), the artifacts it builds (native binaries, a `cdylib` wasm package) and
+where it publishes (a GitHub Release, a crate, an npm package that is not
+`private`) — and renders `.github/workflows/release.yml` with `--write`, or prints
+it. It exits 1 naming what it looked for when a fact is missing.
+
+`do-harness release scaffold --self-test` proves the detection and the renderer in
+scratch repositories, so it runs in a checkout that has never released anything.
+The result is a starting point to review: the native target matrix, the registry
+credentials (`NPM_TOKEN`, and the `release` environment for crates.io) and the tag
+convention stay yours. The full procedure is
+[adopting the release workflow](releasing.md#adopting-the-release-workflow-in-another-repository).
+
 ## SDK packages
 
 For agent frameworks that want a typed interface instead of shelling out to

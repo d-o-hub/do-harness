@@ -1675,6 +1675,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand eligible 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
+            cand scaffold 'Render the release workflow this repository''s own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter''s release contract rather than a copy of this project''s'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1745,6 +1746,24 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --dry-run 'Dry run without side effects'
             cand -h 'Print help'
             cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;scaffold'= {
+            cand --format 'Output format'
+            cand --out 'Destination (default: `.github/workflows/release.yml`)'
+            cand --crate 'The crate to publish when the repository has several publishable ones. Without it the crates.io job is left out rather than guessing'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --write 'Write the workflow to the destination instead of printing it'
+            cand --force 'Replace a destination whose bytes differ from the rendered workflow. Without it an edited file is never overwritten'
+            cand --self-test 'Hermetic can-fail proofs of the detection and the renderer'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
             cand -V 'Print version'
             cand --version 'Print version'
         }
@@ -1846,6 +1865,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand eligible 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
+            cand scaffold 'Render the release workflow this repository''s own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter''s release contract rather than a copy of this project''s'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -1858,6 +1878,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;help;prepare'= {
         }
         &'do-harness;release;help;self-test'= {
+        }
+        &'do-harness;release;help;scaffold'= {
         }
         &'do-harness;release;help;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
@@ -2621,6 +2643,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand eligible 'Report whether a derived bump clears the batch threshold: the gate the release workflow consumes before it opens a proposal'
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
+            cand scaffold 'Render the release workflow this repository''s own facts call for: the version source it keeps, the artifacts it builds, and where it publishes. Detection reads the manifests and refuses, naming what it looked for, when a fact is missing, so the result carries the adopter''s release contract rather than a copy of this project''s'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
         }
         &'do-harness;help;release;status'= {
@@ -2632,6 +2655,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;prepare'= {
         }
         &'do-harness;help;release;self-test'= {
+        }
+        &'do-harness;help;release;scaffold'= {
         }
         &'do-harness;help;release;notes'= {
             cand compose 'Compose the release body: a curated header, the Consumer Impact Matrix, the artifact-version table, and the conventional-commit regrouped changelog. Hermetic: every input is a file'
