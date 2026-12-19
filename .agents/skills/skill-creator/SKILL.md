@@ -34,6 +34,11 @@ Do not add READMEs, changelogs, or setup docs. Frontmatter accepts
 `name`, `description`, `license`, `allowed-tools`, optional `version` and
 `category`, and a `metadata` mapping for custom keys. `evals/evals.json`
 accepts optional top-level `version`; other unknown fixture fields are rejected.
+A fixture that needs repository files declares them: `"fixture_version": 2`
+plus `agent_inputs`, the repository-relative paths the subject may read. They
+must exist, stay inside the repository, and never name a skill's `evals/`
+tree; both arms then get exactly that set. Without the key the fixture stays
+version 1 and its workspace mirrors the paths its own text names.
 
 ## Repository Conventions (seeded defaults; adapt)
 

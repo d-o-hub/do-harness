@@ -33,6 +33,14 @@ pub(super) struct SkillEvals {
     #[allow(dead_code)]
     #[serde(default)]
     pub(super) version: Option<serde_json::Value>,
+    /// Fixture contract version; an absent key is the legacy v1 contract, which
+    /// derives the sandbox's agent-visible inputs instead of declaring them.
+    #[serde(default = "super::fixture::default_fixture_version")]
+    pub(super) fixture_version: u32,
+    /// Repository-relative paths the evaluated subject may read. Only a v2
+    /// fixture may declare any; see [`super::fixture::input_policy`].
+    #[serde(default)]
+    pub(super) agent_inputs: Vec<String>,
     pub(super) evals: Vec<EvalCase>,
 }
 
@@ -97,6 +105,33 @@ pub(super) struct SkillReport {
     pub(super) trials: TrialCounts,
     /// Without-skill baseline trial accounting; `none()` when not measured.
     pub(super) without_trials: TrialCounts,
+    /// Fixture contract version and the origin of the sandbox's agent-visible
+    /// inputs; `None` when no fixture parsed, so a gate failure never reports a
+    /// declaration it never read (#805).
+    pub(super) fixture_inputs: Option<FixtureInputs>,
+}
+
+/// Fixture contract version and the agent-visible input declaration behind it.
+#[derive(Debug, Clone, serde::Serialize)]
+pub(super) struct FixtureInputs {
+    /// Contract version the fixture declared (`1` when the key was absent).
+    pub(super) version: u32,
+    /// `declared` when the fixture named its inputs, `derived` when the legacy
+    /// contract inferred them from the skill's own text.
+    pub(super) source: &'static str,
+    /// Declared entry count.
+    pub(super) declared: usize,
+}
+
+impl FixtureInputs {
+    /// Summary of the policy resolved for a `version` fixture.
+    pub(super) fn new(version: u32, policy: &crate::eval_sandbox::InputPolicy) -> Self {
+        FixtureInputs {
+            version,
+            source: policy.source(),
+            declared: policy.declared(),
+        }
+    }
 }
 
 /// How a lift measurement ended for one skill run.
@@ -286,16 +321,18 @@ pub(super) fn empty_report() -> SkillReport {
         skill_words: 0,
         walk_secs: 0.0,
         fixture_warnings: Vec::new(),
+        fixture_inputs: None,
     }
 }
 
-/// Grades the same evals with the guidance payload stripped (no structure
-/// gate: `SKILL.md` is absent by design). The caller pairs this baseline
-/// with the with-skill report to compute Skill Lift.
-pub(super) async fn check_skill_without(root: &Path, dir: &Path) -> Result<GradeOutcome> {
-    let evals = load_evals(dir)
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("no evals at {}", dir.display()))?;
+/// Grades `evals` with the guidance payload stripped (no structure gate:
+/// `SKILL.md` is absent by design). The caller pairs this baseline with the
+/// with-skill report to compute Skill Lift.
+pub(super) async fn check_skill_without(
+    root: &Path,
+    dir: &Path,
+    evals: &SkillEvals,
+) -> Result<GradeOutcome> {
     let started = Instant::now();
     let walk = {
         let dir = dir.to_path_buf();
@@ -304,7 +341,7 @@ pub(super) async fn check_skill_without(root: &Path, dir: &Path) -> Result<Grade
             .await
             .with_context(|| "without-skill walkthrough task failed")?
     };
-    let mut outcome = grade_skill(&evals, root, &walk).await?;
+    let mut outcome = grade_skill(evals, root, &walk).await?;
     outcome.walk_secs = started.elapsed().as_secs_f64();
     Ok(outcome)
 }
@@ -360,7 +397,19 @@ pub(super) fn report_from_outcome(
         skill_words: words,
         walk_secs: outcome.walk_secs,
         fixture_warnings,
+        fixture_inputs: None,
     }
+}
+
+/// Report for a fixture that parsed but declares an unusable input set.
+///
+/// A fixture the harness refuses to build a workspace for graded nothing, so it
+/// reports the invalid fixture and its reason instead of an empty pass.
+pub(super) fn invalid_fixture(name: &str, structure: &str, reason: &str) -> SkillReport {
+    let mut report = empty_report();
+    report.evals_invalid = true;
+    report.line = format!("{name}: structure={structure} evals-invalid: {reason}");
+    report
 }
 
 /// Words in `SKILL.md` plus every `references/**/*.md`: the context the

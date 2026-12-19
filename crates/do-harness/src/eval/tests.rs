@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use super::gate::{GateVerdict, run_structure_gate};
 use super::grading::{EvalCase, SkillEvals, grade_skill};
 use super::orchestrator::discover_skills;
-use crate::eval_sandbox::{is_cache_entry, referenced_paths};
+use crate::eval_sandbox::{InputPolicy, is_cache_entry, referenced_paths};
 use crate::eval_walk::WalkRun;
 
 /// `discover_skills` returns only directories with a `SKILL.md`, sorted.
@@ -78,7 +78,9 @@ fn strip_guidance_is_observable_and_detects_regeneration() {
     fs::write(skill.join("SKILL.md"), "---\nname: demo\n---\nbody\n").unwrap();
     fs::write(skill.join("references/notes.md"), "notes\n").unwrap();
 
-    let sandbox = crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo").unwrap();
+    let sandbox =
+        crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo", &InputPolicy::Derived)
+            .unwrap();
     assert!(sandbox.guidance_present("demo"));
 
     sandbox.strip_guidance("demo").unwrap();
@@ -208,7 +210,9 @@ fn sandbox_copy_skips_bytecode_caches() {
     )
     .unwrap();
 
-    let sandbox = crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo").unwrap();
+    let sandbox =
+        crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo", &InputPolicy::Derived)
+            .unwrap();
     let copied = sandbox.root().join(".agents/skills/demo/scripts");
     assert!(
         copied.join("run.py").is_file(),
@@ -239,6 +243,8 @@ async fn documentation_only_assertions_are_not_graded() {
     let evals = SkillEvals {
         skill_name: "s".into(),
         version: None,
+        fixture_version: 1,
+        agent_inputs: Vec::new(),
         evals: vec![EvalCase {
             id: 1,
             prompt: "run it".into(),
@@ -366,7 +372,9 @@ fn grader_inputs_never_enter_the_agent_workspace() {
     fs::write(skill.join("evals/walkthrough.sh"), "#!/bin/sh\nexit 0\n").unwrap();
     fs::write(skill.join("scripts/helper.sh"), "#!/bin/sh\nexit 0\n").unwrap();
 
-    let sandbox = crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo").unwrap();
+    let sandbox =
+        crate::eval_sandbox::Sandbox::for_skill(real.path(), &skill, "demo", &InputPolicy::Derived)
+            .unwrap();
     let mirrored = sandbox.root().join(".agents/skills/demo");
 
     assert!(
