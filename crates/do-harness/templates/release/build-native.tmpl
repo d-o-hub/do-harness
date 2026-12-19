@@ -1,0 +1,38 @@
+  build-native:
+    name: build ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+@@TARGETS@@
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: @@TOOLCHAIN@@
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          key: ${{ matrix.target }}
+      - name: build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: stage the artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for bin in @@BINARY_NAMES@@; do
+            cp "target/${{ matrix.target }}/release/${bin}${{ matrix.ext }}" \
+              "dist/${bin}-v${{ needs.version.outputs.version }}-${{ matrix.target }}${{ matrix.ext }}"
+          done
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error

@@ -1,0 +1,27 @@
+  version:
+    name: read the version source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: read @@VERSION_PATH@@
+        id: read
+        run: |
+          set -euo pipefail
+          version="$(cargo metadata --no-deps --format-version 1 \
+            --manifest-path "@@VERSION_PATH@@" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: the tag is the version
+        run: |
+          set -euo pipefail
+          expected="v${{ steps.read.outputs.version }}"
+          if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match the version source: ${expected}" >&2
+            exit 1
+          fi

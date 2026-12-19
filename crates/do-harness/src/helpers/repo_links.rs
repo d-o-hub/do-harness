@@ -28,7 +28,7 @@ const MARKER: &str = "d-o-hub";
 /// Surfaces where the literal is the tool's own identity rather than an
 /// assumption about the caller's repository. Keep this list small; a new entry
 /// needs its reason here.
-const ALLOWED: [&str; 9] = [
+const ALLOWED: [&str; 10] = [
     // The crate's own docs.rs landing link.
     "crates/do-harness/src/lib.rs",
     // The install line an adopting repository needs to install the tool at all.
@@ -52,6 +52,10 @@ const ALLOWED: [&str; 9] = [
     // This check, whose own list and self-test fixtures name the literal it
     // hunts.
     "crates/do-harness/src/helpers/repo_links.rs",
+    // The scaffold self-test asserts that no rendered workflow names this
+    // repository, so the literal is the string it hunts rather than an
+    // assumption about the caller's repository.
+    "crates/do-harness/src/release/scaffold/self_test.rs",
 ];
 
 /// Whether `relative` is an allowlisted identity surface.

@@ -16,6 +16,7 @@ pub mod derive;
 pub mod eligible;
 pub mod notes;
 mod prepare;
+mod scaffold;
 mod self_test;
 mod version;
 
@@ -84,6 +85,24 @@ pub fn run(
             let outcome = prepare::prepare(root, &target, &config, options)?;
             print!("{}", outcome.render(format));
             return Ok(());
+        }
+        ReleaseAction::Scaffold {
+            write,
+            force,
+            format,
+            out,
+            crate_name,
+            self_test,
+        } => {
+            let options = scaffold::Options {
+                write,
+                force,
+                format,
+                out,
+                crate_name,
+                self_test,
+            };
+            return scaffold::run(root, &options);
         }
         ReleaseAction::SelfTest => return self_test::run().map(|_passed| ()),
         ReleaseAction::Notes { action } => action,

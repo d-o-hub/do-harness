@@ -77,6 +77,33 @@ pub enum ReleaseAction {
     /// binary ships still answers that history. Nothing touches the network or
     /// the checkout.
     SelfTest,
+    /// Render the release workflow this repository's own facts call for: the
+    /// version source it keeps, the artifacts it builds, and where it publishes.
+    /// Detection reads the manifests and refuses, naming what it looked for, when
+    /// a fact is missing, so the result carries the adopter's release contract
+    /// rather than a copy of this project's.
+    Scaffold {
+        /// Write the workflow to the destination instead of printing it.
+        #[arg(long)]
+        write: bool,
+        /// Replace a destination whose bytes differ from the rendered workflow.
+        /// Without it an edited file is never overwritten.
+        #[arg(long, requires = "write")]
+        force: bool,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// Destination (default: `.github/workflows/release.yml`).
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        out: Option<PathBuf>,
+        /// The crate to publish when the repository has several publishable
+        /// ones. Without it the crates.io job is left out rather than guessing.
+        #[arg(long = "crate", value_name = "NAME")]
+        crate_name: Option<String>,
+        /// Hermetic can-fail proofs of the detection and the renderer.
+        #[arg(long)]
+        self_test: bool,
+    },
     /// Compose, validate, and seed the `GitHub` Release body.
     Notes {
         #[command(subcommand)]
