@@ -450,6 +450,7 @@ jobs:
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
             musl: true
+            native: true
             binary: do-harness
             archive: tar.gz
           # Native ARM runner (free for public repositories). If the label is
@@ -457,18 +458,28 @@ jobs:
           - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             musl: true
+            native: true
             binary: do-harness
             archive: tar.gz
-          # macOS 14 runners retired on 2026-11-02. Use supported macOS 15
-          # runners and smoke-test each Darwin binary on its native architecture.
+          # macOS 14 runners retired on 2026-11-02, and the x86_64 image is on
+          # the same path: `macos-15-intel` is GitHub's last Intel macOS image,
+          # deprecating 2027-08-02 and retired 2027-11-29, after which the
+          # architecture Apple discontinued has no hosted runner at all
+          # (actions/runner-images#13045, actions/runner-images#15456). Both
+          # Darwin targets therefore build on the arm64 macOS 15 image, whose
+          # SDK cross-compiles x86_64. `native: false` marks the target whose
+          # binary the runner cannot execute, so it is proved by its Mach-O
+          # architecture instead of by running it.
           - target: x86_64-apple-darwin
-            os: macos-15-intel
+            os: macos-15
             musl: false
+            native: false
             binary: do-harness
             archive: tar.gz
           - target: aarch64-apple-darwin
             os: macos-15
             musl: false
+            native: true
             binary: do-harness
             archive: tar.gz
           # Windows ships a zip (Explorer-friendly; cargo-binstall tries every
@@ -476,6 +487,7 @@ jobs:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             musl: false
+            native: true
             binary: do-harness.exe
             archive: zip
     runs-on: ${{ matrix.os }}
@@ -564,8 +576,22 @@ jobs:
       - name: Smoke-test the binary
         shell: bash
         run: |
-          ./target/${{ matrix.target }}/release/${{ matrix.binary }} version --format json
+          binary="./target/${{ matrix.target }}/release/${{ matrix.binary }}"
+          if [ "${{ matrix.native }}" = "true" ]; then
+            "$binary" version --format json
+          else
+            # A cross-built Mach-O is proved by its architecture, not by running
+            # it: an arm64 image need not carry Rosetta, so execution would test
+            # the image rather than the artifact.
+            archs="$(lipo -archs "$binary")"
+            echo "cross-built architecture: $archs"
+            test "$archs" = "x86_64"
+          fi
       - name: Dogfood init + verify with the release binary
+        # Only a target the runner can execute: the cross-built x86_64 Darwin
+        # binary needs Rosetta on an arm64 host. Its CLI behaviour is covered by
+        # the two Linux rows and by aarch64 Darwin, which build the same commit.
+        if: matrix.native
         shell: bash
         run: |
           tmp="$(mktemp -d)"
@@ -574,10 +600,13 @@ jobs:
       - name: Validate packaged source distribution and prebuilt database teardown
         shell: bash
         run: |
+          prebuilt=()
+          if [ "${{ matrix.native }}" = "true" ]; then
+            prebuilt=(--prebuilt "target/${{ matrix.target }}/release/${{ matrix.binary }}")
+          fi
           python scripts/test_source_distribution.py 2>&1 | tee distribution-validation.log
           python scripts/check_source_distribution.py --mode packaged \
-            --target "${{ matrix.target }}" \
-            --prebuilt "target/${{ matrix.target }}/release/${{ matrix.binary }}" \
+            --target "${{ matrix.target }}" "${prebuilt[@]}" \
             2>&1 | tee -a distribution-validation.log
       - name: Upload distribution validation evidence
         if: always()
