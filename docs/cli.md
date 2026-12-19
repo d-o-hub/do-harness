@@ -2197,7 +2197,7 @@ when a structural gap remains, `2` when writing is refused because `CI` is set.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`.
+Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`, `scaffold`.
 <!-- END GENERATED: cli-contract release -->
 Release tooling shipped with the binary: the derivation half (`status`, `next`)
 and the notes half (`notes`), both offline and hermetic. The derivation reads
@@ -2319,12 +2319,14 @@ kind = "text-version"
 match = "--version v"
 ```
 
-The five kinds are closed, so every rewrite has a parser and a test rather than
+The seven kinds are closed, so every rewrite has a parser and a test rather than
 an arbitrary expression in a config file:
 
 | `kind` | What it rewrites |
 | --- | --- |
 | `cargo-workspace-version` | `version = "…"` inside `[workspace.package]` |
+| `cargo-package-version` | `version = "…"` inside `[package]`, for a single-crate manifest |
+| `file-version` | the whole file, for a `VERSION` file adopted as the single source of truth |
 | `cargo-dependency-version` | `key = { …, version = "…" }` entries whose key matches `keys` |
 | `json-version` | the top-level `"version": "…"`, plus `"<key>": "…"` matching `keys` |
 | `python-dunder-version` | `__version__ = "…"` |
@@ -2545,6 +2547,79 @@ bullet and files breaking changes and contributors apart, `seed` is
 byte-identical and never overwrites, and the negative controls prove a bare
 generated dump, an unsubstituted placeholder, and a missing matrix are each
 rejected with the reason named.
+
+#### `release scaffold`
+<!-- BEGIN GENERATED: cli-contract release scaffold -->
+`do-harness release scaffold [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--force` | no | — | — | Overwrite a file whose content differs from the generated one. Without it an existing file is reported and left alone |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+| `--version-source <KIND>` | no | — | — | The `[release]` kind that holds the version, when detection finds more than one source |
+| `--target <TRIPLE>` (repeatable) | no | — | — | A build target, repeated to replace the recommended set |
+| `--publish <DEST>` (repeatable) | no | — | — | A publish destination (`github-release`, `crates-io`, `npm`, `pypi`), repeated to replace the detected set |
+| `--self-test` | no | — | — | Hermetic can-fail proofs for detection, rendering, and the write rules. Nothing touches the network or the checkout |
+<!-- END GENERATED: cli-contract release scaffold -->
+Generate this repository's release workflow from its own characteristics, the
+adoption #916 records as a manual copy-and-adapt job: the version source, the
+build targets, the publish destinations, the CLI bootstrap, and the consumer
+groups each need a decision, and each one is easy to get wrong silently.
+
+The command reads the checkout instead of asking:
+
+| Detected fact | Where it comes from |
+| --- | --- |
+| Version source | `[workspace.package].version`, `[package].version`, a `VERSION` file, a `package.json` `version`, or a Python `__version__` |
+| Ecosystem | `Cargo.toml`, `package.json`, `pyproject.toml`, or `setup.py` |
+| Build targets | The five recommended Cargo triples, or `wasm32-unknown-unknown` when a manifest declares a `cdylib` |
+| Publish destinations | A publishable `[package]` (crates.io), a `package.json` without `"private": true` (npm), a Python project (PyPI), plus the `GitHub` Release every release publishes |
+
+More than one version-bearing file is normal and is not an error: the first in
+that table wins, every other one is reported as `also detected`, and
+`--version-source` overrides the choice. `--target` and `--publish` replace the
+detected matrix and destinations the same way.
+
+Four files are rendered into the current repository:
+
+- `.github/workflows/release.yml` — a `v*.*.*` tag builds the matrix, packages
+  the artifacts, and then publishes them, with every publish job waiting on the
+  builds whose artifacts it uploads.
+- `.github/workflows/auto-release.yml` — a push to `main` derives the next
+  version with `release next`, applies the batch threshold with `release
+  eligible`, applies it with `release prepare`, and opens the bump pull request.
+  It installs the released binary first, which is what answers #916's bootstrap
+  problem: a repository that does not already use the harness does not have to
+  build it from source.
+- `plans/release-workflow.md` — the runbook for both files: what to pin, which
+  secrets to hold, how a tag becomes a release, and what the generator
+  deliberately left out.
+- `do-harness.toml` — the `[release]` table, created when the policy file is
+  absent, appended when it exists without one, and left untouched when it
+  already declares one.
+
+Three properties are deliberate:
+
+- **Nothing names this repository.** Every identity is a `github.repository`,
+  `github.ref_name`, or `github.event.repository.name` expression evaluated at
+  run time, so one generator is correct in every adopter; the single exception is
+  the install line, which has to name the tool it fetches.
+- **An existing file is reported, never replaced.** These files are meant to be
+  edited, so a second run prints `unchanged` for identical content and `skipped`
+  for edited content, and `--force` is what replaces one. `--dry-run` reports the
+  same plan and writes nothing.
+- **The policy is not restated.** The generated workflow calls `release next`,
+  `release eligible`, and `release prepare` instead of re-implementing the bump
+  table and the batch threshold in YAML, so an adopter inherits the rules rather
+  than a copy that can drift.
+
+The workflows pin actions to tags, because a generator that runs offline cannot
+resolve a commit SHA. The runbook makes pinning step one, and `verify --only
+action-pins` reports every reference that is still a tag.
+
+Nothing is inferred for the consumer impact matrix: which consumers a change
+reaches is a property of the adopter. `--self-test` proves detection, rendering,
+and the write rules hermetically in any repository.
 
 ### `compliance`
 <!-- BEGIN GENERATED: cli-contract compliance -->

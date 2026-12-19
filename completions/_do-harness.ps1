@@ -1838,6 +1838,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -2019,6 +2020,25 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;release;notes;help;help' {
             break
         }
+        'do-harness;release;scaffold' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--version-source', '--version-source', [CompletionResultType]::ParameterName, 'The `[release]` kind that holds the version, when detection finds more than one source')
+            [CompletionResult]::new('--target', '--target', [CompletionResultType]::ParameterName, 'A build target, repeated to replace the recommended set')
+            [CompletionResult]::new('--publish', '--publish', [CompletionResultType]::ParameterName, 'A publish destination (`github-release`, `crates-io`, `npm`, `pypi`), repeated to replace the detected set')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--force', '--force', [CompletionResultType]::ParameterName, 'Overwrite a file whose content differs from the generated one. Without it an existing file is reported and left alone')
+            [CompletionResult]::new('--self-test', '--self-test', [CompletionResultType]::ParameterName, 'Hermetic can-fail proofs for detection, rendering, and the write rules. Nothing touches the network or the checkout')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;release;help' {
             [CompletionResult]::new('status', 'status', [CompletionResultType]::ParameterValue, 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives')
             [CompletionResult]::new('next', 'next', [CompletionResultType]::ParameterValue, 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads')
@@ -2026,6 +2046,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
         }
@@ -2061,6 +2082,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;release;help;notes;self-test' {
+            break
+        }
+        'do-harness;release;help;scaffold' {
             break
         }
         'do-harness;release;help;help' {
@@ -2948,6 +2972,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations')
             break
         }
         'do-harness;help;release;status' {
@@ -2982,6 +3007,9 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;release;notes;self-test' {
+            break
+        }
+        'do-harness;help;release;scaffold' {
             break
         }
         'do-harness;help;docs' {

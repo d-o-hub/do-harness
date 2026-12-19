@@ -9,10 +9,17 @@ use crate::config::release::{ReleaseTarget, ReleaseTargetKind};
 use anyhow::{Context, Result};
 use globset::{GlobBuilder, GlobMatcher};
 
+/// The workspace-level version table of a Cargo manifest.
+const WORKSPACE_TABLE: &str = "[workspace.package]";
+/// The package-level version table of a single-crate Cargo manifest.
+const PACKAGE_TABLE: &str = "[package]";
+
 /// The version a version-bearing kind carries, if the body holds one.
 pub(super) fn declare_version(kind: ReleaseTargetKind, body: &str) -> Option<String> {
     match kind {
         ReleaseTargetKind::CargoWorkspace => workspace_version(body),
+        ReleaseTargetKind::CargoPackage => package_version(body),
+        ReleaseTargetKind::FileVersion => file_version(body),
         ReleaseTargetKind::JsonField => json_version(body),
         ReleaseTargetKind::PythonDunder => python_version(body),
         ReleaseTargetKind::CargoDependencyPin | ReleaseTargetKind::TextPin => None,
@@ -21,39 +28,49 @@ pub(super) fn declare_version(kind: ReleaseTargetKind, body: &str) -> Option<Str
 
 /// Rewrites one body for its target kind.
 pub(super) fn rewrite(target: &ReleaseTarget, body: &str, version_text: &str) -> Result<String> {
+    if target.kind == ReleaseTargetKind::FileVersion {
+        return Ok(rewrite_whole_file(body, version_text));
+    }
     let mut out = String::with_capacity(body.len());
     let trailing = body.ends_with('\n');
-    let mut in_workspace_package = false;
+    let mut inside_table = false;
+    let tracked = tracked_table(target.kind);
     let keys = compile_keys(&target.keys)?;
     let mut lines = body.lines().peekable();
     while let Some(line) = lines.next() {
-        let rendered = match target.kind {
-            ReleaseTargetKind::CargoWorkspace => {
-                track_table(line, &mut in_workspace_package);
-                if in_workspace_package {
-                    replace_value(line, "version", version_text)
-                } else {
-                    line.to_owned()
-                }
+        let rendered = if let Some(wanted) = tracked {
+            track_named_table(line, wanted, &mut inside_table);
+            if inside_table {
+                replace_value(line, "version", version_text)
+            } else {
+                line.to_owned()
             }
-            ReleaseTargetKind::CargoDependencyPin => match cargo_pin_key(line) {
-                Some(key) if keys.iter().any(|matcher| matcher.is_match(key)) => {
-                    replace_value(line, "version", version_text)
-                }
-                _ => line.to_owned(),
-            },
-            ReleaseTargetKind::JsonField => match json_key_of(line) {
-                Some("version") => replace_value(line, "\"version\"", version_text),
-                Some(key) if keys.iter().any(|matcher| matcher.is_match(key)) => {
-                    replace_value(line, &format!("\"{key}\""), version_text)
-                }
-                _ => line.to_owned(),
-            },
-            ReleaseTargetKind::PythonDunder => replace_value(line, "__version__", version_text),
-            ReleaseTargetKind::TextPin => match target.match_prefix.as_deref() {
-                Some(prefix) => rewrite_pins(line, prefix, version_text),
-                None => line.to_owned(),
-            },
+        } else {
+            match target.kind {
+                ReleaseTargetKind::CargoDependencyPin => match cargo_pin_key(line) {
+                    Some(key) if keys.iter().any(|matcher| matcher.is_match(key)) => {
+                        replace_value(line, "version", version_text)
+                    }
+                    _ => line.to_owned(),
+                },
+                ReleaseTargetKind::JsonField => match json_key_of(line) {
+                    Some("version") => replace_value(line, "\"version\"", version_text),
+                    Some(key) if keys.iter().any(|matcher| matcher.is_match(key)) => {
+                        replace_value(line, &format!("\"{key}\""), version_text)
+                    }
+                    _ => line.to_owned(),
+                },
+                ReleaseTargetKind::PythonDunder => replace_value(line, "__version__", version_text),
+                ReleaseTargetKind::TextPin => match target.match_prefix.as_deref() {
+                    Some(prefix) => rewrite_pins(line, prefix, version_text),
+                    None => line.to_owned(),
+                },
+                // Every whole-table kind is handled above, and a whole-file
+                // kind returns before the loop.
+                ReleaseTargetKind::CargoWorkspace
+                | ReleaseTargetKind::CargoPackage
+                | ReleaseTargetKind::FileVersion => line.to_owned(),
+            }
         };
         out.push_str(&rendered);
         if lines.peek().is_some() || trailing {
@@ -76,11 +93,41 @@ pub(super) fn compile_keys(keys: &[String]) -> Result<Vec<GlobMatcher>> {
         .collect()
 }
 
-/// Tracks whether the reader is inside `[workspace.package]`.
-pub(super) fn track_table(line: &str, inside: &mut bool) {
+/// Tracks whether the reader is inside `wanted`, the table a kind owns.
+///
+/// Equality rather than `starts_with`: `[package.metadata]` and
+/// `[workspace.package.metadata]` are other tables, and a version inside them is
+/// not the manifest's.
+pub(super) fn track_named_table(line: &str, wanted: &str, inside: &mut bool) {
     let trimmed = line.trim();
     if trimmed.starts_with('[') {
-        *inside = trimmed == "[workspace.package]";
+        *inside = trimmed == wanted;
+    }
+}
+
+/// The table whose `version` key a kind owns, if it has one.
+fn tracked_table(kind: ReleaseTargetKind) -> Option<&'static str> {
+    match kind {
+        ReleaseTargetKind::CargoWorkspace => Some(WORKSPACE_TABLE),
+        ReleaseTargetKind::CargoPackage => Some(PACKAGE_TABLE),
+        _ => None,
+    }
+}
+
+/// The version a `VERSION` file carries: the whole body, trimmed.
+fn file_version(body: &str) -> Option<String> {
+    let trimmed = body.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+/// Replaces a whole-file body, keeping the line ending it arrived with.
+fn rewrite_whole_file(body: &str, value: &str) -> String {
+    if body.ends_with("\r\n") {
+        format!("{value}\r\n")
+    } else if body.ends_with('\n') {
+        format!("{value}\n")
+    } else {
+        value.to_owned()
     }
 }
 
@@ -181,9 +228,19 @@ pub(super) fn rewrite_pins(line: &str, prefix: &str, value: &str) -> String {
 
 /// The `[workspace.package].version` of a manifest body.
 pub(super) fn workspace_version(body: &str) -> Option<String> {
+    table_version(body, WORKSPACE_TABLE)
+}
+
+/// The `[package].version` of a single-crate manifest body.
+pub(super) fn package_version(body: &str) -> Option<String> {
+    table_version(body, PACKAGE_TABLE)
+}
+
+/// The `version` key inside one table of a TOML body.
+fn table_version(body: &str, wanted: &str) -> Option<String> {
     let mut inside = false;
     for line in body.lines() {
-        track_table(line, &mut inside);
+        track_named_table(line, wanted, &mut inside);
         if inside {
             if let Some(value) = read_value(line, "version") {
                 return Some(value);
@@ -209,4 +266,86 @@ pub(super) fn python_version(body: &str) -> Option<String> {
 pub(super) fn read_value(line: &str, key: &str) -> Option<String> {
     let (start, end) = value_span(line, key)?;
     Some(line[start..end].to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::release::{PathList, ReleaseTarget, ReleaseTargetKind};
+
+    use super::{declare_version, rewrite};
+
+    /// A target of `kind` over `VERSION`, with no keys or match prefix.
+    fn target(kind: ReleaseTargetKind) -> ReleaseTarget {
+        ReleaseTarget {
+            path: PathList::One("VERSION".to_owned()),
+            kind,
+            keys: Vec::new(),
+            match_prefix: None,
+        }
+    }
+
+    /// The rewritten body, or a panic naming the failure.
+    fn rewritten(kind: ReleaseTargetKind, body: &str, value: &str) -> String {
+        match rewrite(&target(kind), body, value) {
+            Ok(text) => text,
+            Err(error) => panic!("{kind:?} must rewrite: {error}"),
+        }
+    }
+
+    #[test]
+    fn a_single_crate_manifest_is_read_from_its_package_table() {
+        let body = "[package]\nname = \"acme\"\nversion = \"0.3.1\"\n\
+                    rust-version = \"1.85\"\n\n[dependencies]\nserde = { version = \"1\" }\n";
+        assert_eq!(
+            declare_version(ReleaseTargetKind::CargoPackage, body).as_deref(),
+            Some("0.3.1")
+        );
+        let body = rewritten(ReleaseTargetKind::CargoPackage, body, "0.3.2");
+        assert!(body.contains("version = \"0.3.2\""));
+        assert!(
+            body.contains("rust-version = \"1.85\""),
+            "the toolchain floor is not the package version: {body}"
+        );
+        assert!(
+            body.contains("serde = { version = \"1\" }"),
+            "a dependency pin is not the package version: {body}"
+        );
+    }
+
+    #[test]
+    fn a_workspace_manifest_is_not_read_as_a_package_manifest() {
+        let body = "[workspace.package]\nversion = \"1.4.2\"\n";
+        assert_eq!(
+            declare_version(ReleaseTargetKind::CargoWorkspace, body).as_deref(),
+            Some("1.4.2")
+        );
+        assert_eq!(
+            declare_version(ReleaseTargetKind::CargoPackage, body),
+            None,
+            "the workspace table is not the package table"
+        );
+    }
+
+    #[test]
+    fn a_version_file_is_the_whole_body() {
+        assert_eq!(
+            declare_version(ReleaseTargetKind::FileVersion, "1.2.3\n").as_deref(),
+            Some("1.2.3")
+        );
+        assert_eq!(
+            declare_version(ReleaseTargetKind::FileVersion, "  \n"),
+            None,
+            "an empty VERSION file declares nothing"
+        );
+        assert_eq!(
+            rewritten(ReleaseTargetKind::FileVersion, "1.2.3\n", "1.2.4"),
+            "1.2.4\n",
+            "the trailing newline a VERSION file carries is preserved"
+        );
+        assert_eq!(
+            rewritten(ReleaseTargetKind::FileVersion, "1.2.3", "1.2.4"),
+            "1.2.4",
+            "a file without a trailing newline keeps having none"
+        );
+    }
 }
