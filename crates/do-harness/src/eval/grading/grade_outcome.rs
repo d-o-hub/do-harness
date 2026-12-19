@@ -111,6 +111,8 @@ pub(in crate::eval) fn single_case(evals: &SkillEvals, case: &EvalCase) -> Skill
     SkillEvals {
         skill_name: evals.skill_name.clone(),
         version: evals.version.clone(),
+        fixture_version: evals.fixture_version,
+        agent_inputs: evals.agent_inputs.clone(),
         evals: vec![case.clone()],
     }
 }

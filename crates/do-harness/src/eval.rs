@@ -7,6 +7,8 @@ mod eval_tests;
 #[cfg(test)]
 mod fixture_tests;
 #[cfg(test)]
+mod inputs_tests;
+#[cfg(test)]
 mod tests;
 
 macro_rules! diag {
@@ -27,6 +29,7 @@ mod gate;
 mod grading;
 mod opts;
 mod orchestrator;
+mod render;
 mod trials;
 
 pub use opts::EvalOpts;

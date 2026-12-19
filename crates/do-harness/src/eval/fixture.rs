@@ -1,11 +1,130 @@
-//! Dataset taxonomy and quality diagnostics for skill eval fixtures.
+//! Dataset taxonomy, fixture input declarations, and quality diagnostics.
 //!
 //! Thin datasets made the eval gate vacuous once: a skill with one assertion
 //! and no out-of-scope case can score 1.00 while measuring nothing. The case
 //! `kind` makes dataset intent explicit, and [`fixture_diagnostics`] names
 //! the gaps so `eval --strict-fixtures` can refuse them.
+//!
+//! [`input_policy`] answers the other half of the same question — what the
+//! subject is allowed to read. The grader owns `evals/` (assertions, expected
+//! outcomes, the walkthrough); a `fixture_version: 2` fixture names the
+//! repository paths its task legitimately needs, and the sandbox mirrors that
+//! set instead of inferring one from prose (#805).
+
+use std::path::{Component, Path, PathBuf};
+
+use anyhow::{Result, bail};
 
 use super::grading::SkillEvals;
+use crate::eval_sandbox::InputPolicy;
+
+/// Fixture contract version this binary reads and writes.
+///
+/// Version 2 added the declared agent-visible input allowlist. Version 1
+/// fixtures stay readable: they declare nothing, so the sandbox keeps deriving
+/// its mirrored paths from the skill's own text.
+pub(super) const FIXTURE_VERSION: u32 = 2;
+
+/// The oldest fixture contract this binary still understands.
+const LEGACY_FIXTURE_VERSION: u32 = 1;
+
+/// Serde default for a fixture that predates `fixture_version`.
+pub(super) fn default_fixture_version() -> u32 {
+    LEGACY_FIXTURE_VERSION
+}
+
+/// Resolves the agent-visible inputs a fixture declares.
+///
+/// A legacy fixture derives its mirrored paths from the skill's own text, which
+/// is the pre-#805 behavior kept for compatibility. A declaring fixture must
+/// name repository-relative paths that exist, and none of them may reach the
+/// grader-private `evals/` tree of any skill: reading the expectations would
+/// answer the task instead of measuring it.
+pub(super) fn input_policy(real_root: &Path, evals: &SkillEvals) -> Result<InputPolicy> {
+    let version = evals.fixture_version;
+    if version < LEGACY_FIXTURE_VERSION {
+        bail!(
+            "fixture_version {version} is not a fixture contract this binary knows: \
+             the oldest it reads is {LEGACY_FIXTURE_VERSION}"
+        );
+    }
+    if version > FIXTURE_VERSION {
+        bail!(
+            "fixture declares fixture_version {version}, newer than the {FIXTURE_VERSION} this \
+             binary reads: upgrade do-harness instead of dropping the unsupported declaration"
+        );
+    }
+    if version == LEGACY_FIXTURE_VERSION {
+        if !evals.agent_inputs.is_empty() {
+            bail!(
+                "fixture_version {LEGACY_FIXTURE_VERSION} ignores agent_inputs; set \
+                 \"fixture_version\": {FIXTURE_VERSION} to declare the paths the subject may read"
+            );
+        }
+        return Ok(InputPolicy::Derived);
+    }
+    let mut declared: Vec<String> = Vec::new();
+    for entry in &evals.agent_inputs {
+        // Trailing separators are the same path, and a file path spelled with
+        // one would otherwise fail to resolve.
+        let cleaned = entry.trim_end_matches(['/', '\\']).to_owned();
+        let relative = declared_relative(&cleaned)?;
+        let resolved = std::fs::canonicalize(real_root.join(&relative)).map_err(|err| {
+            anyhow::anyhow!(
+                "agent_inputs entry '{entry}' is not readable ({err}); declare a repository path \
+                 that exists"
+            )
+        })?;
+        if is_grader_private(&relative) || is_grader_private(&resolved) {
+            bail!(
+                "agent_inputs entry '{entry}' names the grader-private evals/ tree; assertions, \
+                 expected outcomes and walkthroughs stay controller-only"
+            );
+        }
+        if !declared.contains(&cleaned) {
+            declared.push(cleaned);
+        }
+    }
+    declared.sort();
+    Ok(InputPolicy::Declared(declared))
+}
+
+/// Validates one declared entry as a plain relative path inside the repository.
+fn declared_relative(entry: &str) -> Result<PathBuf> {
+    if entry.trim().is_empty() {
+        bail!("agent_inputs carries an empty entry; each one must name a repository path");
+    }
+    let path = Path::new(entry);
+    let escapes = path.is_absolute()
+        || path
+            .components()
+            .filter(|component| !matches!(component, Component::CurDir))
+            .any(|component| !matches!(component, Component::Normal(_)));
+    if escapes {
+        bail!(
+            "agent_inputs entry '{entry}' must be a plain path inside the repository: no root, \
+             no drive prefix, no '..'"
+        );
+    }
+    Ok(path.to_path_buf())
+}
+
+/// Whether `path` passes through `<...>/.agents/skills/<name>/evals`.
+///
+/// The check is component-shaped rather than prefix-shaped so it also catches a
+/// canonicalized symlink target outside the workspace root.
+fn is_grader_private(path: &Path) -> bool {
+    let components: Vec<&std::ffi::OsStr> = path
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(name) => Some(name),
+            _ => None,
+        })
+        .collect();
+    components
+        .windows(4)
+        .any(|window| window[0] == ".agents" && window[1] == "skills" && window[3] == "evals")
+}
 
 /// Dataset intent of one eval case.
 ///
