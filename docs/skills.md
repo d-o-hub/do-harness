@@ -96,6 +96,20 @@ shared skills against their pinned commit and content digest (see
 `docs/cli.md`). Both are advisories; the `skills` sensor (sync) is the
 gate.
 
+### Agent-visible fixture inputs
+
+The grader owns `evals/`: assertions, expected outcomes and the walkthrough
+are never mirrored into the workspace the subject runs in. What the subject
+may read outside its own skill directory is a declaration, not a guess. A
+fixture opts in with `"fixture_version": 2` and lists `agent_inputs`,
+repository-relative paths that must exist and stay outside every skill's
+`evals/` tree; the sandbox mirrors exactly that set for both arms, so the only
+difference between them stays the guidance payload. A fixture without the key
+keeps version 1, where the repository paths its own text names are mirrored —
+compatible with the existing corpus, and reported as `derived` rather than
+`declared`. `do-harness eval --format json` states the effective contract per
+skill under `fixture_inputs`.
+
 ## Shared safety skills and drift management
 
 Adopting repositories can import and pin shared safety skills—such as local context

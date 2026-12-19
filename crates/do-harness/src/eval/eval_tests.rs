@@ -427,7 +427,7 @@ async fn json_report_includes_case_and_assertion_detail() {
         .await
         .unwrap();
     let report = grading::report_from_outcome("test-skill", "ok", outcome, 1, Vec::new());
-    let json = orchestrator::report_json(
+    let json = super::render::report_json(
         "test-skill",
         &report,
         do_harness_types::EvalMode::Deterministic,
