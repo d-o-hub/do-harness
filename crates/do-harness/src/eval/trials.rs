@@ -19,10 +19,10 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 
-use super::fixture::{AgentMode, fixture_diagnostics};
+use super::fixture::{AgentMode, fixture_diagnostics, input_policy};
 use super::grading::{
-    GateOutcome, GradeOutcome, SkillReport, check_skill_without, gate_and_parse, grade_skill,
-    report_from_outcome, skill_words,
+    FixtureInputs, GateOutcome, GradeOutcome, SkillReport, check_skill_without, gate_and_parse,
+    grade_skill, invalid_fixture, load_evals, report_from_outcome, skill_words,
 };
 use crate::eval_sandbox::Sandbox;
 use crate::eval_walk::run_walkthrough;
@@ -97,43 +97,41 @@ pub(super) async fn check_skill_trials(
 ) -> Result<(SkillReport, TrialCounts)> {
     let requested = trials.max(1);
     let mut counts = TrialCounts::new(requested);
+
+    // The structure gate, the fixture and the walkthrough all come from the
+    // controller's copy of the skill, never from the workspace the trial can
+    // write to: `evals/` is not mirrored, and a grader that read its own
+    // expectations out of a directory the subject can edit would grade
+    // whatever the subject left there (#805).
+    //
+    // Both describe the fixture rather than an observation, so they resolve
+    // once, before any trial: a refusal reports counts showing nothing ran.
+    let (structure, suite) = match gate_and_parse(entry, name, gate_script).await? {
+        GateOutcome::Ready { structure, evals } => (structure, evals),
+        GateOutcome::Failed(report)
+        | GateOutcome::NoEvals(report)
+        | GateOutcome::InvalidEvals(report) => {
+            let mut report = report;
+            report.trials = counts;
+            return Ok((report, counts));
+        }
+    };
+    // The declaration decides what the subject may read, so an unusable one is
+    // a fixture defect the run reports instead of building a workspace from it.
+    let inputs = match input_policy(real_root, &suite) {
+        Ok(policy) => policy,
+        Err(err) => {
+            let mut report = invalid_fixture(name, &structure, &format!("{err:#}"));
+            report.trials = counts;
+            return Ok((report, counts));
+        }
+    };
     let mut pooled = GradeOutcome::empty();
-    let mut structure: Option<String> = None;
-    let mut evals: Option<super::grading::SkillEvals> = None;
 
     for trial in 1..=requested {
         counts.attempted += 1;
-        let sandbox = Sandbox::for_skill(real_root, entry, name)?;
+        let sandbox = Sandbox::for_skill(real_root, entry, name, &inputs)?;
         let root = sandbox.root().to_path_buf();
-
-        // The structure gate, the fixture and the walkthrough all come from the
-        // controller's copy of the skill, never from the workspace the trial can
-        // write to: `evals/` is not mirrored, and a grader that read its own
-        // expectations out of a directory the subject can edit would grade
-        // whatever the subject left there (#805).
-        if evals.is_none() {
-            match gate_and_parse(entry, name, gate_script).await? {
-                GateOutcome::Ready {
-                    structure: parsed,
-                    evals: suite,
-                } => {
-                    structure = Some(parsed);
-                    evals = Some(suite);
-                }
-                GateOutcome::Failed(report)
-                | GateOutcome::NoEvals(report)
-                | GateOutcome::InvalidEvals(report) => {
-                    // Nothing was graded, so the report must show the deficit
-                    // rather than inherit a run that never happened.
-                    let mut report = report;
-                    report.trials = counts;
-                    return Ok((report, counts));
-                }
-            }
-        }
-        let suite = evals
-            .as_ref()
-            .context("structure gate produced no fixture to grade")?;
 
         let started = Instant::now();
         let walk = {
@@ -143,7 +141,7 @@ pub(super) async fn check_skill_trials(
                 .await
                 .with_context(|| format!("walkthrough task failed for '{name}' trial {trial}"))?
         };
-        let mut outcome = grade_skill(suite, &root, &walk).await?;
+        let mut outcome = grade_skill(&suite, &root, &walk).await?;
         outcome.walk_secs = started.elapsed().as_secs_f64();
         for case in &mut outcome.cases {
             case.trial = Some(trial);
@@ -153,19 +151,11 @@ pub(super) async fn check_skill_trials(
         drop(sandbox);
     }
 
-    let suite = evals
-        .as_ref()
-        .context("structure gate produced no fixture to grade")?;
-    let warnings = fixture_diagnostics(suite, AgentMode::Deterministic);
-    let mut report = report_from_outcome(
-        name,
-        structure.as_deref().unwrap_or_default(),
-        pooled,
-        skill_words(entry),
-        warnings,
-    );
+    let warnings = fixture_diagnostics(&suite, AgentMode::Deterministic);
+    let mut report = report_from_outcome(name, &structure, pooled, skill_words(entry), warnings);
     report.lift = None;
     report.trials = counts;
+    report.fixture_inputs = Some(FixtureInputs::new(suite.fixture_version, &inputs));
     Ok((report, counts))
 }
 
@@ -185,16 +175,24 @@ pub(super) async fn check_skill_without_trials(
     let mut counts = TrialCounts::new(requested);
     let mut pooled = GradeOutcome::empty();
     let mut contaminated_at: Option<String> = None;
+    // The baseline measures the same task as the with-skill arm, minus the
+    // guidance, so it reads the same fixture and declares the same
+    // agent-visible inputs: differences between the arms stay limited to the
+    // payload under test (#805).
+    let suite = load_evals(entry)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no evals at {}", entry.display()))?;
+    let inputs = input_policy(real_root, &suite)?;
 
     for trial in 1..=requested {
         counts.attempted += 1;
-        let sandbox = Sandbox::for_skill(real_root, entry, name)?;
+        let sandbox = Sandbox::for_skill(real_root, entry, name, &inputs)?;
         sandbox.strip_guidance(name)?;
         // The fixture and the walkthrough are the controller's, and only the
         // workspace is the sandbox: the baseline measures the same task the
         // with-skill arm ran, minus guidance, and `evals/` is not mirrored to
         // strip or read (#805).
-        let mut outcome = check_skill_without(sandbox.root(), entry).await?;
+        let mut outcome = check_skill_without(sandbox.root(), entry, &suite).await?;
         for case in &mut outcome.cases {
             case.trial = Some(trial);
         }

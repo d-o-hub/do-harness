@@ -9,6 +9,10 @@
 //! filter, network namespace, cgroup, or gVisor-style sandbox. Do not run
 //! walkthroughs from untrusted skills without an outer sandbox. The stderr
 //! tail captured on failure is an observability bound, not containment.
+//!
+//! What the workspace *contains* is a separate question, answered by
+//! [`InputPolicy`]: the grader's `evals/` never enters it, and the rest of the
+//! repository is mirrored only as far as the fixture declares (#805).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,6 +28,48 @@ use anyhow::{Context, Result};
 /// (#805).
 const GRADER_PRIVATE: [&str; 1] = ["evals"];
 
+/// Which repository paths a sandbox mirrors for the evaluated subject to read.
+///
+/// The grader owns `evals/`, and everything else the subject may read is either
+/// inside its own skill directory or a path the fixture declares. A legacy
+/// (`fixture_version: 1`) fixture declares nothing, so the paths its own text
+/// names are derived by [`referenced_paths`]; a `fixture_version: 2` fixture
+/// names them explicitly and gets exactly that set, so an undeclared tree stays
+/// out of the workspace instead of being inferred from prose (#805).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum InputPolicy {
+    /// Legacy: mirror the repository paths the skill's own text names.
+    Derived,
+    /// Declared: mirror exactly these repository-relative entries.
+    Declared(Vec<String>),
+}
+
+impl InputPolicy {
+    /// Wire name shared by the report line and the JSON report.
+    pub(super) fn source(&self) -> &'static str {
+        match self {
+            Self::Derived => "derived",
+            Self::Declared(_) => "declared",
+        }
+    }
+
+    /// Declared entry count; zero for a derived policy, which declares nothing.
+    pub(super) fn declared(&self) -> usize {
+        match self {
+            Self::Derived => 0,
+            Self::Declared(paths) => paths.len(),
+        }
+    }
+
+    /// Repository-relative entries this policy mirrors.
+    fn entries(&self, skill_dir: &Path) -> Vec<String> {
+        match self {
+            Self::Derived => referenced_paths(skill_dir),
+            Self::Declared(paths) => paths.clone(),
+        }
+    }
+}
+
 /// A hermetic sandbox that mirrors a skill plus skill-creator into a temp dir.
 ///
 /// The temp root becomes the workspace root for the walkthrough and every
@@ -38,24 +84,31 @@ impl Sandbox {
     /// Copies `skill_dir` and skill-creator into a fresh temp root shaped like
     /// a harness workspace, minus the grader inputs (see [`GRADER_PRIVATE`]).
     ///
-    /// Only the repository paths a skill's own files actually name are
-    /// mirrored (`scripts/publish-npm.sh`, `docs/releasing.md`, ...), never
-    /// whole trees: agent mode builds one sandbox per case, so copying
-    /// `integrations/` wholesale would move hundreds of kilobytes per case for
-    /// files no assertion reads.
+    /// The repository paths mirrored for the subject come from `inputs`: a
+    /// legacy fixture derives them from the paths its own files name
+    /// (`scripts/publish-npm.sh`, `docs/releasing.md`, ...), while a declaring
+    /// fixture supplies exactly the entries it declared. Only those paths are
+    /// mirrored, never whole trees: agent mode builds one sandbox per case, so
+    /// copying `integrations/` wholesale would move hundreds of kilobytes per
+    /// case for files no assertion reads.
     ///
     /// Coupling to be aware of: mirrored paths are non-hidden entries, and
     /// `init::detect` falls back to the generic pack once the root has any. A
     /// skill that both names repo paths and runs `do-harness init` in its
     /// walkthrough would therefore measure generic-pack behavior; keep those
     /// two activities in separate skills.
-    pub(super) fn for_skill(real_root: &Path, skill_dir: &Path, name: &str) -> Result<Sandbox> {
+    pub(super) fn for_skill(
+        real_root: &Path,
+        skill_dir: &Path,
+        name: &str,
+        inputs: &InputPolicy,
+    ) -> Result<Sandbox> {
         let dir = tempfile::tempdir().context("failed to create eval sandbox")?;
         let root = dir.path().to_path_buf();
         let skills_root = root.join(".agents").join("skills");
         let dest_skill = skills_root.join(name);
         copy_gate_scripts(real_root, &skills_root)?;
-        for rel in referenced_paths(skill_dir) {
+        for rel in inputs.entries(skill_dir) {
             let src = real_root.join(&rel);
             let dest = root.join(&rel);
             if src.is_dir() {
@@ -131,8 +184,12 @@ fn copy_gate_scripts(real_root: &Path, skills_root: &Path) -> Result<()> {
     copy_dir(&gate_src, &dest_scripts)
 }
 
-/// Repository-relative paths a skill's own files name, so only those are
-/// mirrored into its sandbox.
+/// Repository-relative paths a skill's own files name, the legacy
+/// (`fixture_version: 1`) derivation of what its sandbox mirrors.
+///
+/// A declaring fixture skips this scan and supplies its `agent_inputs` instead
+/// (#805); this remains the compatible behavior for the corpus that predates
+/// the declaration.
 ///
 /// Scans the skill's text for `scripts/...`, `docs/...`, `integrations/...`,
 /// `.github/...`, and `crates/...` tokens. Whole-tree copies are deliberately

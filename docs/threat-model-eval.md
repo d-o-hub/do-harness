@@ -9,6 +9,8 @@ not contain.
 - The developer/CI machine: walkthrough code runs with the caller's privileges.
 - The repository: walkthrough residue must not touch it.
 - Grader integrity: `walkthrough.sh`/`evals.json` define what "pass" means.
+- Grader inputs: assertions, expected outcomes and walkthrough scripts answer
+  the task when the evaluated subject can read them.
 - The pass-rate bar: a blessed floor must not be lowered or bypassed.
 
 ## Trust boundaries
@@ -19,12 +21,17 @@ not contain.
 3. User-supplied `--agent-cmd` command → filesystem and network (runs with
    the caller's privileges, one run per eval case).
 4. Database (baselines/bless history) → eval gate.
+5. Agent-visible workspace → evaluated subject: the subject sees what the
+   fixture declares, and both arms see the same set.
 
 ## Threats and mitigations
 
 | Threat | Mitigation | Evidence |
 |---|---|---|
 | Walkthrough writes outside the sandbox | Each skill runs in a `tempfile` root with skill files copied in; `DO_HARNESS_ROOT` points at that root | `eval_sandbox.rs` |
+| The subject reads the grader's assertions or expected outcomes | `evals/` is never mirrored, and a `fixture_version: 2` declaration naming any skill's `evals/` tree is refused as an invalid fixture (lexically and after resolving symlinks) | `eval/fixture.rs`, `eval_sandbox.rs` |
+| An undeclared repository path reaches the subject | A declaring fixture's workspace holds exactly its `agent_inputs`; a legacy fixture derives paths from its own text and is reported as `derived`, not silently treated as declared | `eval/fixture.rs`, `eval/orchestrator.rs` |
+| The two arms of a comparison see different inputs | Both arms resolve the same fixture declaration, so the only difference stays the guidance payload | `eval/agent.rs`, `eval/trials.rs` |
 | Grader files swapped after blessing | SHA-256 baselines fail drift until `--bless`; the hash covers content, executable bits, and is size-capped | `eval_integrity.rs`, `eval.rs` |
 | Anonymous or coerced re-bless | `--bless` requires an approver (`--approver`, `DO_HARNESS_APPROVER`, or git email) and appends an immutable history row | `eval/orchestrator.rs`, `repo_eval.rs`, `0012_bless_history.sql` |
 | Oversized grader exhausts memory | Grader files larger than 1 MiB are rejected | `eval_integrity.rs` |
@@ -36,7 +43,10 @@ not contain.
 
 - **No syscall sandbox.** There is no seccomp filter, network namespace,
   cgroup, or gVisor. A walkthrough or `--agent-cmd` command can read
-  environment variables, open sockets, and touch any path the caller can.
+  environment variables, open sockets, and touch any path the caller can. A
+  declared input allowlist shapes what the workspace contains; it is not a
+  boundary against a subject that walks `..` or reads an absolute path, which
+  is the untrusted-executor case the isolated mode exists for.
 - Therefore: run `do-harness eval` only on skills you trust, and only pass
   `--agent-cmd` commands you would run by hand, or wrap the whole command in
   an outer sandbox (container/VM) in CI. The sandbox exists to keep *residue*
