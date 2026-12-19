@@ -590,7 +590,11 @@ completions change when the CLI surface does, and `prepare` regenerates the page
      `crates/do-harness/tests/release_contract.rs`. It also requires the recorded
      evidence to name the resolved commit.
    - `build` — Linux static-musl (x86_64/aarch64) and macOS (x86_64/arm64)
-     tarballs plus a Windows x86_64 zip, each dogfooded with `init && verify`.
+     tarballs plus a Windows x86_64 zip. Every row whose binary the runner can
+     execute is dogfooded with `init && verify`; the x86_64 Darwin binary is
+     cross-built on the arm64 macOS image, because GitHub's last Intel macOS
+     image (`macos-15-intel`) retires 2027-11-29, and it is proved by its Mach-O
+     architecture instead of by running it.
    - `attest` — every mode except dry run: downloads the five named archives and
      attests their build provenance. The build matrix holds no signing
      credential, so a dry run provably writes nothing.

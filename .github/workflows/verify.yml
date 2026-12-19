@@ -801,11 +801,15 @@ jobs:
   selection-portability:
     needs: changes
     if: needs.changes.outputs.heavy == 'true'
-    # Pin a GitHub-hosted Intel macOS runner: macos-latest maps to arm64, and
-    # GitHub repeatedly failed to allocate that runner for this required job.
-    # The acceptance suite needs macOS semantics, not ARM64 specifically.
+    # The acceptance suite needs macOS semantics, not the x86_64 architecture,
+    # so this job must not inherit that architecture's retirement: GitHub's last
+    # Intel macOS image (`macos-15-intel`) deprecates 2027-08-02 and retires
+    # 2027-11-29 (actions/runner-images#13045, actions/runner-images#15456), and
+    # Apple has discontinued it. `macos-latest` tracks the newest supported
+    # arm64 image, so a required check does not depend on a label with an
+    # announced end date.
     # Runner labels: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
-    runs-on: macos-15-intel
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       # actions/checkout@v7.0.1
