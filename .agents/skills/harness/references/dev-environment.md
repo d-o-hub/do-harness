@@ -20,6 +20,15 @@ hook — which is exactly why this repository forbids that option.
 Hooks resolve the binary from `DO_HARNESS_BIN`, PATH, or
 `target/release/do-harness` (build it or set the env var in dev).
 
+`.pre-commit-config.yaml` runs the same `verify --fail-fast --only fmt --only loc`
+gate for contributors who use the pre-commit framework, and builds that binary
+only when it is missing (`test -x "$bin" || cargo build --release -p do-harness`).
+The compile measured nothing the gate reads — `fmt` and `loc` inspect the working
+tree — while a build that could not run (an exhausted process table, an OOM, a
+broken dependency) blocked a commit whose own checks were already green. A stale
+binary stays refused by the CLI's `is older than workspace sources` check, and a
+build failure belongs to `verify` and pre-push.
+
 ## Keep the PATH-installed binary current
 
 After `cargo build --release -p do-harness` in a dev checkout, also refresh the
