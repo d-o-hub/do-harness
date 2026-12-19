@@ -71,9 +71,13 @@ flow, walkthrough env contract) get exact scripts; judgment calls
    prove the skill stays unloaded (`absent:` plus a proof file).
 4. Write `walkthrough.sh` (when residue is graded): `#!/usr/bin/env bash`
    with `set -euo pipefail`; `cwd` and `DO_HARNESS_ROOT` are the sandbox
-   root; `DO_HARNESS_BIN` is the binary under test; never touch outside
-   `$DO_HARNESS_ROOT`; exit 0 only on real success with stderr tail
-   carrying the cause on failure.
+   root; `DO_HARNESS_BIN` is the binary under test; exit 0 only on real
+   success with stderr tail carrying the cause on failure. Write only inside
+   `$DO_HARNESS_ROOT`, and read a fixture the walkthrough needs from the
+   grader's own copy through the script's path
+   (`grader="$(cd "$(dirname "$0")/.." && pwd)"`): `evals/` is never mirrored
+   into the workspace, so `$DO_HARNESS_ROOT/.agents/skills/<name>/evals/...`
+   does not exist.
 5. Validate: `scripts/quick_validate.py <skill-dir>`, then
    `do-harness eval --skill <name>`; re-bless graders explicitly:
    `do-harness eval --bless --skill <name>`. Fixtures are
