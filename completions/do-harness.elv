@@ -1676,6 +1676,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand scaffold 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;release;status'= {
@@ -1840,6 +1841,24 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;release;notes;help;help'= {
         }
+        &'do-harness;release;scaffold'= {
+            cand --format 'Output format'
+            cand --version-source 'The `[release]` kind that holds the version, when detection finds more than one source'
+            cand --target 'A build target, repeated to replace the recommended set'
+            cand --publish 'A publish destination (`github-release`, `crates-io`, `npm`, `pypi`), repeated to replace the detected set'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --force 'Overwrite a file whose content differs from the generated one. Without it an existing file is reported and left alone'
+            cand --self-test 'Hermetic can-fail proofs for detection, rendering, and the write rules. Nothing touches the network or the checkout'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;release;help'= {
             cand status 'Report the version, the newest reachable release tag, the commits since it, and the bump the policy table derives'
             cand next 'The same derivation as `status`, as `--format text` (the default) or `--format json` for a caller that parses instead of reads'
@@ -1847,6 +1866,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand scaffold 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
         &'do-harness;release;help;status'= {
@@ -1872,6 +1892,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;help;notes;seed'= {
         }
         &'do-harness;release;help;notes;self-test'= {
+        }
+        &'do-harness;release;help;scaffold'= {
         }
         &'do-harness;release;help;help'= {
         }
@@ -2622,6 +2644,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand scaffold 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations'
         }
         &'do-harness;help;release;status'= {
         }
@@ -2646,6 +2669,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;notes;seed'= {
         }
         &'do-harness;help;release;notes;self-test'= {
+        }
+        &'do-harness;help;release;scaffold'= {
         }
         &'do-harness;help;docs'= {
             cand sync 'Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place'

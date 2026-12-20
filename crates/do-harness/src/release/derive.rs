@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::changes::git_command;
 use crate::report::Format;
 
+use super::prepare::declared_version_at;
 use super::version::{self, Bump, TAG_PREFIX};
 use scan::Flags;
 
@@ -33,7 +34,8 @@ use scan::Flags;
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Derivation {
-    /// `[workspace.package].version`.
+    /// The current version: the `[release]` table's declaring target when the
+    /// adopter configured one, otherwise `[workspace.package].version`.
     pub current: String,
     /// Newest release tag reachable from the ref, or `none`.
     pub basis: String,
@@ -110,14 +112,11 @@ pub fn derive(root: &Path, reference: &str, published: Option<&str>) -> Result<D
         root.display()
     );
 
-    let current = workspace_version(root)?;
-    version::require_version(
-        &current,
-        &format!(
-            "[workspace.package].version in {}/Cargo.toml",
-            root.display()
-        ),
-    )?;
+    let (current, source) = match declared_version_at(root)? {
+        Some(declared) => (declared.version, declared.path),
+        None => (workspace_version(root)?, "Cargo.toml".to_owned()),
+    };
+    version::require_version(&current, &format!("the release version in {source}"))?;
 
     let basis = latest_tag(root, reference)?;
     let range = basis
@@ -131,7 +130,7 @@ pub fn derive(root: &Path, reference: &str, published: Option<&str>) -> Result<D
         let tagged = tag.strip_prefix(TAG_PREFIX).unwrap_or(tag);
         if tagged != current && version::less(&current, tagged) {
             bail!(
-                "workspace version {current} is behind the newest release tag {tag}; apply the bump first"
+                "the declared version {current} is behind the newest release tag {tag}; apply the bump first"
             );
         }
     }

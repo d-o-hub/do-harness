@@ -99,3 +99,25 @@ Any flag used only to make a build *complete* is never sensor evidence — warm 
 cache with it if it helps, then run the sensor with the repository's real
 configuration, and in CI let `verify.yml` be the authority when a local container
 cannot reproduce the build at all.
+
+## Process-table exhaustion
+
+A container whose PID 1 does not reap orphans fills its cgroup `pids.max` with
+zombies, and every further `fork` returns `EAGAIN` — "Resource temporarily
+unavailable", os error 11. The suite then fails in its fixtures rather than in
+the code they measure: a child spawn reports the refusal, and a nested
+`do-harness` that started but could not create a worker thread panics inside
+`library/std/src/thread/functions.rs`. The same sources pass minutes earlier, so
+the run-to-run difference is the PID budget, not the diff.
+
+Nothing in the workspace can fix this: run the suite under a reaping init
+(`tini`, `docker run --init`, or a supervisor that reaps orphans), or raise the
+container's `pids.max`. Size the budget from what the suite forks — the run
+recorded on 2026-12-19 held 2,265 zombie `git` processes against a `pids.max` of
+2,357.
+
+The fixture helpers name the cause instead of hiding it: `support::spawn_or_diagnose`
+panics with the process table and `pids.max` when a child cannot be started, and
+`support::assert_exit` reports a child whose output carries the refusal as
+exhaustion rather than as a wrong verdict. A fixture that says `verify must
+decide pass/fail, not error` therefore means a real verification regression.
