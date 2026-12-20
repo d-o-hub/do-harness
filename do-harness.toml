@@ -1,6 +1,6 @@
 schema-version = 1
 language = "rust"
-contract_version = "0.7.0"
+contract_version = "0.8.0"
 
 [hooks]
 pre-commit = ["fmt", "loc"]
