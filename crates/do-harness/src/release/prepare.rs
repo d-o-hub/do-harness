@@ -12,7 +12,7 @@ use anyhow::{Context, Result, bail, ensure};
 use globset::{GlobBuilder, GlobMatcher};
 use serde::Serialize;
 
-use crate::config::release::{ReleaseCommand, ReleaseConfig, ReleaseTarget};
+use crate::config::release::{ReleaseCommand, ReleaseConfig, ReleaseTarget, ReleaseTargetKind};
 use crate::report::Format;
 
 use super::version;
@@ -142,6 +142,83 @@ pub fn prepare(
         dry_run: options.dry_run,
         changed,
     })
+}
+
+/// The version the `[release]` table declares, and the file it was read from.
+///
+/// `release next` derives from the same source `release prepare` writes, so an
+/// adopter whose single source of truth is a `VERSION` file is not forced to
+/// keep a second copy of the version in `Cargo.toml`. `None` means the table
+/// declares no version-bearing target, which is the signal to fall back to the
+/// manifest.
+///
+/// # Errors
+///
+/// Returns the resolution and disagreement failures of `prepare` itself: a
+/// target that matches nothing, an unreadable file, or two declaring targets
+/// that hold different versions.
+pub(crate) fn declared_version(
+    root: &Path,
+    config: &ReleaseConfig,
+) -> Result<Option<DeclaredVersion>> {
+    if !config
+        .targets
+        .iter()
+        .any(|target| target.kind.declares_the_version())
+    {
+        return Ok(None);
+    }
+    let files = resolve(root, config)?;
+    let version = current_version(&files)?;
+    let declared = files
+        .iter()
+        .find(|file| file.target.kind.declares_the_version());
+    Ok(declared.map(|file| DeclaredVersion {
+        kind: file.target.kind,
+        path: file.relative.clone(),
+        version,
+    }))
+}
+
+/// The version this checkout declares, read from `do-harness.toml` when it
+/// carries a `[release]` table.
+///
+/// Deliberately narrower than `config::load`: `release next` and
+/// `release scaffold` run in a repository that may not have adopted the harness
+/// yet, so an absent policy file falls back to the manifest instead of failing
+/// closed, while a malformed one still names the file it could not read.
+///
+/// # Errors
+///
+/// Returns a `do-harness.toml` that is not TOML, or a `[release]` table that does
+/// not parse, naming the file.
+pub(crate) fn declared_version_at(root: &Path) -> Result<Option<DeclaredVersion>> {
+    let path = root.join("do-harness.toml");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(None);
+    };
+    let document: toml::Value =
+        toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
+    let Some(release) = document.get("release") else {
+        return Ok(None);
+    };
+    let config: ReleaseConfig = release
+        .clone()
+        .try_into()
+        .with_context(|| format!("cannot read the [release] table of {}", path.display()))?;
+    declared_version(root, &config)
+}
+
+/// The version a configured repository declares: the kind that reads it, the
+/// file it lives in, and its value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DeclaredVersion {
+    /// The `[release]` kind holding the version.
+    pub kind: ReleaseTargetKind,
+    /// The repository-relative file it was read from.
+    pub path: String,
+    /// The value it holds.
+    pub version: String,
 }
 
 /// Resolves every target against the tree, refusing a pattern that matches both

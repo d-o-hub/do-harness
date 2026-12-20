@@ -8,10 +8,18 @@ repos:
         # documents instead of hardcoding `./target/release/do-harness`, which
         # silently ran a stale or missing binary whenever CARGO_TARGET_DIR was
         # redirected.
+        #
+        # It builds that binary only when it is missing: `fmt` and `loc` read
+        # the working tree, so a full release compile on every commit charged
+        # this gate for a measurement it never used, and a build that could not
+        # run blocked commits whose own checks were already green. A stale
+        # binary is refused by the CLI's own `is older than workspace sources`
+        # check, and a broken or impossible build belongs to `verify` and
+        # pre-push, not here.
         entry: >-
-          bash -c 'cargo build --release -p do-harness &&
-          "${DO_HARNESS_BIN:-${CARGO_TARGET_DIR:-target}/release/do-harness}"
-          verify --fail-fast --only fmt --only loc'
+          bash -c 'bin="${DO_HARNESS_BIN:-${CARGO_TARGET_DIR:-target}/release/do-harness}";
+          test -x "$bin" || cargo build --release -p do-harness;
+          "$bin" verify --fail-fast --only fmt --only loc'
         language: system
         pass_filenames: false
         always_run: true

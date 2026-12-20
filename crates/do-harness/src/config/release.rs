@@ -52,6 +52,14 @@ pub enum ReleaseTargetKind {
     /// `version = "…"` inside the `[workspace.package]` table.
     #[serde(rename = "cargo-workspace-version")]
     CargoWorkspace,
+    /// `version = "…"` inside the `[package]` table, for a single-crate
+    /// manifest that declares no `[workspace.package]`.
+    #[serde(rename = "cargo-package-version")]
+    CargoPackage,
+    /// The whole file is the version, for a `VERSION` file adopted as the
+    /// single source of truth.
+    #[serde(rename = "file-version")]
+    FileVersion,
     /// `key = { …, version = "…" }` entries whose key matches `keys`.
     #[serde(rename = "cargo-dependency-version")]
     CargoDependencyPin,
@@ -72,6 +80,8 @@ impl ReleaseTargetKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::CargoWorkspace => "cargo-workspace-version",
+            Self::CargoPackage => "cargo-package-version",
+            Self::FileVersion => "file-version",
             Self::CargoDependencyPin => "cargo-dependency-version",
             Self::JsonField => "json-version",
             Self::PythonDunder => "python-dunder-version",
@@ -85,7 +95,11 @@ impl ReleaseTargetKind {
     pub fn declares_the_version(self) -> bool {
         matches!(
             self,
-            Self::CargoWorkspace | Self::JsonField | Self::PythonDunder
+            Self::CargoWorkspace
+                | Self::CargoPackage
+                | Self::FileVersion
+                | Self::JsonField
+                | Self::PythonDunder
         )
     }
 }

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{git, harness, run};
+use super::{assert_exit, git, harness, run};
 
 /// The fixture's source before the edit: no marker, so the probe fails.
 pub const SOURCE: &str = "fn plain() {}\n";
@@ -51,7 +51,13 @@ pub fn capture_session(root: &Path, client: &str, session: &str) -> PathBuf {
     ]));
     // The fixture's probe fails until the source is edited, so a captured red
     // attempt still exits 1 — the binding is written either way.
-    assert_eq!(code, Some(1), "{stdout}\n{stderr}");
+    assert_exit(
+        "a captured red attempt must exit 1",
+        code,
+        &[1],
+        &stdout,
+        &stderr,
+    );
     let evidence = PathBuf::from(stdout.lines().last().unwrap());
     assert!(evidence.is_file(), "{stdout}\n{stderr}");
     evidence
@@ -96,9 +102,12 @@ pub fn record_attempt(root: &Path, evidence: &Path) -> Option<i32> {
         .arg("--global")
         .arg("--evidence")
         .arg(evidence));
-    assert!(
-        code == Some(0) || code == Some(1),
-        "verify must decide pass/fail, not error:\n{stderr}\n{stdout}"
+    assert_exit(
+        "verify must decide pass/fail, not error",
+        code,
+        &[0, 1],
+        &stdout,
+        &stderr,
     );
     code
 }
@@ -115,9 +124,12 @@ pub fn status(root: &Path, evidence: &Path) -> Value {
         .arg("json"));
     // Red and stale are verdicts (exit 1), not command failures: the snapshot
     // is exactly what the timeline must render.
-    assert!(
-        code == Some(0) || code == Some(1),
-        "status must report freshness, not fail:\n{stderr}"
+    assert_exit(
+        "status must report freshness, not fail",
+        code,
+        &[0, 1],
+        &stdout,
+        &stderr,
     );
     serde_json::from_str(&stdout).expect("status json")
 }

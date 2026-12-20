@@ -5447,7 +5447,8 @@
         "eligible",
         "prepare",
         "self-test",
-        "notes"
+        "notes",
+        "scaffold"
       ],
       "invocable": false
     },
@@ -5977,6 +5978,117 @@
             "json"
           ],
           "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release scaffold",
+      "about": "Generate this repository's release workflow from its own characteristics: the version source, the build targets, and the publish destinations",
+      "usage": "do-harness release scaffold [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "force",
+          "kind": "option",
+          "short": null,
+          "long": "force",
+          "value_names": [
+            "FORCE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Overwrite a file whose content differs from the generated one. Without it an existing file is reported and left alone",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "version_source",
+          "kind": "option",
+          "short": null,
+          "long": "version-source",
+          "value_names": [
+            "KIND"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "The `[release]` kind that holds the version, when detection finds more than one source",
+          "index": null
+        },
+        {
+          "id": "target",
+          "kind": "option",
+          "short": null,
+          "long": "target",
+          "value_names": [
+            "TRIPLE"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "A build target, repeated to replace the recommended set",
+          "index": null
+        },
+        {
+          "id": "publish",
+          "kind": "option",
+          "short": null,
+          "long": "publish",
+          "value_names": [
+            "DEST"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "A publish destination (`github-release`, `crates-io`, `npm`, `pypi`), repeated to replace the detected set",
+          "index": null
+        },
+        {
+          "id": "self_test",
+          "kind": "option",
+          "short": null,
+          "long": "self-test",
+          "value_names": [
+            "SELF_TEST"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Hermetic can-fail proofs for detection, rendering, and the write rules. Nothing touches the network or the checkout",
           "index": null
         }
       ],
