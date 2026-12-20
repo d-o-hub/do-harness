@@ -16,10 +16,12 @@ pub mod derive;
 pub mod eligible;
 pub mod notes;
 mod prepare;
+pub mod scaffold;
 mod self_test;
 mod version;
 
 use prepare::PrepareOptions;
+use scaffold::{Options as ScaffoldOptions, Overrides};
 
 use std::path::Path;
 
@@ -82,6 +84,37 @@ pub fn run(
                 no_man,
             };
             let outcome = prepare::prepare(root, &target, &config, options)?;
+            print!("{}", outcome.render(format));
+            return Ok(());
+        }
+        ReleaseAction::Scaffold {
+            force,
+            format,
+            version_source,
+            target,
+            publish,
+            self_test,
+        } => {
+            if self_test {
+                return scaffold::self_test();
+            }
+            let overrides = Overrides {
+                version_source: version_source
+                    .as_deref()
+                    .map(scaffold::parse_version_source)
+                    .transpose()?,
+                targets: target,
+                publishes: publish
+                    .iter()
+                    .map(|name| scaffold::parse_publish(name))
+                    .collect::<Result<Vec<_>>>()?,
+            };
+            let options = ScaffoldOptions {
+                force,
+                dry_run,
+                overrides,
+            };
+            let outcome = scaffold::scaffold(root, &options)?;
             print!("{}", outcome.render(format));
             return Ok(());
         }

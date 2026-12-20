@@ -23,12 +23,15 @@ use std::path::{Path, PathBuf};
 use crate::helpers::HelperError;
 
 /// The literal that gives away an assumed repository.
-const MARKER: &str = "d-o-hub";
+///
+/// Crate-visible because the release scaffold's self-test proves the artifacts
+/// it renders carry it only on the install line.
+pub(crate) const MARKER: &str = "d-o-hub";
 
 /// Surfaces where the literal is the tool's own identity rather than an
 /// assumption about the caller's repository. Keep this list small; a new entry
 /// needs its reason here.
-const ALLOWED: [&str; 9] = [
+const ALLOWED: [&str; 10] = [
     // The crate's own docs.rs landing link.
     "crates/do-harness/src/lib.rs",
     // The install line an adopting repository needs to install the tool at all.
@@ -52,6 +55,10 @@ const ALLOWED: [&str; 9] = [
     // This check, whose own list and self-test fixtures name the literal it
     // hunts.
     "crates/do-harness/src/helpers/repo_links.rs",
+    // The install line the generated proposal workflow runs to bootstrap the
+    // tool in an adopting repository, which is exactly the exception this
+    // contract documents: a link back here only for the binary.
+    "crates/do-harness/src/release/scaffold/render/workflows.rs",
 ];
 
 /// Whether `relative` is an allowlisted identity surface.

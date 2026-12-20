@@ -82,6 +82,32 @@ pub enum ReleaseAction {
         #[command(subcommand)]
         action: NotesAction,
     },
+    /// Generate this repository's release workflow from its own characteristics:
+    /// the version source, the build targets, and the publish destinations.
+    Scaffold {
+        /// Overwrite a file whose content differs from the generated one. Without
+        /// it an existing file is reported and left alone.
+        #[arg(long)]
+        force: bool,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+        /// The `[release]` kind that holds the version, when detection finds more
+        /// than one source.
+        #[arg(long = "version-source", value_name = "KIND")]
+        version_source: Option<String>,
+        /// A build target, repeated to replace the recommended set.
+        #[arg(long = "target", value_name = "TRIPLE")]
+        target: Vec<String>,
+        /// A publish destination (`github-release`, `crates-io`, `npm`, `pypi`),
+        /// repeated to replace the detected set.
+        #[arg(long = "publish", value_name = "DEST")]
+        publish: Vec<String>,
+        /// Hermetic can-fail proofs for detection, rendering, and the write rules.
+        /// Nothing touches the network or the checkout.
+        #[arg(long = "self-test")]
+        self_test: bool,
+    },
 }
 
 /// Available `release notes` actions.

@@ -1227,3 +1227,74 @@ every recovery dispatch of that tag failed at `Compose release notes` with
 the composer on the control plane, `gh workflow run release.yml -f tag=v0.12.0`
 from a fixed `main` composes that tag's body and finishes a publication a
 payload-only defect had blocked.
+
+## Adopting this workflow in another repository
+
+The automation described above is a working system, but it is *this*
+repository's: the version lives in `[workspace.package].version`, five native
+targets are built, three registries are published to, and `auto-release.yml`
+calls a `do-harness` binary that only exists once this project has been installed.
+Copying it into another repository therefore means rewriting it, and #916
+records what that costs: about three thousand lines of YAML to adapt by hand and
+five decisions — version source, build artifacts, publish destinations, the CLI
+bootstrap, and the consumer groups — each of which fails silently when it is
+wrong.
+
+`do-harness release scaffold` generates that adaptation instead:
+
+<!-- example: id=releasing_scaffold classification=illustrative reason="Adopting the release workflow in another repository" -->
+```bash
+do-harness release scaffold --dry-run   # what it found, and what it would write
+do-harness release scaffold            # write the workflows, the runbook, and [release]
+```
+
+It reads the checkout rather than asking questions. The version source is the
+first of `[workspace.package].version`, `[package].version`, a `VERSION` file, a
+`package.json` `version`, or a Python `__version__` — a repository that keeps a
+second copy is reported (`also detected:`) rather than silently decided, and
+`--version-source` picks a different one. The build matrix is the five Cargo
+triples this project ships, or `wasm32-unknown-unknown` when a manifest declares
+a `cdylib`. Publish destinations follow from what can be published: a `[package]`
+that does not opt out means crates.io, a `package.json` without `"private": true`
+means npm, a Python project means PyPI, and a `GitHub` Release is always
+published. `--target` and `--publish` replace any of those.
+
+Four surfaces come out of it:
+
+| Surface | What it does |
+| --- | --- |
+| `.github/workflows/release.yml` | A `v*.*.*` tag builds every artifact, packages it, then publishes; each publish job waits on the build whose artifacts it uploads. |
+| `.github/workflows/auto-release.yml` | A push to `main` derives the next version, applies the batch threshold, applies the version, and opens the bump pull request. |
+| `plans/release-workflow.md` | The runbook: what to pin, which secrets to hold, how a tag becomes a release, and what was left out. |
+| `do-harness.toml` | The `[release]` table — created when absent, appended when the policy file has none, untouched when it already declares one. |
+
+The version source it detects is written as a `[release]` target, so the adopter
+gets the whole chain rather than a workflow that cannot find the version: a
+single-crate manifest uses `cargo-package-version`, a `VERSION` file uses
+`file-version` (`release prepare` rewrites the file, `release next` derives from
+it), and a workspace keeps `cargo-workspace-version`.
+
+Three rules make the output safe to adopt:
+
+- **It names no repository.** Every identity is a `github.repository`,
+  `github.ref_name`, or `github.event.repository.name` expression evaluated at
+  run time. The one exception is the install line in `auto-release.yml`: it
+  fetches the released binary, which is what removes the bootstrap problem —
+  the adopter does not have to build the harness from source to gate a release
+  with it.
+- **It never restates the policy.** `auto-release.yml` calls `release next`,
+  `release eligible`, and `release prepare`; the bump table, the patch-under-`0.1`
+  rule, the rename hold, and the three-commit batch threshold stay in the binary.
+  An adopter inherits the rules, not a copy that can drift.
+- **An existing file is reported, never replaced.** These files are meant to be
+  edited. A second run prints `unchanged` for identical content and `skipped`
+  for edited content; `--force` is what overwrites, and `--dry-run` reports the
+  same plan while writing nothing.
+
+Two things are deliberately not generated. The consumer impact matrix stays
+manual, because which consumers a change reaches is a property of the adopter,
+and the actions are pinned to tags rather than commit SHAs, because a generator
+that runs offline cannot resolve a SHA — pinning is the runbook's first step and
+`do-harness verify --only action-pins` reports every reference that is still a
+tag. `release scaffold --self-test` proves detection, rendering, and the write
+rules hermetically, in any repository and without network access.
