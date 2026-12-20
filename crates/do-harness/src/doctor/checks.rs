@@ -8,22 +8,31 @@ use std::path::Path;
 
 use crate::argv_paths::{self, MissingArgvPath};
 use crate::config;
-use crate::hooks::HookOwner;
+use crate::hooks::{HookOwner, HookStatus};
 
 /// Renders one `[OK]`/`[WARN]`/`[FAIL]` line for a hook path.
 ///
 /// A delegated hook is healthy: the pre-commit framework, or the hook manager
 /// behind `core.hooksPath`, owns the gate and `doctor --strict` must not call it
 /// missing. An absent hook that a pre-commit configuration was meant to own
-/// carries the command that installs it.
+/// carries the command that installs it. A managed hook whose content drifted
+/// from the template is reported as out of date: the file still runs *a* gate,
+/// but not the policy this binary ships.
+#[allow(clippy::fn_params_excessive_bools)]
 pub(super) fn hook_line(
     name: &str,
     owner: HookOwner,
     shadowed: bool,
+    stale: bool,
     core_hooks_path: Option<&str>,
     pre_commit_config: bool,
 ) -> String {
     let configured = core_hooks_path.unwrap_or("configured");
+    if stale && owner == HookOwner::Managed {
+        return format!(
+            "  [FAIL] {name} hook: managed but out of date with the template this binary writes (run: do-harness hook install)"
+        );
+    }
     if shadowed && owner == HookOwner::Absent {
         return format!(
             "  [FAIL] {name} hook: installed in .git/hooks but shadowed by core.hooksPath={configured}"
@@ -42,6 +51,50 @@ pub(super) fn hook_line(
             "  [WARN] {name} hook: absent (pre-commit config present; run: pre-commit install --hook-type {name})"
         ),
         HookOwner::Absent => format!("  [WARN] {name} hook: absent"),
+    }
+}
+
+/// Failure lines for managed hooks whose installed content no longer matches
+/// the body this binary's `hook install` would write.
+///
+/// A drifted managed hook (template upgrade, config change, hand edit) still
+/// runs *some* gate, so marker presence reads it as installed and the live
+/// policy silently stays the old one — the state this checkout was found in,
+/// with a `pre-commit` that no longer refused protected branches. Content, not
+/// the marker, decides: absent and delegated hooks are ownership facts (not
+/// drift), and an unreadable config is already reported by
+/// [`check_sensor_argv`], so it is not duplicated here.
+pub(super) async fn check_hook_drift(root: &Path, status: &HookStatus) -> Vec<String> {
+    let Ok((cfg, _)) = config::load_raw(root, None).await else {
+        return Vec::new();
+    };
+    let expected = crate::hook_script::expected_hooks(
+        &cfg.hooks.pre_commit,
+        &cfg.hooks.pre_push,
+        crate::hook_script::pre_push_range_selection(root),
+    );
+    expected
+        .iter()
+        .filter(|(name, _)| hook_owner(status, name) == HookOwner::Managed)
+        .filter(|(name, body)| {
+            std::fs::read_to_string(status.hooks_dir.join(name))
+                .is_ok_and(|content| content != body.as_str())
+        })
+        .map(|(name, _)| {
+            format!(
+                "managed git hook '{name}' is out of date with the template this binary writes (run: do-harness hook install)"
+            )
+        })
+        .collect()
+}
+
+/// The ownership of the named managed hook in `status`.
+fn hook_owner(status: &HookStatus, name: &str) -> HookOwner {
+    match name {
+        "pre-commit" => status.ownership.pre_commit,
+        "pre-push" => status.ownership.pre_push,
+        "commit-msg" => status.ownership.commit_msg,
+        _ => status.ownership.pre_merge_commit,
     }
 }
 

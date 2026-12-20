@@ -198,6 +198,46 @@ fn commit_msg_body_contains_resolution_and_message_arg() {
     assert!(!body.contains("verify --fail-fast"));
 }
 
+/// The commit-msg hook is a managed hook too, so it must clear the inherited
+/// repository view like the verify hooks: the generated scripts all claim
+/// that scrub (see `ENV_CLEAR`), and a linked worktree exports `GIT_DIR` to
+/// this hook exactly as to the others.
+#[test]
+fn commit_msg_body_clears_the_hook_inherited_git_view() {
+    let body = commit_msg_body();
+    let unset = body.find("unset GIT_DIR").expect("git-view scrub missing");
+    let root = body
+        .find("ROOT=$(git rev-parse --show-toplevel")
+        .expect("ROOT resolution missing");
+    assert!(unset < root, "scrub must precede ROOT resolution");
+}
+
+/// The template set `hook diff` and `doctor` compare against must cover every
+/// managed hook file in `MANAGED_HOOKS` order, so a drifted or missing file
+/// cannot hide behind an outdated expected list.
+#[test]
+fn expected_hooks_covers_every_managed_hook_in_order() {
+    let expected = expected_hooks(&[], &[], false);
+    let names: Vec<_> = expected.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, MANAGED_HOOKS);
+
+    // pre-merge-commit reuses the pre-commit body: git-merge(1) never
+    // invokes pre-commit, so the guard and the fast gate travel with it.
+    let bodies: std::collections::HashMap<_, _> = expected.into_iter().collect();
+    assert_eq!(
+        bodies.get("pre-merge-commit"),
+        bodies.get("pre-commit"),
+        "the merge hook must carry the commit gate (guard + verify)"
+    );
+    assert!(
+        bodies
+            .get("pre-merge-commit")
+            .expect("merge body present")
+            .contains("hook guard"),
+        "the merge hook must carry the protected-branch guard"
+    );
+}
+
 #[test]
 fn pre_commit_body_guards_the_branch_before_running_sensors() {
     let body = pre_commit_body("");

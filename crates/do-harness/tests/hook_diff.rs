@@ -115,6 +115,13 @@ fn matching_hooks_pass_and_a_changed_template_names_the_hook() {
         stdout.contains("first difference at line"),
         "the report must locate the first differing line:\n{stdout}"
     );
+    // `pre-merge-commit` reuses the pre-commit body, so a changed pre-commit
+    // template makes both files stale; a report that named only one would
+    // leave the other half of the commit gate unrefreshed.
+    assert!(
+        stdout.contains("pre-merge-commit:"),
+        "a changed pre-commit template must also name the merge hook:\n{stdout}"
+    );
     // The hooks whose config did not change stay out of the report.
     assert!(!stdout.contains("pre-push:"), "stdout: {stdout}");
     assert!(!stdout.contains("commit-msg:"), "stdout: {stdout}");
@@ -143,4 +150,44 @@ fn a_missing_hook_is_named_and_fails() {
         "hooks that still match stay quiet:\n{stdout}"
     );
     assert!(stderr.contains(OUT_OF_DATE_STDERR), "stderr: {stderr}");
+}
+
+/// `doctor` fails a drifted managed hook instead of reporting it `[OK]
+/// installed`: before the content check, a stale hook still ran *a* gate, so
+/// marker presence read as healthy while the live policy was the old one —
+/// the state this repository was found in, with a `pre-commit` that no longer
+/// refused protected branches. Drift lines are asserted by content, not exit
+/// code, because `doctor` may fail the same scratch repo for unrelated
+/// binary-resolution reasons.
+#[test]
+fn doctor_reports_a_stale_managed_hook_and_names_the_reinstall() {
+    let (_dir, root) = installed_repo();
+
+    // Negative control: freshly installed hooks carry no drift line.
+    let (_code, stdout, stderr) = run(harness(&root).args(["doctor"]));
+    assert!(
+        !stdout.contains("out of date with the template"),
+        "fresh hooks must not be called stale:\n{stdout}\n{stderr}"
+    );
+
+    // Hand-edit the managed hook, keeping the marker: still a managed hook,
+    // but no longer the policy this binary writes.
+    let hook_path = root.join(".git/hooks/pre-commit");
+    std::fs::write(&hook_path, "# do-harness-hook v1\n# hand-edited\ntrue\n").unwrap();
+
+    let (code, stdout, stderr) = run(harness(&root).args(["doctor"]));
+    assert_ne!(code, Some(0), "a stale managed hook must fail doctor");
+    assert!(
+        stdout.contains("pre-commit hook: managed but out of date"),
+        "the hook line must report the drift:\n{stdout}"
+    );
+    assert!(
+        stdout.contains("do-harness hook install"),
+        "the report must name the fix:\n{stdout}"
+    );
+    assert!(
+        stderr.contains("managed git hook 'pre-commit' is out of date")
+            || stdout.contains("out of date with the template this binary writes"),
+        "the failure must name the hook and the reason:\nstdout: {stdout}\nstderr: {stderr}"
+    );
 }
