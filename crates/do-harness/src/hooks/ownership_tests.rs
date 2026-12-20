@@ -100,6 +100,7 @@ fn satisfied_covers_managed_and_delegated_hooks_only() {
         pre_commit: owner,
         pre_push: owner,
         commit_msg: owner,
+        pre_merge_commit: owner,
     };
 
     assert!(ownership(HookOwner::Managed).is_satisfied());

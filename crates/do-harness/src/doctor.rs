@@ -118,6 +118,12 @@ pub(crate) async fn run_with_status(
         ));
     }
 
+    // A managed hook that drifted from the template still runs *a* gate, so
+    // nothing else notices the live policy is the old one; the content
+    // comparison makes the drift a failure instead of a silent skew.
+    let hook_drift = checks::check_hook_drift(root, status).await;
+    failures.extend(hook_drift.iter().cloned());
+
     let hooks_satisfied = status.is_all_satisfied();
     // Shadowing already has its own failure above; a second message claiming
     // the hooks are neither managed nor delegated would misstate the cause.
@@ -260,15 +266,19 @@ pub(crate) async fn run_with_status(
                 "pre_commit": status.pre_commit,
                 "pre_push": status.pre_push,
                 "commit_msg": status.commit_msg,
+                "pre_merge_commit": status.pre_merge_commit,
                 "pre_commit_shadowed": status.pre_commit_shadowed,
                 "pre_push_shadowed": status.pre_push_shadowed,
                 "commit_msg_shadowed": status.commit_msg_shadowed,
+                "pre_merge_commit_shadowed": status.pre_merge_commit_shadowed,
                 "shadowed": status.is_shadowed(),
+                "stale": hook_drift,
                 "satisfied": hooks_satisfied,
                 "ownership": {
                     "pre_commit": status.ownership.pre_commit.as_str(),
                     "pre_push": status.ownership.pre_push.as_str(),
-                    "commit_msg": status.ownership.commit_msg.as_str()
+                    "commit_msg": status.ownership.commit_msg.as_str(),
+                    "pre_merge_commit": status.ownership.pre_merge_commit.as_str()
                 }
             },
             "helpers": helper_status
@@ -324,6 +334,11 @@ pub(crate) async fn run_with_status(
         }
 
         let pre_commit_config = hooks::ownership::has_pre_commit_config(root);
+        let stale = |name: &str| {
+            hook_drift
+                .iter()
+                .any(|failure| failure.contains(&format!("'{name}'")))
+        };
         for (name, owner, shadowed) in [
             (
                 "pre-commit",
@@ -340,6 +355,11 @@ pub(crate) async fn run_with_status(
                 status.ownership.commit_msg,
                 status.commit_msg_shadowed,
             ),
+            (
+                "pre-merge-commit",
+                status.ownership.pre_merge_commit,
+                status.pre_merge_commit_shadowed,
+            ),
         ] {
             println!(
                 "{}",
@@ -347,6 +367,7 @@ pub(crate) async fn run_with_status(
                     name,
                     owner,
                     shadowed,
+                    stale(name),
                     status.core_hooks_path.as_deref(),
                     pre_commit_config,
                 )

@@ -55,7 +55,7 @@ impl HookOwner {
     }
 }
 
-/// Ownership of the three hooks do-harness manages.
+/// Ownership of the hooks do-harness manages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HookOwnership {
     /// Owner of the `pre-commit` hook.
@@ -64,6 +64,8 @@ pub struct HookOwnership {
     pub pre_push: HookOwner,
     /// Owner of the `commit-msg` hook.
     pub commit_msg: HookOwner,
+    /// Owner of the `pre-merge-commit` hook.
+    pub pre_merge_commit: HookOwner,
 }
 
 impl HookOwnership {
@@ -73,6 +75,7 @@ impl HookOwnership {
         self.pre_commit.is_satisfied()
             && self.pre_push.is_satisfied()
             && self.commit_msg.is_satisfied()
+            && self.pre_merge_commit.is_satisfied()
     }
 }
 

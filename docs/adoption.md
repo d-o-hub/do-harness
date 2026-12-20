@@ -466,9 +466,9 @@ is green for the current inputs.
   never replaced.
 - `.gitignore` is appended to, never rewritten; an existing entry is skipped.
 - `init` does not install or edit git hooks. `hook install` owns the
-  pre-commit, commit-msg, and pre-push hooks and refuses a foreign hook without
-  `--force`. A hook delegated to `pre-commit` or a configured `core.hooksPath`
-  is reported as delegated, not replaced.
+  pre-commit, commit-msg, pre-push, and pre-merge-commit hooks and refuses a
+  foreign hook without `--force`. A hook delegated to `pre-commit` or a
+  configured `core.hooksPath` is reported as delegated, not replaced.
 - The `pre-commit` hook refuses to create a commit on a protected branch before
   running a sensor. Git has no local equivalent — `receive.denyCurrentBranch`
   refuses in the *receiving* repository and GitHub branch protection guards
@@ -476,6 +476,18 @@ is green for the current inputs.
   `[hooks] protected-branches`, defaulting to `main` and `master`; an explicit
   empty list disables the guard. `git commit --no-verify` bypasses any hook, so
   the guard is a guardrail: keep the policy against that option alongside it.
+- `pre-merge-commit` carries the same guard and fast gate for merges, because
+  git-merge(1) never invokes `pre-commit`: without it a local `git merge`
+  (including `git pull`'s merge) on a protected branch lands unguarded. It is
+  not invoked for fast-forwards (no commit is created) or conflicted merges
+  (which end in `git commit`, where the guard runs), and `git merge
+  --no-verify` bypasses it like every hook.
+- A managed hook that drifted from the template its current binary writes — a
+  template upgrade, a config change, a hand edit — still runs *a* gate, so
+  `hook status` reads it as installed. `doctor` and `hook diff` compare the
+  installed content against the template and fail with the fix (`do-harness
+  hook install`), so stale policy is a detected defect instead of a silent
+  skew.
 - The 500-LOC `loc` ceiling is a Rust-pack default; other packs opt in
   explicitly. The commit-message check is `scripts/check-commitlint.sh`, which
   the optional `commit-msg` hook runs from **this repository**; replace the
