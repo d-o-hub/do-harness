@@ -90,7 +90,7 @@ fn ensure_blessable(name: &str, report: &SkillReport) -> Result<()> {
     if report.gate_failed {
         bail!("cannot bless skill '{name}': structure gate failed; fix it and rerun with --bless");
     }
-    if report.evals_invalid {
+    if report.fixture.evals_invalid() {
         bail!(
             "cannot bless skill '{name}': evals/evals.json does not parse; \
              fix the fixture and rerun with --bless"

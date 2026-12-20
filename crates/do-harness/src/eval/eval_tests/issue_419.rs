@@ -30,7 +30,7 @@ async fn invalid_evals_are_flagged_on_the_report() {
         .await
         .unwrap()
     {
-        grading::GateOutcome::InvalidEvals(report) => assert!(report.evals_invalid),
+        grading::GateOutcome::InvalidEvals(report) => assert!(report.fixture.evals_invalid()),
         _ => panic!("expected InvalidEvals for an unknown fixture field"),
     }
 }

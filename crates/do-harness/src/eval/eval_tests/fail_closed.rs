@@ -130,3 +130,63 @@ async fn bless_refuses_zero_graded_evidence() {
         "a refused bless must not write a pass-rate floor"
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_zero_pass_run_is_red_without_a_blessed_floor() {
+    let dir = fixture_root(
+        VALID_SKILL_MD,
+        Some(&single_case_json(&[
+            "exists:.agents/skills/test-skill/artifact.md",
+        ])),
+    );
+
+    let error = eval_run(dir.path(), false, true)
+        .await
+        .expect_err("a fixture that passes none of its assertions must fail the run")
+        .to_string();
+
+    assert!(error.contains("test-skill"), "{error}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_fully_green_run_is_still_green_without_a_blessed_floor() {
+    let dir = fixture_root(
+        VALID_SKILL_MD,
+        Some(&single_case_json(&[
+            "exists:.agents/skills/test-skill/artifact.md",
+        ])),
+    );
+    fs::write(
+        dir.path().join(".agents/skills/test-skill/artifact.md"),
+        "# artifact\n",
+    )
+    .unwrap();
+
+    eval_run(dir.path(), false, true)
+        .await
+        .expect("a fully green run passes");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_fixture_that_grades_nothing_is_red_without_a_blessed_floor() {
+    let dir = fixture_root(
+        VALID_SKILL_MD,
+        Some(&single_case_json(&["this is a human note"])),
+    );
+
+    let error = eval_run(dir.path(), false, true)
+        .await
+        .expect_err("a fixture that graded nothing must fail the run")
+        .to_string();
+
+    assert!(error.contains("test-skill"), "{error}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_skill_without_evals_is_not_vacuous() {
+    let dir = fixture_root(VALID_SKILL_MD, None);
+
+    eval_run(dir.path(), false, true)
+        .await
+        .expect("a skill that ships no evals has no fixture to grade");
+}

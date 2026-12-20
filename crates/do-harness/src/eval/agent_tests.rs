@@ -135,9 +135,10 @@ async fn agent_stdout_is_gradable() {
 async fn agent_failure_fails_all_graded_assertions() {
     let dir = fixture_root(VALID_SKILL_MD, Some(&agent_case_json(&["exists:."])));
 
-    eval_run_agent(dir.path(), "echo broken >&2; exit 9", 60)
+    let error = eval_run_agent(dir.path(), "echo broken >&2; exit 9", 60)
         .await
-        .unwrap();
+        .expect_err("an agent that passes nothing fails the run");
+    assert!(error.to_string().contains("test-skill"), "{error}");
     let conn = do_harness_db::connect_and_migrate(dir.path())
         .await
         .unwrap();
@@ -204,7 +205,10 @@ async fn a_baseline_agent_that_leaves_guidance_stripped_is_clean() {
 async fn agent_timeout_fails_the_run() {
     let dir = fixture_root(VALID_SKILL_MD, Some(&agent_case_json(&["exists:."])));
 
-    eval_run_agent(dir.path(), "sleep 30", 1).await.unwrap();
+    let error = eval_run_agent(dir.path(), "sleep 30", 1)
+        .await
+        .expect_err("an agent that times out passes nothing and fails the run");
+    assert!(error.to_string().contains("test-skill"), "{error}");
     let conn = do_harness_db::connect_and_migrate(dir.path())
         .await
         .unwrap();

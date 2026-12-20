@@ -196,7 +196,7 @@ async fn contains_assertion_passes() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn failing_db_assertion_drives_pass_rate_to_zero() {
+async fn failing_db_assertion_drives_pass_rate_to_zero_and_fails_the_run() {
     let dir = fixture_root(
         VALID_SKILL_MD,
         Some(&single_case_json(&[
@@ -204,9 +204,10 @@ async fn failing_db_assertion_drives_pass_rate_to_zero() {
         ])),
     );
 
-    eval_run(dir.path(), Some("test-skill"), false)
+    let error = eval_run(dir.path(), Some("test-skill"), false)
         .await
-        .unwrap();
+        .expect_err("a fixture that passes nothing must fail the run");
+    assert!(error.to_string().contains("test-skill"), "{error}");
     let rows = persisted(dir.path()).await;
     assert_eq!(rows[0].pass_rate, Some(0.0));
 }
@@ -240,9 +241,10 @@ async fn db_assertion_grades_the_sandbox_not_the_callers_database() {
     .await
     .unwrap();
 
-    eval_run(dir.path(), Some("test-skill"), false)
+    let error = eval_run(dir.path(), Some("test-skill"), false)
         .await
-        .unwrap();
+        .expect_err("a fixture that passes nothing must fail the run");
+    assert!(error.to_string().contains("test-skill"), "{error}");
     let rows = persisted(dir.path()).await;
     assert_eq!(
         rows[0].pass_rate,
@@ -319,7 +321,10 @@ async fn failing_walkthrough_fails_all_graded_assertions() {
         fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    eval_run(dir.path(), None, false).await.unwrap();
+    let error = eval_run(dir.path(), None, false)
+        .await
+        .expect_err("a failed walkthrough fails the run, not only its assertions");
+    assert!(error.to_string().contains("test-skill"), "{error}");
     let rows = persisted(dir.path()).await;
     assert_eq!(rows[0].pass_rate, Some(0.0));
 }

@@ -15,7 +15,7 @@ use super::bless::bless_skill;
 use super::fixture::{AgentMode, fixture_diagnostics, input_policy};
 use super::grading::{
     FixtureInputs, GateOutcome, LiftState, gate_and_parse, invalid_fixture, lift_floor_miss,
-    load_evals, report_from_outcome, skill_words,
+    load_evals, report_from_outcome, skill_words, vacuous_miss,
 };
 use super::render::{finish_line, print_case_failures, report_json};
 use super::trials::{BaselineTrials, check_skill_trials, check_skill_without_trials};
@@ -190,7 +190,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         report.mode = mode;
         report.lift_state = if no_lift {
             LiftState::Disabled
-        } else if report.gate_failed || report.evals_invalid || report.pass_rate.is_none() {
+        } else if report.gate_failed || report.fixture.evals_invalid() || report.pass_rate.is_none()
+        {
             LiftState::NotApplicable
         } else {
             LiftState::Missing
@@ -343,7 +344,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     );
                     invalid.push(name.clone());
                 }
-                None if !report.gate_failed && !report.evals_invalid => {
+                None if !report.gate_failed && !report.fixture.evals_invalid() => {
                     super::diag!(
                         format,
                         "{name}: BAR-MISS: no graded assertions to compare with blessed floor {floor:.2}"
@@ -355,7 +356,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                 _ => {}
             }
         }
-        if !bless && !report.gate_failed && !report.evals_invalid {
+        if !bless && !report.gate_failed && !report.fixture.evals_invalid() {
             if let Some(floor) = do_harness_db::get_lift_floor(&conn, &name, mode).await? {
                 if let Some(miss) = lift_floor_miss(&report, floor) {
                     super::diag!(format, "{name}: LIFT-MISS: {miss}");
@@ -366,9 +367,21 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             }
         }
 
+        // A fixture that graded nothing, or graded assertions and passed none
+        // of them, measured nothing: it fails the run without needing a blessed
+        // floor, the same way a suite that discovered no skill does.
+        if !bless && !report.gate_failed && !report.fixture.evals_invalid() {
+            if let Some(miss) = vacuous_miss(&report) {
+                super::diag!(format, "{name}: VACUOUS-MISS: {miss}");
+                if !invalid.contains(&name) {
+                    invalid.push(name.clone());
+                }
+            }
+        }
+
         // A fixture that never parsed graded nothing because the input was
         // broken, so it fails the run the same way a failed gate does.
-        if (report.gate_failed || report.evals_invalid) && !invalid.contains(&name) {
+        if (report.gate_failed || report.fixture.evals_invalid()) && !invalid.contains(&name) {
             invalid.push(name.clone());
         }
 

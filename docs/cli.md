@@ -1108,10 +1108,24 @@ selection into a green one.
   can tell a failed check from a fixture that never parsed, plus `lift_state`
   (`measured`, `disabled`, `missing`, `contaminated`, `invalid`, or
   `not_applicable`) and `lift_reason`, so a nullable `lift` is never read as a
-  pass. Trial accounting is reported per arm for the same reason:
+  pass. `evals_none` separates a skill that ships no `evals/` from one whose
+  fixture parsed and graded nothing: both report `graded: 0` and a null
+  `pass_rate`, but only the second is a vacuous run. Trial accounting is
+  reported per arm for the same reason:
   `trials`/`trials_requested`/`trials_attempted` for the with-skill arm, and
   `without_trials`/`without_trials_requested`/`without_trials_attempted` for the
   without-skill baseline.
+
+**Vacuous runs fail without a blessed floor.** A suite that discovers no skill
+is refused because "a suite of zero skills is not a pass", and the same rule
+applies to one skill: a fixture that graded zero assertions, or graded
+assertions and passed none of them, fails the run with `VACUOUS-MISS` and no
+blessed bar is needed for it to bite. A zero-pass rate is not a low score to
+ratchet later, it is a fixture that did not run or assertions that contradict
+the guide, and a green run over it hides exactly that. A skill that ships no
+`evals/` is not vacuous — it reports `evals=none`, grades nothing by design, and
+is unaffected. Two fixtures sat at `0/155` and `0/48` on `main` for days while
+`verify.yml` stayed green; this gate is what makes that visible (#928).
 
 **Required-evidence precedence.** A blessed floor is a gate, not a hint. When a
 pass-rate floor exists and the run graded nothing, the run fails `BAR-MISS`
