@@ -59,6 +59,65 @@ pub fn clear_git_view(command: &mut Command) -> &mut Command {
     command
 }
 
+/// Fragments a refused `fork` or thread spawn leaves behind: `EAGAIN` reaches a
+/// caller as "Resource temporarily unavailable (os error 11)" from a process and
+/// as "failed to spawn thread" from a panic that tried to start one.
+const EXHAUSTION_SIGNATURES: [&str; 3] = [
+    "Resource temporarily unavailable",
+    "os error 11",
+    "failed to spawn",
+];
+
+/// The remedy named when a fixture cannot start a process or a thread.
+///
+/// The cause is environmental: a container whose PID 1 does not reap orphans
+/// fills `pids.max` with zombies, so the next `fork` returns `EAGAIN`. No
+/// workspace change supplies the fix, which is why a fixture must report the
+/// process table instead of the behaviour it could not reach.
+pub const EXHAUSTION_REMEDY: &str = "process-table exhaustion (EAGAIN, os error 11): raise the container's \
+     `pids.max` or run under a reaping init, and see \
+     .agents/skills/harness/references/dev-environment.md#process-table-exhaustion";
+
+/// Whether `text` reports a refused process or thread spawn.
+pub fn is_exhaustion(text: &str) -> bool {
+    EXHAUSTION_SIGNATURES
+        .iter()
+        .any(|signature| text.contains(signature))
+}
+
+/// Spawns through `result`, naming [`EXHAUSTION_REMEDY`] when the fixture could
+/// not start the child at all.
+pub fn spawn_or_diagnose<T>(context: &str, result: std::io::Result<T>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::WouldBlock
+                || is_exhaustion(&error.to_string()) =>
+        {
+            panic!("{context}: {EXHAUSTION_REMEDY}: {error}")
+        }
+        Err(error) => panic!("{context}: {error}"),
+    }
+}
+
+/// Asserts a fixture child exited with one of `expected`, reporting a refused
+/// spawn in its output as the environment's failure rather than the code's.
+///
+/// A child that reached the harness but could not start a worker thread — the
+/// `pids.max` case — exits with neither a pass nor a fail, and its output names
+/// the refusal; only a child that reports nothing of the kind is a defect in
+/// the behaviour under test.
+pub fn assert_exit(context: &str, code: Option<i32>, expected: &[i32], stdout: &str, stderr: &str) {
+    if code.is_some_and(|code| expected.contains(&code)) {
+        return;
+    }
+    assert!(
+        !(is_exhaustion(stdout) || is_exhaustion(stderr)),
+        "{context}: {EXHAUSTION_REMEDY}\nexit: {code:?}\n{stderr}\n{stdout}"
+    );
+    panic!("{context}:\nexit: {code:?}\n{stderr}\n{stdout}");
+}
+
 /// Removes inherited session state from a command a fixture spawns: the
 /// [`GIT_VIEW_ENV`] view variables plus the outer cargo/coverage session.
 ///
@@ -113,7 +172,7 @@ pub fn harness(root: &Path) -> Command {
 /// `None` means "no exit status" — the process was killed by a signal — which
 /// every caller must treat as a failure rather than as success.
 pub fn run(cmd: &mut Command) -> (Option<i32>, String, String) {
-    let output = cmd.output().expect("spawn do-harness");
+    let output = spawn_or_diagnose("spawn do-harness", cmd.output());
     (
         output.status.code(),
         String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -128,15 +187,17 @@ pub fn run(cmd: &mut Command) -> (Option<i32>, String, String) {
 /// `GIT_CONFIG_NOSYSTEM` keeps a machine-level config from changing what the
 /// fixture commits.
 pub fn git(root: &Path, args: &[&str]) {
-    let status = git_command(root)
-        .args(args)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_AUTHOR_NAME", "t")
-        .env("GIT_AUTHOR_EMAIL", "t@t")
-        .env("GIT_COMMITTER_NAME", "t")
-        .env("GIT_COMMITTER_EMAIL", "t@t")
-        .status()
-        .expect("spawn git");
+    let status = spawn_or_diagnose(
+        "spawn git",
+        git_command(root)
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .status(),
+    );
     assert!(
         status.success(),
         "git {args:?} failed in {}",
