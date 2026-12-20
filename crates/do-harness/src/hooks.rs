@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 use crate::hook_script::{
-    BinSource, MARKER, commit_msg_body, only_args, pre_commit_body, resolve_binary, script_body,
+    BinSource, MANAGED_HOOKS, MARKER, commit_msg_body, only_args, pre_commit_body,
+    pre_merge_commit_body, resolve_binary, script_body,
 };
 
 pub mod ownership;
@@ -172,13 +173,16 @@ fn expand_tilde_and_resolve(path_str: &str, repo_root: &Path, git_dir: &Path) ->
     }
 }
 
-/// Installs the pre-commit, pre-push, and commit-msg hooks into the active
-/// hooks directory (`core.hooksPath` if configured, otherwise `git_dir/hooks/`).
+/// Installs the pre-commit, pre-push, commit-msg, and pre-merge-commit hooks
+/// into the active hooks directory (`core.hooksPath` if configured, otherwise
+/// `git_dir/hooks/`).
 ///
 /// `pre_commit` and `pre_push` are sensor name lists; an empty list means the
 /// full suite (no `--only` flags). The `commit-msg` hook needs no sensor
 /// arguments and runs the native `helpers commitlint` against each prepared
-/// message. A
+/// message. `pre-merge-commit` reuses the pre-commit body: `git-merge(1)`
+/// never invokes `pre-commit`, so the protected-branch guard and the fast
+/// gate belong on the hook git does invoke for merges (githooks(5)). A
 /// hook file that already exists without the [`MARKER`] is refused unless
 /// `force` is `true`, and the refusal names the pre-commit framework when the
 /// repository delegates its hooks to it; files carrying the [`MARKER`] are
@@ -235,6 +239,12 @@ pub fn install(
         force,
         pre_commit_config,
     )?;
+    write_hook_checked(
+        &hooks_dir.join("pre-merge-commit"),
+        &pre_merge_commit_body(&only_args(pre_commit)),
+        force,
+        pre_commit_config,
+    )?;
 
     // If core.hooksPath points away from standard git_dir/hooks, clean up any
     // managed hooks in git_dir/hooks so they don't linger as shadowed artifacts.
@@ -244,7 +254,7 @@ pub fn install(
         fs::canonicalize(&default_hooks_dir),
     ) {
         if active != default {
-            for name in ["pre-commit", "pre-push", "commit-msg"] {
+            for name in MANAGED_HOOKS {
                 let path = default_hooks_dir.join(name);
                 if let Ok(content) = fs::read_to_string(&path) {
                     if content.contains(MARKER) {
@@ -280,7 +290,7 @@ pub fn uninstall(git_dir: &Path, repo_root: &Path) -> Result<()> {
         if !dir.is_dir() {
             continue;
         }
-        for name in ["pre-commit", "pre-push", "commit-msg"] {
+        for name in MANAGED_HOOKS {
             let path = dir.join(name);
             if let Ok(content) = fs::read_to_string(&path) {
                 if content.contains(MARKER) {
@@ -303,12 +313,16 @@ pub struct HookStatus {
     pub pre_push: bool,
     /// Whether the managed commit-msg hook file is present and active in `hooks_dir`.
     pub commit_msg: bool,
+    /// Whether the managed pre-merge-commit hook file is present and active in `hooks_dir`.
+    pub pre_merge_commit: bool,
     /// Whether pre-commit is present in default `.git/hooks` but shadowed by `core.hooksPath`.
     pub pre_commit_shadowed: bool,
     /// Whether pre-push is present in default `.git/hooks` but shadowed by `core.hooksPath`.
     pub pre_push_shadowed: bool,
     /// Whether commit-msg is present in default `.git/hooks` but shadowed by `core.hooksPath`.
     pub commit_msg_shadowed: bool,
+    /// Whether pre-merge-commit is present in default `.git/hooks` but shadowed by `core.hooksPath`.
+    pub pre_merge_commit_shadowed: bool,
     /// Who owns each hook path: do-harness, a delegate, or nobody.
     pub ownership: HookOwnership,
     /// Where the `do-harness` binary resolves from.
@@ -323,7 +337,10 @@ impl HookStatus {
     /// Whether any managed hooks are shadowed by `core.hooksPath`.
     #[must_use]
     pub fn is_shadowed(&self) -> bool {
-        self.pre_commit_shadowed || self.pre_push_shadowed || self.commit_msg_shadowed
+        self.pre_commit_shadowed
+            || self.pre_push_shadowed
+            || self.commit_msg_shadowed
+            || self.pre_merge_commit_shadowed
     }
 
     /// Whether every hook is managed by do-harness or delegated to a known owner.
@@ -358,10 +375,16 @@ pub fn status(git_dir: &Path, repo_root: &Path) -> HookStatus {
             pre_commit_config,
             is_custom_path,
         ),
+        pre_merge_commit: ownership::classify(
+            &hooks_dir.join("pre-merge-commit"),
+            pre_commit_config,
+            is_custom_path,
+        ),
     };
     let pre_commit = ownership.pre_commit == HookOwner::Managed;
     let pre_push = ownership.pre_push == HookOwner::Managed;
     let commit_msg = ownership.commit_msg == HookOwner::Managed;
+    let pre_merge_commit = ownership.pre_merge_commit == HookOwner::Managed;
 
     let pre_commit_shadowed =
         is_custom_path && !pre_commit && is_managed(&default_hooks_dir.join("pre-commit"));
@@ -369,14 +392,19 @@ pub fn status(git_dir: &Path, repo_root: &Path) -> HookStatus {
         is_custom_path && !pre_push && is_managed(&default_hooks_dir.join("pre-push"));
     let commit_msg_shadowed =
         is_custom_path && !commit_msg && is_managed(&default_hooks_dir.join("commit-msg"));
+    let pre_merge_commit_shadowed = is_custom_path
+        && !pre_merge_commit
+        && is_managed(&default_hooks_dir.join("pre-merge-commit"));
 
     HookStatus {
         pre_commit,
         pre_push,
         commit_msg,
+        pre_merge_commit,
         pre_commit_shadowed,
         pre_push_shadowed,
         commit_msg_shadowed,
+        pre_merge_commit_shadowed,
         ownership,
         binary: resolve_binary(repo_root),
         core_hooks_path,

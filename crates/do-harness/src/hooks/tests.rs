@@ -32,6 +32,16 @@ fn install_writes_both_hooks_with_expected_arguments() {
     assert!(commit_msg_body_text.contains("--message \"$1\""));
     assert!(!commit_msg_body_text.contains("verify --fail-fast"));
     assert!(!commit_msg_body_text.contains("DO_HARNESS_HOOK"));
+
+    // pre-merge-commit reuses the pre-commit body: git never invokes
+    // pre-commit for a merge, so the guard and the fast gate move there.
+    let merge_body = read(&hook_path(&git_dir, "pre-merge-commit"));
+    assert!(merge_body.contains(MARKER));
+    assert!(merge_body.contains("hook guard"));
+    assert_eq!(
+        merge_body,
+        crate::hook_script::pre_commit_body(&crate::hook_script::only_args(&pre_commit))
+    );
 }
 
 #[cfg(unix)]
@@ -70,6 +80,7 @@ fn install_refuses_foreign_hook_without_force() {
     assert!(read(&hook_path(&git_dir, "pre-commit")).contains(MARKER));
     assert!(read(&hook_path(&git_dir, "pre-push")).contains(MARKER));
     assert!(read(&hook_path(&git_dir, "commit-msg")).contains(MARKER));
+    assert!(read(&hook_path(&git_dir, "pre-merge-commit")).contains(MARKER));
 }
 
 #[test]
@@ -102,6 +113,7 @@ fn uninstall_removes_managed_hooks_and_keeps_foreign() {
 
     assert!(!hook_path(&git_dir, "pre-commit").exists());
     assert!(!hook_path(&git_dir, "commit-msg").exists());
+    assert!(!hook_path(&git_dir, "pre-merge-commit").exists());
     assert_eq!(read(&hook_path(&git_dir, "pre-push")), foreign);
     uninstall(&git_dir, temp.path()).unwrap();
 }
@@ -151,6 +163,7 @@ fn linked_worktree_hook_lifecycle_operates_on_shared_hooks() {
     assert!(parent.join(".git/hooks/pre-commit").exists());
     assert!(parent.join(".git/hooks/pre-push").exists());
     assert!(parent.join(".git/hooks/commit-msg").exists());
+    assert!(parent.join(".git/hooks/pre-merge-commit").exists());
 
     // Status from linked worktree side
     let state_linked = status(&git_dir, &linked);
@@ -166,6 +179,7 @@ fn linked_worktree_hook_lifecycle_operates_on_shared_hooks() {
     assert!(!parent.join(".git/hooks/pre-commit").exists());
     assert!(!parent.join(".git/hooks/pre-push").exists());
     assert!(!parent.join(".git/hooks/commit-msg").exists());
+    assert!(!parent.join(".git/hooks/pre-merge-commit").exists());
 }
 
 #[test]
@@ -189,6 +203,7 @@ fn status_reports_no_hooks_for_empty_hooks_dir() {
     assert!(!state.pre_commit);
     assert!(!state.pre_push);
     assert!(!state.commit_msg);
+    assert!(!state.pre_merge_commit);
     assert!(!state.is_shadowed());
 }
 
@@ -204,6 +219,7 @@ fn status_reports_installed_hooks() {
     assert!(state.pre_commit);
     assert!(state.pre_push);
     assert!(state.commit_msg);
+    assert!(state.pre_merge_commit);
     assert!(!state.is_shadowed());
 }
 
@@ -288,8 +304,9 @@ fn install_cleans_distinct_default_managed_hooks_and_keeps_foreign() {
 
     assert!(!hook_path(&git_dir, "pre-commit").exists());
     assert!(!hook_path(&git_dir, "commit-msg").exists());
+    assert!(!hook_path(&git_dir, "pre-merge-commit").exists());
     assert_eq!(read(&hook_path(&git_dir, "pre-push")), foreign);
-    for name in ["pre-commit", "pre-push", "commit-msg"] {
+    for name in MANAGED_HOOKS {
         assert!(read(&custom_hooks.join(name)).contains(MARKER));
     }
     assert!(status(&git_dir, root).is_all_satisfied());
@@ -378,6 +395,7 @@ async fn dry_run_install_and_uninstall_do_not_modify_hooks() {
     assert!(!hook_path(&git_dir, "pre-commit").exists());
     assert!(!hook_path(&git_dir, "pre-push").exists());
     assert!(!hook_path(&git_dir, "commit-msg").exists());
+    assert!(!hook_path(&git_dir, "pre-merge-commit").exists());
 
     install(&git_dir, root, &[], &[], false).unwrap();
     assert!(hook_path(&git_dir, "pre-commit").exists());
@@ -389,4 +407,5 @@ async fn dry_run_install_and_uninstall_do_not_modify_hooks() {
     assert!(hook_path(&git_dir, "pre-commit").exists());
     assert!(hook_path(&git_dir, "pre-push").exists());
     assert!(hook_path(&git_dir, "commit-msg").exists());
+    assert!(hook_path(&git_dir, "pre-merge-commit").exists());
 }

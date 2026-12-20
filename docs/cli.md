@@ -1160,6 +1160,15 @@ JSON report states the effective contract per skill under `fixture_inputs`
 `null` when no fixture parsed; the text line shows `inputs=declared:<n>` or
 `inputs=derived`.
 
+**Walkthrough fixtures.** A walkthrough runs with the sandbox as its working
+directory and `DO_HARNESS_ROOT`, but `evals/` itself is the grader's own tree
+and is never mirrored into that workspace. A fixture the walkthrough needs —
+a fake `gh`, a recorded payload — is therefore read from the controller's copy
+through the script's own path (`grader="$(cd "$(dirname "$0")/.." && pwd)"`),
+and only the walkthrough's residue lands under the workspace. Reading a
+fixture from `$DO_HARNESS_ROOT/.agents/skills/<name>/evals/...` fails, because
+that directory does not exist.
+
 **Sandbox boundary:** walkthroughs, agent commands, and graded assertions
 execute in a `tempfile` filesystem sandbox only. There is no seccomp/netns/
 gVisor isolation; children run with the caller's privileges. Treat skill

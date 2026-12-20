@@ -1,8 +1,9 @@
+minimum_pre_commit_version: '3.2.0'
 repos:
   - repo: local
     hooks:
       - id: do-harness-verify
-        name: do-harness (fmt, loc)
+        name: do-harness (guard, fmt, loc)
         # The same gate the managed git hook runs, for contributors who use the
         # pre-commit framework. It resolves the binary the way the repository
         # documents instead of hardcoding `./target/release/do-harness`, which
@@ -16,10 +17,19 @@ repos:
         # binary is refused by the CLI's own `is older than workspace sources`
         # check, and a broken or impossible build belongs to `verify` and
         # pre-push, not here.
+        #
+        # It runs the protected-branch guard first — the same refusal the
+        # managed pre-commit hook prints — and covers the pre-merge-commit
+        # stage, because git-merge(1) never invokes pre-commit: without that
+        # stage a local `git merge` on a protected branch lands unguarded.
+        # `stages` uses the hook names pre-commit 3.2.0 standardized, hence
+        # `minimum_pre_commit_version` above.
         entry: >-
           bash -c 'bin="${DO_HARNESS_BIN:-${CARGO_TARGET_DIR:-target}/release/do-harness}";
           test -x "$bin" || cargo build --release -p do-harness;
+          "$bin" hook guard &&
           "$bin" verify --fail-fast --only fmt --only loc'
         language: system
+        stages: [pre-commit, pre-merge-commit]
         pass_filenames: false
         always_run: true

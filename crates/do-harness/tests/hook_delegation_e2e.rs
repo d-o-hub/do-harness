@@ -63,7 +63,7 @@ fn delegated_pre_commit_hooks_pass_strict_and_survive_install() {
     git_ok(root, &["config", "user.name", "e2e"]);
 
     std::fs::write(root.join(".pre-commit-config.yaml"), "repos: []\n").expect("write config");
-    for name in ["pre-commit", "pre-push", "commit-msg"] {
+    for name in ["pre-commit", "pre-push", "commit-msg", "pre-merge-commit"] {
         let path = root.join(".git/hooks").join(name);
         std::fs::write(&path, PRE_COMMIT_WRAPPER).expect("write pre-commit wrapper");
         make_executable(&path);

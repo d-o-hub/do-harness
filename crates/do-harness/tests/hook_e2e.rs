@@ -54,7 +54,7 @@ argv = ["cargo", "test", "--workspace"]
     );
 
     let git_hooks = root.join(".git/hooks");
-    for hook_file in ["pre-commit", "pre-push", "commit-msg"] {
+    for hook_file in ["pre-commit", "pre-push", "commit-msg", "pre-merge-commit"] {
         assert!(
             !git_hooks.join(hook_file).exists(),
             "{hook_file} file must not be written when config validation fails"

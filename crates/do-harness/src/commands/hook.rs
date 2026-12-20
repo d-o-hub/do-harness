@@ -93,10 +93,14 @@ pub async fn hook(
                         }
                     };
                     println!(
-                        "pre-commit: {}  pre-push: {}  commit-msg: {}  binary: {} ({})",
+                        "pre-commit: {}  pre-push: {}  commit-msg: {}  pre-merge-commit: {}  binary: {} ({})",
                         format_hook(status.ownership.pre_commit, status.pre_commit_shadowed),
                         format_hook(status.ownership.pre_push, status.pre_push_shadowed),
                         format_hook(status.ownership.commit_msg, status.commit_msg_shadowed),
+                        format_hook(
+                            status.ownership.pre_merge_commit,
+                            status.pre_merge_commit_shadowed
+                        ),
                         describe_binary(&status.binary),
                         if status.binary.present() {
                             "present"
@@ -110,14 +114,17 @@ pub async fn hook(
                         "pre_commit": status.pre_commit,
                         "pre_push": status.pre_push,
                         "commit_msg": status.commit_msg,
+                        "pre_merge_commit": status.pre_merge_commit,
                         "pre_commit_shadowed": status.pre_commit_shadowed,
                         "pre_push_shadowed": status.pre_push_shadowed,
                         "commit_msg_shadowed": status.commit_msg_shadowed,
+                        "pre_merge_commit_shadowed": status.pre_merge_commit_shadowed,
                         "satisfied": status.is_all_satisfied(),
                         "ownership": {
                             "pre_commit": status.ownership.pre_commit.as_str(),
                             "pre_push": status.ownership.pre_push.as_str(),
-                            "commit_msg": status.ownership.commit_msg.as_str()
+                            "commit_msg": status.ownership.commit_msg.as_str(),
+                            "pre_merge_commit": status.ownership.pre_merge_commit.as_str()
                         },
                         "core_hooks_path": status.core_hooks_path,
                         "hooks_dir": status.hooks_dir.display().to_string(),
@@ -140,7 +147,7 @@ pub async fn hook(
                     );
                 } else if hooks::ownership::has_pre_commit_config(root) {
                     eprintln!(
-                        "hint: this repository delegates git hooks to the pre-commit framework; run `pre-commit install --hook-type pre-commit --hook-type pre-push --hook-type commit-msg` to install them"
+                        "hint: this repository delegates git hooks to the pre-commit framework; run `pre-commit install --hook-type pre-commit --hook-type pre-push --hook-type commit-msg --hook-type pre-merge-commit` to install them"
                     );
                 } else {
                     eprintln!("hint: run `do-harness hook install` to (re)install managed hooks");
@@ -164,22 +171,11 @@ pub async fn hook(
             // hand-edited managed hook.
             let cfg = config::load(root, config_path).await?;
             let status = hooks::status(&git_dir, root);
-            let expected = [
-                (
-                    "pre-commit",
-                    crate::hook_script::pre_commit_body(&crate::hook_script::only_args(
-                        &cfg.hooks.pre_commit,
-                    )),
-                ),
-                (
-                    "pre-push",
-                    crate::hook_script::script_body(
-                        &crate::hook_script::only_args(&cfg.hooks.pre_push),
-                        crate::hook_script::pre_push_range_selection(root),
-                    ),
-                ),
-                ("commit-msg", crate::hook_script::commit_msg_body()),
-            ];
+            let expected = crate::hook_script::expected_hooks(
+                &cfg.hooks.pre_commit,
+                &cfg.hooks.pre_push,
+                crate::hook_script::pre_push_range_selection(root),
+            );
             let mut differences: Vec<(&str, Option<String>)> = Vec::new();
             for (name, body) in &expected {
                 let path = status.hooks_dir.join(name);
