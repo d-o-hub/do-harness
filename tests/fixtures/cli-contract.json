@@ -3998,6 +3998,22 @@
           "index": null
         },
         {
+          "id": "agent_env",
+          "kind": "option",
+          "short": null,
+          "long": "agent-env",
+          "value_names": [
+            "NAME"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Pass NAME from the caller's environment into agent trials (repeatable). Unnamed inherited variables are scrubbed and HOME starts fresh per trial",
+          "index": null
+        },
+        {
           "id": "strict_fixtures",
           "kind": "option",
           "short": null,

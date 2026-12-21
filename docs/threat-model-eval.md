@@ -19,7 +19,10 @@ not contain.
    walkthrough subprocess.
 2. Walkthrough subprocess → filesystem and network.
 3. User-supplied `--agent-cmd` command → filesystem and network (runs with
-   the caller's privileges, one run per eval case).
+   the caller's privileges, one run per eval case, with fresh client state
+   per trial: a fresh sandbox `HOME`/temp and an environment rebuilt down to
+   `PATH`, locale, OS infrastructure, the `DO_HARNESS_*` contract, and names
+   the caller passed explicitly with `--agent-env`).
 4. Database (baselines/bless history) → eval gate.
 5. Agent-visible workspace → evaluated subject: the subject sees what the
    fixture declares, and both arms see the same set.
@@ -32,6 +35,8 @@ not contain.
 | The subject reads the grader's assertions or expected outcomes | `evals/` is never mirrored, and a `fixture_version: 2` declaration naming any skill's `evals/` tree is refused as an invalid fixture (lexically and after resolving symlinks) | `eval/fixture.rs`, `eval_sandbox.rs` |
 | An undeclared repository path reaches the subject | A declaring fixture's workspace holds exactly its `agent_inputs`; a legacy fixture derives paths from its own text and is reported as `derived`, not silently treated as declared | `eval/fixture.rs`, `eval/orchestrator.rs` |
 | The two arms of a comparison see different inputs | Both arms resolve the same fixture declaration, so the only difference stays the guidance payload | `eval/agent.rs`, `eval/trials.rs` |
+| An agent trial inherits the caller's client state, session history, or ambient credentials | Every trial starts with a fresh sandbox `HOME` and temp directory, and the inherited environment is rebuilt from scratch: `PATH`, locale, OS infrastructure, and the `DO_HARNESS_*` contract only, plus names the caller passed explicitly with `--agent-env`; nothing else survives, so two trials share no client history and an unnamed credential cannot leak | `eval/agent_state.rs` |
+| A caller's leftover `DO_HARNESS_*` shell variable steers the agent | The scrub clears the environment before the harness sets its own contract variables, so the agent only ever sees the ones this run set | `eval/agent_state.rs` |
 | A walkthrough cannot find the fixture it needs | The grader's own tree is not in the workspace, so a walkthrough reads its fixtures through the script's own path (the controller copy) and writes only residue into the sandbox | `.agents/skills/*/evals/walkthrough.sh`, `tests/eval_grader_assets.rs` |
 | A derived workspace silently changes what `init` detects | A skill that scaffolds a repository declares an empty `agent_inputs` (fixture version 2), so the workspace stays greenfield instead of carrying repository paths its prose merely mentioned | `eval/fixture.rs`, `tests/eval_grader_assets.rs` |
 | Grader files swapped after blessing | SHA-256 baselines fail drift until `--bless`; the hash covers content, executable bits, and is size-capped | `eval_integrity.rs`, `eval.rs` |
@@ -44,12 +49,18 @@ not contain.
 ## Explicit non-goals (residual risk)
 
 - **No syscall sandbox.** There is no seccomp filter, network namespace,
-  cgroup, or gVisor. A walkthrough or `--agent-cmd` command can read
-  environment variables, open sockets, and touch any path the caller can. A
-  declared input allowlist shapes what the workspace contains; it is not a
-  boundary against a subject that walks `..` or reads an absolute path, which
-  is the untrusted-executor case the isolated mode exists for.
+  cgroup, or gVisor. A walkthrough runs with the caller's full environment; an
+  `--agent-cmd` trial runs with a scrubbed environment and a fresh `HOME`, but
+  either process can still open sockets and touch any path the caller can. The
+  client-state scrub and the declared input allowlist shape what a trial
+  *starts from*; they are not a boundary against a subject that walks `..` or
+  reads an absolute path, which is the untrusted-executor case the isolated
+  mode exists for.
+- Every JSON report carries `isolation_level`, which today is always
+  `trusted-local`: filesystem and client-state shaping only, never security
+  isolation. A consumer that needs containment must wrap the run in an outer
+  container/VM and must not read `trusted-local` as a containment claim.
 - Therefore: run `do-harness eval` only on skills you trust, and only pass
   `--agent-cmd` commands you would run by hand, or wrap the whole command in
   an outer sandbox (container/VM) in CI. The sandbox exists to keep *residue*
-  hermetic, not to contain hostile code.
+  hermetic and client state fresh, not to contain hostile code.

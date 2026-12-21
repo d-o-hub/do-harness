@@ -33,12 +33,19 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         approver,
         no_lift,
         agent_cmd,
+        agent_env,
         agent_timeout_secs,
         strict_fixtures,
         trials,
     } = opts;
     if trials == 0 {
         bail!(crate::exit::UsageError::msg("--trials must be at least 1"));
+    }
+    // The allowed credential names are validated before any sandbox or state
+    // is created, so a malformed flag never reaches a trial (#805).
+    if agent_cmd.is_some() {
+        super::agent_state::validate_allowed_env(agent_env)
+            .map_err(crate::exit::UsageError::wrap)?;
     }
     let skills_root = root.join(".agents/skills");
     if list_skills {
@@ -104,6 +111,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     let agent_spec = agent_cmd.map(|command| AgentSpec {
         command: command.to_owned(),
         timeout: Duration::from_secs(agent_timeout_secs.max(1)),
+        allowed_env: agent_env.to_vec(),
     });
 
     for entry in entries {

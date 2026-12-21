@@ -43,6 +43,10 @@ pub(super) struct AgentSpec {
     pub(super) command: String,
     /// Wall-clock bound; the run is killed when it expires.
     pub(super) timeout: Duration,
+    /// Environment variable names the caller explicitly passed with
+    /// `--agent-env`; only these survive the per-trial client-state scrub
+    /// besides the execution keep-set (#805).
+    pub(super) allowed_env: Vec<String>,
 }
 
 /// One fixture under test, as the agent arm needs it.
@@ -249,10 +253,20 @@ pub(super) fn run_agent_with_redactor(
         }
     };
     let mut command = crate::shell::bash();
+    command.arg("-c").arg(&spec.command).current_dir(root);
+    // Fresh client state per trial: a fresh HOME and temp inside this sandbox,
+    // and an environment rebuilt from scratch — only `PATH`, locale, OS
+    // infrastructure, and the names the caller explicitly allowed survive
+    // (#805). The clear runs first, so the harness contract below is the only
+    // `DO_HARNESS_*` the agent ever sees.
+    if let Err(err) = super::agent_state::isolate(&mut command, root, &spec.allowed_env) {
+        return WalkRun {
+            present: true,
+            success: false,
+            detail: Some(format!("could not isolate agent client state: {err:#}")),
+        };
+    }
     command
-        .arg("-c")
-        .arg(&spec.command)
-        .current_dir(root)
         .env("DO_HARNESS_ROOT", root)
         .env("DO_HARNESS_BIN", &bin)
         .env("DO_HARNESS_PROMPT", prompt)

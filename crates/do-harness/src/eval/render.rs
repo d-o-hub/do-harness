@@ -95,6 +95,7 @@ pub(super) fn report_json(name: &str, report: &SkillReport, mode: EvalMode) -> s
         "lift_contaminated": report.lift_contaminated,
         "lift_state": report.lift_state.as_str(),
         "lift_reason": report.lift_reason,
+        "isolation_level": report.isolation_level,
         "without_pass_rate": report.without_pass_rate,
         "without_graded": report.without_graded,
         "without_passed": report.without_passed,

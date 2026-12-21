@@ -1283,6 +1283,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --approver 'Approver identity recorded with `--bless` (defaults to `DO_HARNESS_APPROVER` or the git user email)'
             cand --agent-cmd 'Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions'
             cand --agent-timeout 'Kill an agent run after this many seconds'
+            cand --agent-env 'Pass NAME from the caller''s environment into agent trials (repeatable). Unnamed inherited variables are scrubbed and HOME starts fresh per trial'
             cand --trials 'Repeated trials per eval arm, each in a fresh sandbox (default: 1)'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'

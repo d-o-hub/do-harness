@@ -21,6 +21,7 @@ async fn eval_run(dir: &Path, bless: bool, no_lift: bool) -> Result<()> {
             approver: Some("test-approver"),
             no_lift,
             agent_cmd: None,
+            agent_env: &[],
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,

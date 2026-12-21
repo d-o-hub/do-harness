@@ -259,6 +259,11 @@ pub enum Command {
         /// Kill an agent run after this many seconds.
         #[arg(long, value_name = "SECS", default_value_t = 600)]
         agent_timeout: u64,
+        /// Pass NAME from the caller's environment into agent trials
+        /// (repeatable). Unnamed inherited variables are scrubbed and HOME
+        /// starts fresh per trial.
+        #[arg(long = "agent-env", value_name = "NAME", requires = "agent_cmd")]
+        agent_env: Vec<String>,
         /// Fail skills whose fixture has dataset-quality gaps (thin cases,
         /// no negative out-of-scope case).
         #[arg(long)]

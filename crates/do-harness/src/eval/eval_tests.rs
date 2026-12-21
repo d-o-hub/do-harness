@@ -76,6 +76,7 @@ async fn eval_run(dir: &Path, skill: Option<&str>, bless: bool) -> Result<()> {
             approver: Some("test-approver"),
             no_lift: true,
             agent_cmd: None,
+            agent_env: &[],
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,
@@ -97,6 +98,7 @@ pub(super) async fn eval_run_strict(dir: &Path) -> Result<()> {
             approver: Some("test-approver"),
             no_lift: true,
             agent_cmd: None,
+            agent_env: &[],
             agent_timeout_secs: 600,
             strict_fixtures: true,
             trials: 1,
@@ -443,6 +445,9 @@ async fn json_report_includes_case_and_assertion_detail() {
     assert_eq!(json["cases"][0]["dim"], "effectiveness");
     assert_eq!(json["cases"][0]["graded"], 2);
     assert_eq!(json["cases"][0]["passed"], 1);
+    // The level is reported so a consumer never mistakes a run for contained
+    // (#805); today the harness implements exactly one.
+    assert_eq!(json["isolation_level"], "trusted-local");
     assert_eq!(json["cases"][0]["assertions"][1]["passed"], false);
     let reason = json["cases"][0]["assertions"][1]["reason"]
         .as_str()
