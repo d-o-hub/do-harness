@@ -1408,6 +1408,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--approver', '--approver', [CompletionResultType]::ParameterName, 'Approver identity recorded with `--bless` (defaults to `DO_HARNESS_APPROVER` or the git user email)')
             [CompletionResult]::new('--agent-cmd', '--agent-cmd', [CompletionResultType]::ParameterName, 'Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions')
             [CompletionResult]::new('--agent-timeout', '--agent-timeout', [CompletionResultType]::ParameterName, 'Kill an agent run after this many seconds')
+            [CompletionResult]::new('--agent-env', '--agent-env', [CompletionResultType]::ParameterName, 'Pass NAME from the caller''s environment into agent trials (repeatable). Unnamed inherited variables are scrubbed and HOME starts fresh per trial')
             [CompletionResult]::new('--trials', '--trials', [CompletionResultType]::ParameterName, 'Repeated trials per eval arm, each in a fresh sandbox (default: 1)')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')

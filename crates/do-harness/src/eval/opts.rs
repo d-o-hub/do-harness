@@ -27,6 +27,9 @@ pub struct EvalOpts<'a> {
     pub no_lift: bool,
     /// External agent command run once per case instead of the walkthrough.
     pub agent_cmd: Option<&'a str>,
+    /// Environment variable names the caller explicitly allowed into agent
+    /// trials; everything inherited but unnamed is scrubbed (#805).
+    pub agent_env: &'a [String],
     /// Kill an agent run after this many seconds.
     pub agent_timeout_secs: u64,
     /// Fail skills whose fixture has dataset-quality gaps.

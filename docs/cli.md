@@ -1038,6 +1038,7 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--no-lift` | no | — | — | Skip the without-skill baseline run (no Skill Lift measured) |
 | `--agent-cmd <COMMAND>` | no | — | — | Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions |
 | `--agent-timeout <SECS>` | no | `600` | — | Kill an agent run after this many seconds |
+| `--agent-env <NAME>` (repeatable) | no | — | — | Pass NAME from the caller's environment into agent trials (repeatable). Unnamed inherited variables are scrubbed and HOME starts fresh per trial |
 | `--strict-fixtures` | no | — | — | Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case) |
 | `--trials <N>` | no | `1` | — | Repeated trials per eval arm, each in a fresh sandbox (default: 1) |
 <!-- END GENERATED: cli-contract eval -->
@@ -1079,9 +1080,20 @@ selection into a green one.
   values are redacted from retained stdout/stderr. Combined raw stdout/stderr
   above 1 MiB fails the case; `agent_stdout.txt` is capped at 1 MiB for grading.
   The command's process tree is terminated on exit or timeout, with a two-second
-  budget for inherited-pipe cleanup.
+  budget for inherited-pipe cleanup. Each trial starts from fresh client state:
+  `HOME` and the temp directory point at fresh per-sandbox directories, and the
+  inherited environment is rebuilt from scratch (`PATH`, locale, OS
+  infrastructure, and the `DO_HARNESS_*` contract only), so no session history
+  or ambient credential leaks into a trial (#805). This is state isolation, not
+  containment: the process still runs with the caller's privileges (see the
+  eval threat model).
 - `--agent-timeout <SECS>`: Kill an agent run after this many seconds
   (default 600).
+- `--agent-env <NAME>` (repeatable): Pass the named variable from the
+  caller's environment into agent trials. Only names are accepted, never
+  assignments, and every other inherited variable is scrubbed: a credential the
+  caller did not name explicitly never reaches the evaluated subject. Requires
+  `--agent-cmd`.
 - `--strict-fixtures`: Fail skills whose fixture has dataset-quality gaps
   (no cases, an ungraded case, or no negative out-of-scope case). CI runs
   this so thin datasets cannot silently return.
@@ -1114,7 +1126,10 @@ selection into a green one.
   reported per arm for the same reason:
   `trials`/`trials_requested`/`trials_attempted` for the with-skill arm, and
   `without_trials`/`without_trials_requested`/`without_trials_attempted` for the
-  without-skill baseline.
+  without-skill baseline. Each entry also carries `isolation_level`, always
+  `trusted-local` today: the run shaped the workspace and the agent arm's
+  client state, but nothing about it was contained — the field exists so a
+  consumer never has to guess (#805).
 
 **Vacuous runs fail without a blessed floor.** A suite that discovers no skill
 is refused because "a suite of zero skills is not a pass", and the same rule

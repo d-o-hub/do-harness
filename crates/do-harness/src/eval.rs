@@ -23,6 +23,7 @@ macro_rules! diag {
 pub(super) use diag;
 
 mod agent;
+mod agent_state;
 mod bless;
 mod fixture;
 mod gate;

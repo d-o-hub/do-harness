@@ -29,6 +29,7 @@ async fn eval_run_agent(dir: &Path, agent_cmd: &str, timeout_secs: u64) -> Resul
             approver: Some("test-approver"),
             no_lift: false,
             agent_cmd: Some(agent_cmd),
+            agent_env: &[],
             agent_timeout_secs: timeout_secs,
             strict_fixtures: false,
             trials: 1,
@@ -164,6 +165,7 @@ async fn a_baseline_agent_that_recreates_guidance_contaminates_the_arm() {
                   printf ok > answer.txt"
             .to_owned(),
         timeout: Duration::from_secs(30),
+        allowed_env: Vec::new(),
     };
 
     let baseline = check_skill_agent(&inputs(&dir, &skill_dir, &evals), &spec, true, 1)
@@ -192,6 +194,7 @@ async fn a_baseline_agent_that_leaves_guidance_stripped_is_clean() {
     let spec = AgentSpec {
         command: "printf ok > answer.txt".to_owned(),
         timeout: Duration::from_secs(30),
+        allowed_env: Vec::new(),
     };
 
     let baseline = check_skill_agent(&inputs(&dir, &skill_dir, &evals), &spec, true, 1)
@@ -233,6 +236,7 @@ async fn eval_run_agent_bless(dir: &Path, agent_cmd: &str, timeout_secs: u64) ->
             approver: Some("test-approver"),
             no_lift: false,
             agent_cmd: Some(agent_cmd),
+            agent_env: &[],
             agent_timeout_secs: timeout_secs,
             strict_fixtures: false,
             trials: 1,
@@ -309,6 +313,7 @@ fn agent_output_over_budget_fails_and_retains_bounded_stdout() {
     let spec = AgentSpec {
         command: format!("printf '%{}s' ''", limit + 1),
         timeout: Duration::from_secs(5),
+        allowed_env: Vec::new(),
     };
     let run = run_agent(&spec, "prompt", dir.path());
     assert!(!run.success, "oversized output passed");
@@ -329,6 +334,7 @@ fn agent_timeout_kills_descendants_that_retain_output_pipes() {
     let spec = AgentSpec {
         command: format!("sleep {DESCENDANT_SLEEP_SECS} & wait"),
         timeout: Duration::from_millis(100),
+        allowed_env: Vec::new(),
     };
     let started = Instant::now();
     let run = run_agent(&spec, "prompt", dir.path());
@@ -347,6 +353,7 @@ fn agent_successful_parent_kills_pipe_holding_descendants() {
     let spec = AgentSpec {
         command: format!("sleep {DESCENDANT_SLEEP_SECS} &"),
         timeout: Duration::from_secs(DESCENDANT_SLEEP_SECS + 1),
+        allowed_env: Vec::new(),
     };
     let started = Instant::now();
     let run = run_agent(&spec, "prompt", dir.path());
@@ -365,6 +372,7 @@ fn agent_redacts_synthetic_secrets_before_retention() {
     let spec = AgentSpec {
         command: format!("printf '%s' '{secret}'; printf '%s' '{secret}' >&2; exit 1"),
         timeout: Duration::from_secs(5),
+        allowed_env: Vec::new(),
     };
     let redactor = crate::redaction::Redactor::synthetic(&[secret]);
     let run = run_agent_with_redactor(&spec, "prompt", dir.path(), redactor);
@@ -380,4 +388,24 @@ fn agent_redacts_synthetic_secrets_before_retention() {
         "secret leaked in stdout: {stdout}"
     );
     assert!(stdout.contains("[REDACTED]"), "stdout: {stdout}");
+}
+
+/// One full agent trial through `run_agent`: the client state is fresh even
+/// though the test process carries a real `HOME` and `PATH` (#805).
+#[test]
+fn an_agent_trial_runs_with_fresh_client_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = AgentSpec {
+        command: "printf 'home=%s path=%s\n' \"$HOME\" \"${PATH:+set}\"".to_owned(),
+        timeout: Duration::from_secs(10),
+        allowed_env: Vec::new(),
+    };
+    let run = run_agent(&spec, "prompt", dir.path());
+    assert!(run.success, "trial failed: {:?}", run.detail);
+    let stdout = std::fs::read_to_string(dir.path().join("agent_stdout.txt")).unwrap();
+    assert!(
+        stdout.contains(".agent-home"),
+        "trial inherited client HOME: {stdout}"
+    );
+    assert!(stdout.contains("path=set"), "PATH was scrubbed: {stdout}");
 }
