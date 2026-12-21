@@ -88,7 +88,10 @@ frontmatter (`name`, `description`) → add graded `evals/evals.json` cases
 (explicit, implicit, contextual, and at least one negative out-of-scope case)
 → hermetic `evals/walkthrough.sh` → `quick_validate.py` → `do-harness eval
 --skill <name>` → `--bless` with an approver. CI runs `eval
---strict-fixtures` so thin datasets fail instead of passing silently.
+--strict-fixtures` so thin datasets fail instead of passing silently, and a
+fixture that grades nothing, or grades assertions and passes none of them,
+fails the run on its own (`VACUOUS-MISS`): no blessed floor is needed for a
+walkthrough that never ran to be red.
 
 `do-harness overlap` warns when two skills drift past the accepted similarity
 baselines in `plans/invariants.json`. `skills drift` checks manifest-managed

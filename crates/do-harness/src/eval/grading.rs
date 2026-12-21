@@ -22,8 +22,13 @@ use super::gate::{GateVerdict, run_structure_gate};
 use super::trials::TrialCounts;
 
 mod grade_outcome;
+mod report;
 
-pub(super) use grade_outcome::{CaseOutcome, GradeOutcome, grade_skill, single_case};
+pub(super) use grade_outcome::{GradeOutcome, grade_skill, single_case};
+pub(super) use report::{
+    DimReport, FixtureInputs, FixtureState, LiftState, SkillReport, empty_report, lift_floor_miss,
+    vacuous_miss,
+};
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,144 +65,6 @@ pub(super) struct EvalCase {
     /// Dataset intent of this case; see [`EvalKind`].
     #[serde(default)]
     pub(super) kind: EvalKind,
-}
-
-pub(super) struct SkillReport {
-    /// Execution mode this report was produced in.
-    pub(super) mode: EvalMode,
-    pub(super) gate_failed: bool,
-    /// The structure gate did not fail, but `evals/evals.json` does not parse.
-    /// A fixture that never loaded is a failed input, not a skill that graded
-    /// nothing, so the run must not report success.
-    pub(super) evals_invalid: bool,
-    pub(super) line: String,
-    pub(super) pass_rate: Option<f64>,
-    pub(super) graded: u32,
-    pub(super) passed: u32,
-    pub(super) prompt: Option<String>,
-    pub(super) expected_outcome: Option<String>,
-    /// With-skill minus without-skill pass rate in points; `None` when lift
-    /// was not measured or either side graded nothing.
-    pub(super) lift: Option<f64>,
-    /// The without-skill baseline regenerated its own guidance, so the
-    /// subtraction would be meaningless. Reported distinctly from "not
-    /// measured" because it is a fixture/executor defect to fix, not an
-    /// absent measurement.
-    pub(super) lift_contaminated: bool,
-    /// Typed outcome of the lift measurement attempt.
-    pub(super) lift_state: LiftState,
-    /// Why the lift is not measurable, when the state is not `Measured`.
-    pub(super) lift_reason: Option<String>,
-    pub(super) without_pass_rate: Option<f64>,
-    pub(super) without_graded: u32,
-    pub(super) without_passed: u32,
-    /// Per-dimension tallies with without-run passes merged in.
-    pub(super) dims: Vec<DimReport>,
-    /// Per-case detail backing the failure lines and the JSON `cases` array.
-    pub(super) cases: Vec<CaseOutcome>,
-    /// Words in the installed `SKILL.md` plus `references/`.
-    pub(super) skill_words: i64,
-    /// Executor wall time in seconds (walkthrough or agent runs).
-    pub(super) walk_secs: f64,
-    /// Dataset-quality findings; empty when the fixture is well-formed.
-    pub(super) fixture_warnings: Vec<String>,
-    /// With-skill trial accounting: requested, attempted and completed.
-    pub(super) trials: TrialCounts,
-    /// Without-skill baseline trial accounting; `none()` when not measured.
-    pub(super) without_trials: TrialCounts,
-    /// Fixture contract version and the origin of the sandbox's agent-visible
-    /// inputs; `None` when no fixture parsed, so a gate failure never reports a
-    /// declaration it never read (#805).
-    pub(super) fixture_inputs: Option<FixtureInputs>,
-}
-
-/// Fixture contract version and the agent-visible input declaration behind it.
-#[derive(Debug, Clone, serde::Serialize)]
-pub(super) struct FixtureInputs {
-    /// Contract version the fixture declared (`1` when the key was absent).
-    pub(super) version: u32,
-    /// `declared` when the fixture named its inputs, `derived` when the legacy
-    /// contract inferred them from the skill's own text.
-    pub(super) source: &'static str,
-    /// Declared entry count.
-    pub(super) declared: usize,
-}
-
-impl FixtureInputs {
-    /// Summary of the policy resolved for a `version` fixture.
-    pub(super) fn new(version: u32, policy: &crate::eval_sandbox::InputPolicy) -> Self {
-        FixtureInputs {
-            version,
-            source: policy.source(),
-            declared: policy.declared(),
-        }
-    }
-}
-
-/// How a lift measurement ended for one skill run.
-///
-/// Nullable `lift` cannot distinguish "the baseline was deliberately skipped"
-/// from "the baseline errored" or "it graded nothing", so a required floor used
-/// to pass by omission. The state makes each outcome explicit and lets a
-/// required gate fail closed with a stable reason code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LiftState {
-    /// Both sides graded and the difference is meaningful.
-    Measured,
-    /// `--no-lift` was passed: an explicit opt-out, not a measurement.
-    Disabled,
-    /// A baseline was attempted but produced no comparable rate.
-    Missing,
-    /// The without-skill baseline regenerated its own guidance.
-    Contaminated,
-    /// The baseline run failed outright.
-    Invalid,
-    /// Lift was never applicable (the gate failed, or nothing was graded).
-    NotApplicable,
-}
-
-impl LiftState {
-    /// Stable machine-readable code for JSON and diagnostics.
-    pub(super) fn as_str(self) -> &'static str {
-        match self {
-            Self::Measured => "measured",
-            Self::Disabled => "disabled",
-            Self::Missing => "missing",
-            Self::Contaminated => "contaminated",
-            Self::Invalid => "invalid",
-            Self::NotApplicable => "not_applicable",
-        }
-    }
-}
-
-/// The message a required lift floor reports for `report`, or `None` when the
-/// measurement satisfies it.
-pub(super) fn lift_floor_miss(report: &SkillReport, floor: f64) -> Option<String> {
-    match (report.lift_state, report.lift) {
-        (LiftState::Measured, Some(lift)) if lift < floor => {
-            Some(format!("lift {lift:+.2} below blessed floor {floor:+.2}"))
-        }
-        (LiftState::Measured, Some(_)) => None,
-        (state, _) => {
-            let reason = report
-                .lift_reason
-                .as_deref()
-                .unwrap_or("no measurement was recorded");
-            Some(format!(
-                "lift required but {} ({reason}); blessed floor {floor:+.2}",
-                state.as_str()
-            ))
-        }
-    }
-}
-
-/// Per-dimension tally with the baseline merged in.
-#[derive(Debug, Clone)]
-pub(super) struct DimReport {
-    pub(super) dim: EvalDim,
-    pub(super) graded: u32,
-    pub(super) passed: u32,
-    pub(super) without_passed: Option<u32>,
 }
 
 /// Result of the Tier-1 structure gate plus fixture parsing.
@@ -249,6 +116,7 @@ pub(super) async fn gate_and_parse(
         Ok(content) => content,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             let mut report = empty_report();
+            report.fixture = FixtureState::Absent;
             report.line = format!("{name}: structure={structure} evals=none");
             return Ok(GateOutcome::NoEvals(report));
         }
@@ -260,7 +128,7 @@ pub(super) async fn gate_and_parse(
         Ok(evals) => Ok(GateOutcome::Ready { structure, evals }),
         Err(err) => {
             let mut report = empty_report();
-            report.evals_invalid = true;
+            report.fixture = FixtureState::Invalid;
             report.line = format!(
                 "{name}: structure={structure} evals-invalid: {}",
                 fixture_parse_error(&err)
@@ -293,36 +161,6 @@ pub(super) async fn load_evals(dir: &Path) -> Result<Option<SkillEvals>> {
     serde_json::from_str::<SkillEvals>(&content)
         .map(Some)
         .with_context(|| format!("failed to parse {}", evals_path.display()))
-}
-
-/// Empty report used as the base for early exits.
-pub(super) fn empty_report() -> SkillReport {
-    SkillReport {
-        mode: EvalMode::Deterministic,
-        gate_failed: false,
-        evals_invalid: false,
-        line: String::new(),
-        pass_rate: None,
-        graded: 0,
-        passed: 0,
-        prompt: None,
-        expected_outcome: None,
-        trials: TrialCounts::new(1),
-        without_trials: TrialCounts::none(),
-        lift: None,
-        lift_contaminated: false,
-        lift_state: LiftState::NotApplicable,
-        lift_reason: None,
-        without_pass_rate: None,
-        without_graded: 0,
-        without_passed: 0,
-        dims: Vec::new(),
-        cases: Vec::new(),
-        skill_words: 0,
-        walk_secs: 0.0,
-        fixture_warnings: Vec::new(),
-        fixture_inputs: None,
-    }
 }
 
 /// Grades `evals` with the guidance payload stripped (no structure gate:
@@ -367,7 +205,7 @@ pub(super) fn report_from_outcome(
     SkillReport {
         mode: EvalMode::Deterministic,
         gate_failed: false,
-        evals_invalid: false,
+        fixture: FixtureState::Graded,
         line,
         pass_rate: outcome.pass_rate,
         graded: outcome.graded,
@@ -407,7 +245,7 @@ pub(super) fn report_from_outcome(
 /// reports the invalid fixture and its reason instead of an empty pass.
 pub(super) fn invalid_fixture(name: &str, structure: &str, reason: &str) -> SkillReport {
     let mut report = empty_report();
-    report.evals_invalid = true;
+    report.fixture = FixtureState::Invalid;
     report.line = format!("{name}: structure={structure} evals-invalid: {reason}");
     report
 }
@@ -438,59 +276,4 @@ pub(super) fn skill_words(dir: &Path) -> i64 {
         }
     }
     words
-}
-
-#[cfg(test)]
-mod lift_floor_tests {
-    #![allow(clippy::expect_used)]
-
-    use super::{LiftState, SkillReport, empty_report, lift_floor_miss};
-
-    fn report(state: LiftState, lift: Option<f64>, reason: Option<&str>) -> SkillReport {
-        let mut report = empty_report();
-        report.lift_state = state;
-        report.lift = lift;
-        report.lift_reason = reason.map(ToOwned::to_owned);
-        report
-    }
-
-    #[test]
-    fn measured_lift_at_or_above_the_floor_satisfies_it() {
-        assert!(lift_floor_miss(&report(LiftState::Measured, Some(1.0), None), 0.5).is_none());
-        assert!(lift_floor_miss(&report(LiftState::Measured, Some(0.5), None), 0.5).is_none());
-    }
-
-    #[test]
-    fn measured_lift_below_the_floor_names_both_numbers() {
-        let miss = lift_floor_miss(&report(LiftState::Measured, Some(0.25), None), 0.5)
-            .expect("below the floor is a miss");
-        assert!(
-            miss.contains("lift +0.25 below blessed floor +0.50"),
-            "{miss}"
-        );
-    }
-
-    #[test]
-    fn every_unmeasured_state_fails_a_required_floor_with_its_reason() {
-        for (state, reason, needle) in [
-            (LiftState::Disabled, None, "disabled"),
-            (
-                LiftState::Missing,
-                Some("baseline graded zero assertions"),
-                "graded zero assertions",
-            ),
-            (
-                LiftState::Contaminated,
-                Some("baseline regenerated its guidance"),
-                "contaminated",
-            ),
-            (LiftState::Invalid, Some("baseline failed: boom"), "invalid"),
-            (LiftState::NotApplicable, None, "not_applicable"),
-        ] {
-            let miss = lift_floor_miss(&report(state, None, reason), 0.5)
-                .expect("an unmeasured lift cannot satisfy a required floor");
-            assert!(miss.contains("lift required but"), "{state:?}: {miss}");
-            assert!(miss.contains(needle), "{state:?}: {miss}");
-        }
-    }
 }
