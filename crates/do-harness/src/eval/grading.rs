@@ -236,7 +236,7 @@ pub(super) fn report_from_outcome(
         walk_secs: outcome.walk_secs,
         fixture_warnings,
         fixture_inputs: None,
-        isolation_level: crate::eval::agent_state::TRUSTED_LOCAL,
+        isolation: crate::eval::agent_isolation::Policy::trusted_local(&[]),
     }
 }
 

@@ -1284,6 +1284,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --agent-cmd 'Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions'
             cand --agent-timeout 'Kill an agent run after this many seconds'
             cand --agent-env 'Pass NAME from the caller''s environment into agent trials (repeatable). Unnamed inherited variables are scrubbed and HOME starts fresh per trial'
+            cand --agent-executor 'Verify an external isolation mechanism (a container/VM wrapper) before any trial runs; a template with {cmd} (the agent command) and optional {root} (the sandbox path). A failed probe refuses the run instead of falling back to trusted-local'
+            cand --agent-network 'Declared network reach of isolated trials: `blocked` (default) or `inherited`; recorded in the report and checked by the probe'
             cand --trials 'Repeated trials per eval arm, each in a fresh sandbox (default: 1)'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'

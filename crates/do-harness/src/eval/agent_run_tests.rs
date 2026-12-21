@@ -14,6 +14,7 @@ fn agent_failure_surfaces_stderr_tail() {
         command: "echo boom-marker >&2; exit 3".to_owned(),
         timeout: Duration::from_secs(5),
         allowed_env: Vec::new(),
+        executor: None,
     };
     let run = run_agent(&spec, "prompt", dir.path());
     assert!(run.present);
@@ -30,6 +31,7 @@ fn agent_stdout_is_captured_for_assertions() {
         command: "printf 'final answer: 42\\n'".to_owned(),
         timeout: Duration::from_secs(5),
         allowed_env: Vec::new(),
+        executor: None,
     };
     let run = run_agent(&spec, "prompt", dir.path());
     assert!(run.success, "detail: {:?}", run.detail);
@@ -44,6 +46,7 @@ fn agent_receives_prompt_via_env_and_stdin() {
         command: "printf '%s|' \"$DO_HARNESS_PROMPT\" > prompt.txt; cat >> prompt.txt".to_owned(),
         timeout: Duration::from_secs(5),
         allowed_env: Vec::new(),
+        executor: None,
     };
     let run = run_agent(&spec, "hello-spike", dir.path());
     assert!(run.success, "detail: {:?}", run.detail);
@@ -58,6 +61,7 @@ fn agent_timeout_kills_the_run() {
         command: "sleep 30".to_owned(),
         timeout: Duration::from_millis(200),
         allowed_env: Vec::new(),
+        executor: None,
     };
     let run = run_agent(&spec, "prompt", dir.path());
     assert!(run.present);

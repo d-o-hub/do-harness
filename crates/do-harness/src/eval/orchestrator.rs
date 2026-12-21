@@ -34,6 +34,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         no_lift,
         agent_cmd,
         agent_env,
+        agent_executor,
+        agent_network,
         agent_timeout_secs,
         strict_fixtures,
         trials,
@@ -47,6 +49,31 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         super::agent_state::validate_allowed_env(agent_env)
             .map_err(crate::exit::UsageError::wrap)?;
     }
+    if agent_executor.is_some() && agent_cmd.is_none() {
+        bail!(crate::exit::UsageError::msg(
+            "--agent-executor describes how an agent trial runs; pass --agent-cmd with it"
+        ));
+    }
+    let isolation = super::agent_isolation::Request {
+        executor: agent_executor.map(str::to_owned),
+        network: match agent_network {
+            Some(value) => super::agent_isolation::Network::parse(value)
+                .map_err(crate::exit::UsageError::wrap)?,
+            None => super::agent_isolation::Network::Blocked,
+        },
+    };
+    // The declared executor is verified before any skill, trial, sandbox or
+    // state write: an isolated request that cannot be proven denies itself
+    // instead of running uncontained (#805).
+    let probe = {
+        let request = isolation.clone();
+        let allowed = agent_env.to_vec();
+        tokio::task::spawn_blocking(move || super::agent_isolation::verify(&request, &allowed))
+            .await
+            .context("isolation verification task failed")
+            .map_err(crate::exit::UsageError::wrap)?
+            .map_err(crate::exit::UsageError::wrap)?
+    };
     let skills_root = root.join(".agents/skills");
     if list_skills {
         let skills = discover_skills(&skills_root)?;
@@ -112,6 +139,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         command: command.to_owned(),
         timeout: Duration::from_secs(agent_timeout_secs.max(1)),
         allowed_env: agent_env.to_vec(),
+        executor: isolation.executor.clone(),
     });
 
     for entry in entries {
@@ -195,6 +223,18 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             report
         };
 
+        // One policy per run, recorded with every report: both arms share
+        // the fixture and the executor, so an equal digest proves they ran
+        // under the same declared conditions (#805).
+        report.isolation = match &probe {
+            Some(evidence) => super::agent_isolation::Policy::isolated(
+                &isolation,
+                evidence.clone(),
+                agent_env,
+                report.fixture_inputs.as_ref(),
+            ),
+            None => super::agent_isolation::Policy::trusted_local(agent_env),
+        };
         report.mode = mode;
         report.lift_state = if no_lift {
             LiftState::Disabled
