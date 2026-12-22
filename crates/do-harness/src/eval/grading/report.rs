@@ -56,9 +56,10 @@ pub(in crate::eval) struct SkillReport {
     /// inputs; `None` when no fixture parsed, so a gate failure never reports a
     /// declaration it never read (#805).
     pub(in crate::eval) fixture_inputs: Option<FixtureInputs>,
-    /// Isolation level this run executed under; always
-    /// [`crate::eval::agent_state::TRUSTED_LOCAL`] today (#805).
-    pub(in crate::eval) isolation_level: &'static str,
+    /// Isolation policy this run executed under: requested and effective
+    /// levels, the executor identity, the non-secret declaration digest, and
+    /// the probe evidence of an isolated run (#805).
+    pub(in crate::eval) isolation: crate::eval::agent_isolation::Policy,
 }
 
 /// Fixture contract version and the agent-visible input declaration behind it.
@@ -235,7 +236,7 @@ pub(in crate::eval) fn empty_report() -> SkillReport {
         walk_secs: 0.0,
         fixture_warnings: Vec::new(),
         fixture_inputs: None,
-        isolation_level: crate::eval::agent_state::TRUSTED_LOCAL,
+        isolation: crate::eval::agent_isolation::Policy::trusted_local(&[]),
     }
 }
 
