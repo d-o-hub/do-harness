@@ -6,7 +6,7 @@ contract_version = "0.8.0"
 pre-commit = ["fmt", "loc"]
 # Bounded to ordinary checks (matching signal-sets.verification) so heavy
 # scheduled checks (`coverage`, `powerset`) and release preflights never execute on local push.
-pre-push = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
+pre-push = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "ci-macos-retry", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
 
 # The instruction payload an agent loads is limited in bytes by its client, and
 # a line count hides that limit: this repository's entry point measured 47,749
@@ -38,12 +38,12 @@ feedback = ["fmt", "check", "clippy", "loc"]
 # contract (`docs/documentation-contract.md`). Each one reads only git, the
 # working tree, and the local toolchain, and each fails closed on an empty
 # inventory, so the trio belongs to the PR-time set as well as `release`.
-verification = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
+verification = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "ci-macos-retry", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
 # `main` is the post-merge release gate. It is the strict ordinary verification
 # surface, named separately so release automation consumes one green result for
 # one exact main commit. The expensive coverage and feature-powerset checks run
 # in `scheduled` and the final `release` gate rather than charging every push.
-main = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
+main = ["fmt", "check", "clippy", "deps", "machete", "audit", "test", "doctest", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "ci-macos-retry", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
 release = ["fmt", "check", "clippy", "deps", "audit", "test", "doctest", "coverage", "powerset", "loc", "skills", "skills-docs", "docs-tooling", "shell", "markdownlint", "docs-sync", "docs-examples", "docs-links", "docs-pins", "yamllint", "actionlint", "action-pins", "workflow-shell", "check-agt", "check-mcp", "check-invariants", "check-promotions", "untrusted-ingest", "privacy", "release-notes", "release-manager", "release-impact-matrix", "publish-npm", "verify-published", "commitlint", "contract-first", "ci-concurrency-guardrails", "workflow-benchmark", "workflow-adopter-benchmark", "fresh-context-decision", "fresh-context-review", "ci-workflow-costs", "repo-links", "latest-main-guardrails", "token-usage", "sdk-python-test", "sdk-ts-test", "sdk-pack", "release-tooling-parity", "artifact-versions", "guides"]
 # DORA gets its own set so its evidence is addressable (`status --set metrics`)
 # without joining the gating sets. A no-`--set` status check compares against
@@ -662,6 +662,22 @@ when-changed = [
     "scripts/tests/test_release_tooling_parity.py",
     "scripts/release_failure_report.py",
     "scripts/release_failure_report_core.py",
+    "do-harness.toml",
+]
+
+[[sensors]]
+# Bounded auto-retry for capacity-cancelled macOS required checks (#936): the
+# hosted macOS fleet sometimes cancels `selection-portability` before any step
+# starts, which fails `pr-required` without saying anything about the code.
+# The watchdog requeues only such runs — a cancelled job with executed steps,
+# a superseded run, or one at the attempt cap is never retried — and this
+# gate proves those rules on hermetic fixtures, both directions.
+name = "ci-macos-retry"
+argv = ["python3", "scripts/ci_macos_retry.py", "--self-test"]
+when-changed = [
+    ".github/workflows/macos-retry.yml",
+    ".github/workflows/verify.yml",
+    "scripts/ci_macos_retry.py",
     "do-harness.toml",
 ]
 

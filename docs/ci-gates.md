@@ -14,6 +14,39 @@ image retires 2027-11-29 with no successor of that architecture
 same rule — the x86_64 Darwin artifact is cross-built on the arm64 macOS image
 and proved by its Mach-O slice.
 
+### The macOS capacity watchdog (`macos-retry.yml`)
+
+The hosted macOS fleet sometimes cannot start that one job at all: the job is
+then cancelled with an **empty `steps` list** — no step ran, so the
+cancellation says nothing about the code, and `pr-required` fails with it.
+GitHub auto-cancels a job only after 24 hours in queue, so a cancelled
+unstarted job within a run's lifetime is a fleet acquisition failure, not a
+limit (docs.github.com/en/actions/reference/limits; observed 2026-12-22 on PRs #934 and #935 and the `main` run for `a772804`).
+
+`macos-retry` requeues exactly those runs, through
+`scripts/ci_macos_retry.py`, and nothing else:
+
+- it acts only on a `selection-portability` job that is `cancelled` with zero
+  executed steps — a cancellation after execution is a real outcome;
+- only on the latest `verify` run for its head SHA — a run superseded by a
+  newer push stays cancelled, so the watchdog never fights the concurrency
+  group;
+- only while `run_attempt` is below 3 (one original attempt plus two
+  retries) — a persistently starved run stays red for a human, and
+  `do-harness ci-explain <run>` names the manual command;
+- the rerun is whole-run, because a job-level rerun is refused for a
+  cancelled attempt and would not re-evaluate the failed `pr-required`
+  aggregate;
+- a refusal ("already running", "cannot be rerun") is a logged skip, never an
+  error, and an unreadable API fails the workflow rather than reading as
+  "nothing to retry".
+
+It triggers on every completed `verify` run (`workflow_run`) and sweeps the
+newest runs every 20 minutes; it never merges, never clears a required
+check, and never edits anything but the rerun queue. The `ci-macos-retry`
+sensor proves the trigger rules on hermetic fixtures in both directions.
+
+
 ## Every failing run
 
 a red Actions run is a defect to fix, never background noise — and a run that never started is worse than a red job, because `startup_failure` reports zero jobs, no logs, and GitHub refuses to retry it, so the gate is silently absent while every PR stays green. Date the boundary (last success, first failure), fix the workflow, and prove it by observing a real run start; never route around it by disabling the workflow. Trigger choice is part of the contract: `pull_request_target` executes the *base* branch's workflow file, so a fix takes effect only after merge and a branch cannot be probed, and under `pull_request` a fork's token holds no write scopes — permissions are "adjusted to change any write permissions to read only" ([workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)) — so a comment step is guarded with `github.event.pull_request.head.repo.full_name == github.repository` while the verdict applies to every PR. On 2026-12-03 `issue-link-check` and `contributor-reputation` stopped starting on `pull_request_target` (ten-plus runs, zero jobs each, unnoticed because neither is a required check) and were migrated to `pull_request`, which a probe proved starts with the same write scopes.
