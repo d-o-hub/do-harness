@@ -783,6 +783,13 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
             [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('ready', 'ready', [CompletionResultType]::ParameterValue, 'Print the deterministic readiness projection (read-only, #753)')
+            [CompletionResult]::new('claim', 'claim', [CompletionResultType]::ParameterValue, 'Atomically claim a task for one worker (cooperative, opt-in)')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release the caller''s own claim with its fencing token')
+            [CompletionResult]::new('recover', 'recover', [CompletionResultType]::ParameterValue, 'Explicitly recover an abandoned claim; the old token becomes stale')
+            [CompletionResult]::new('claims', 'claims', [CompletionResultType]::ParameterValue, 'List claims, active first, in stable task order')
+            [CompletionResult]::new('dep', 'dep', [CompletionResultType]::ParameterValue, 'Manage dependency edges between tasks')
+            [CompletionResult]::new('barrier', 'barrier', [CompletionResultType]::ParameterValue, 'Record an integration barrier receipt after combined predecessor work was verified in the integration checkout')
             [CompletionResult]::new('export', 'export', [CompletionResultType]::ParameterValue, 'Write the task list to plans/tasks.json or specified output')
             [CompletionResult]::new('import', 'import', [CompletionResultType]::ParameterValue, 'Validate plans/tasks.json against the state database')
             [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'Print tasks from the state database')
@@ -794,6 +801,172 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('fail', 'fail', [CompletionResultType]::ParameterValue, 'Mark a task failed')
             [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove or cancel a task')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;task;ready' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--revision', '--revision', [CompletionResultType]::ParameterName, 'Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;claim' {
+            [CompletionResult]::new('--owner', '--owner', [CompletionResultType]::ParameterName, 'Opaque worker identity (session id, host, or human-chosen name)')
+            [CompletionResult]::new('--scope', '--scope', [CompletionResultType]::ParameterName, 'Declared write scope (path glob). Conservative hint: claims with overlapping or undeclared scopes are refused while another claim is active')
+            [CompletionResult]::new('--revision', '--revision', [CompletionResultType]::ParameterName, 'Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;release' {
+            [CompletionResult]::new('--claim', '--claim', [CompletionResultType]::ParameterName, 'Opaque claim token printed by `task claim`')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;recover' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;claims' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;dep' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Declare that a task must not start before another task is done')
+            [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove a dependency edge')
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every dependency edge in stable order')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;task;dep;add' {
+            [CompletionResult]::new('--on', '--on', [CompletionResultType]::ParameterName, 'Predecessor task id')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('--barrier', '--barrier', [CompletionResultType]::ParameterName, 'Require an integration barrier receipt: combined predecessor work must be verified in the integration checkout before this task may start or complete')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;dep;remove' {
+            [CompletionResult]::new('--on', '--on', [CompletionResultType]::ParameterName, 'Predecessor task id')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;dep;list' {
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;task;dep;help' {
+            [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Declare that a task must not start before another task is done')
+            [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove a dependency edge')
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every dependency edge in stable order')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;task;dep;help;add' {
+            break
+        }
+        'do-harness;task;dep;help;remove' {
+            break
+        }
+        'do-harness;task;dep;help;list' {
+            break
+        }
+        'do-harness;task;dep;help;help' {
+            break
+        }
+        'do-harness;task;barrier' {
+            [CompletionResult]::new('--revision', '--revision', [CompletionResultType]::ParameterName, 'Exact integrated revision the verification ran against')
+            [CompletionResult]::new('--predecessor', '--predecessor', [CompletionResultType]::ParameterName, 'Accepted predecessor revision, `<task-id>=<revision>`. Repeatable')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             break
         }
         'do-harness;task;export' {
@@ -890,6 +1063,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;task;advance' {
+            [CompletionResult]::new('--claim', '--claim', [CompletionResultType]::ParameterName, 'Claim token; required when the task is actively claimed')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
@@ -903,6 +1077,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;task;done' {
+            [CompletionResult]::new('--claim', '--claim', [CompletionResultType]::ParameterName, 'Claim token; required when the task is actively claimed')
             [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
             [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
             [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
@@ -942,6 +1117,13 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;task;help' {
+            [CompletionResult]::new('ready', 'ready', [CompletionResultType]::ParameterValue, 'Print the deterministic readiness projection (read-only, #753)')
+            [CompletionResult]::new('claim', 'claim', [CompletionResultType]::ParameterValue, 'Atomically claim a task for one worker (cooperative, opt-in)')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release the caller''s own claim with its fencing token')
+            [CompletionResult]::new('recover', 'recover', [CompletionResultType]::ParameterValue, 'Explicitly recover an abandoned claim; the old token becomes stale')
+            [CompletionResult]::new('claims', 'claims', [CompletionResultType]::ParameterValue, 'List claims, active first, in stable task order')
+            [CompletionResult]::new('dep', 'dep', [CompletionResultType]::ParameterValue, 'Manage dependency edges between tasks')
+            [CompletionResult]::new('barrier', 'barrier', [CompletionResultType]::ParameterValue, 'Record an integration barrier receipt after combined predecessor work was verified in the integration checkout')
             [CompletionResult]::new('export', 'export', [CompletionResultType]::ParameterValue, 'Write the task list to plans/tasks.json or specified output')
             [CompletionResult]::new('import', 'import', [CompletionResultType]::ParameterValue, 'Validate plans/tasks.json against the state database')
             [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'Print tasks from the state database')
@@ -953,6 +1135,39 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('fail', 'fail', [CompletionResultType]::ParameterValue, 'Mark a task failed')
             [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove or cancel a task')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;task;help;ready' {
+            break
+        }
+        'do-harness;task;help;claim' {
+            break
+        }
+        'do-harness;task;help;release' {
+            break
+        }
+        'do-harness;task;help;recover' {
+            break
+        }
+        'do-harness;task;help;claims' {
+            break
+        }
+        'do-harness;task;help;dep' {
+            [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Declare that a task must not start before another task is done')
+            [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove a dependency edge')
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every dependency edge in stable order')
+            break
+        }
+        'do-harness;task;help;dep;add' {
+            break
+        }
+        'do-harness;task;help;dep;remove' {
+            break
+        }
+        'do-harness;task;help;dep;list' {
+            break
+        }
+        'do-harness;task;help;barrier' {
             break
         }
         'do-harness;task;help;export' {
@@ -2779,6 +2994,13 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;task' {
+            [CompletionResult]::new('ready', 'ready', [CompletionResultType]::ParameterValue, 'Print the deterministic readiness projection (read-only, #753)')
+            [CompletionResult]::new('claim', 'claim', [CompletionResultType]::ParameterValue, 'Atomically claim a task for one worker (cooperative, opt-in)')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release the caller''s own claim with its fencing token')
+            [CompletionResult]::new('recover', 'recover', [CompletionResultType]::ParameterValue, 'Explicitly recover an abandoned claim; the old token becomes stale')
+            [CompletionResult]::new('claims', 'claims', [CompletionResultType]::ParameterValue, 'List claims, active first, in stable task order')
+            [CompletionResult]::new('dep', 'dep', [CompletionResultType]::ParameterValue, 'Manage dependency edges between tasks')
+            [CompletionResult]::new('barrier', 'barrier', [CompletionResultType]::ParameterValue, 'Record an integration barrier receipt after combined predecessor work was verified in the integration checkout')
             [CompletionResult]::new('export', 'export', [CompletionResultType]::ParameterValue, 'Write the task list to plans/tasks.json or specified output')
             [CompletionResult]::new('import', 'import', [CompletionResultType]::ParameterValue, 'Validate plans/tasks.json against the state database')
             [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'Print tasks from the state database')
@@ -2789,6 +3011,39 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('done', 'done', [CompletionResultType]::ParameterValue, 'Mark a task done once its sensor-gated subtasks have passed')
             [CompletionResult]::new('fail', 'fail', [CompletionResultType]::ParameterValue, 'Mark a task failed')
             [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove or cancel a task')
+            break
+        }
+        'do-harness;help;task;ready' {
+            break
+        }
+        'do-harness;help;task;claim' {
+            break
+        }
+        'do-harness;help;task;release' {
+            break
+        }
+        'do-harness;help;task;recover' {
+            break
+        }
+        'do-harness;help;task;claims' {
+            break
+        }
+        'do-harness;help;task;dep' {
+            [CompletionResult]::new('add', 'add', [CompletionResultType]::ParameterValue, 'Declare that a task must not start before another task is done')
+            [CompletionResult]::new('remove', 'remove', [CompletionResultType]::ParameterValue, 'Remove a dependency edge')
+            [CompletionResult]::new('list', 'list', [CompletionResultType]::ParameterValue, 'List every dependency edge in stable order')
+            break
+        }
+        'do-harness;help;task;dep;add' {
+            break
+        }
+        'do-harness;help;task;dep;remove' {
+            break
+        }
+        'do-harness;help;task;dep;list' {
+            break
+        }
+        'do-harness;help;task;barrier' {
             break
         }
         'do-harness;help;task;export' {

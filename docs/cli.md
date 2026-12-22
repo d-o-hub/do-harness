@@ -829,7 +829,7 @@ effect. `doctor` reports an outdated schema version as a failure with the
 <!-- BEGIN GENERATED: cli-contract task -->
 `do-harness task [OPTIONS] <COMMAND>`
 
-Subcommands: `export`, `import`, `list`, `show`, `context`, `add`, `advance`, `done`, `fail`, `remove`.
+Subcommands: `ready`, `claim`, `release`, `recover`, `claims`, `dep`, `barrier`, `export`, `import`, `list`, `show`, `context`, `add`, `advance`, `done`, `fail`, `remove`.
 <!-- END GENERATED: cli-contract task -->
 Task state inspection and workflow management.
 
@@ -928,9 +928,149 @@ shortlist, read paths, traces, changed paths, then failures. Task identity,
 the current step and gating state, and `next_action` are never dropped, so a
 limit smaller than that floor is exceeded rather than losing the handoff.
 
+When the task has dependency edges or an active claim, the document also
+carries a `coordination` section with the deterministic readiness verdict,
+its blockers, and the active claim's owner and fencing generation. Tasks
+without coordination facts omit the section entirely.
+
 Exit codes: `0` when the projection is emitted; `2` when the task id is
 unknown or the state store is unavailable (the diagnostic document is printed
 first).
+
+#### `task ready`
+<!-- BEGIN GENERATED: cli-contract task ready -->
+`do-harness task ready [OPTIONS] [ID]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `[ID]` | no | — | — | Task id; omit to report every task in stable id order |
+| `--format <FORMAT>` | no | `json` | `text`, `json` | Output format |
+| `--revision <SHA>` | no | — | — | Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD |
+<!-- END GENERATED: cli-contract task ready -->
+Print the deterministic readiness projection: whether a task may be claimed
+and started now, and the machine-readable blockers (a held claim, a terminal
+state, open or failed dependencies, or a missing/stale integration barrier
+receipt). Read-only: no sensor runs and nothing is written. With no id every
+task is reported in stable id order.
+
+#### `task claim`
+<!-- BEGIN GENERATED: cli-contract task claim -->
+`do-harness task claim [OPTIONS] --owner <OWNER> <ID>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<ID>` | yes | — | — | Task id |
+| `--owner <OWNER>` | yes | — | — | Opaque worker identity (session id, host, or human-chosen name) |
+| `--scope <GLOB>` | no | — | — | Declared write scope (path glob). Conservative hint: claims with overlapping or undeclared scopes are refused while another claim is active |
+| `--revision <SHA>` | no | — | — | Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD |
+<!-- END GENERATED: cli-contract task claim -->
+Atomically claim a task for one worker. Readiness, the absence of another
+active claim, and write-scope disjointness are rechecked inside the claim
+transaction, so two racing processes yield exactly one winner and the loser
+a typed refusal. The printed claim token is the fencing handle every later
+`task release`, `task advance --claim`, or `task done --claim` must present.
+
+#### `task release`
+<!-- BEGIN GENERATED: cli-contract task release -->
+`do-harness task release [OPTIONS] --claim <TOKEN> <ID>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<ID>` | yes | — | — | Task id |
+| `--claim <TOKEN>` | yes | — | — | Opaque claim token printed by `task claim` |
+<!-- END GENERATED: cli-contract task release -->
+Release the caller's own claim. A stale token (superseded by an explicit
+recovery and a newer claim) is rejected, never silently applied.
+
+#### `task recover`
+<!-- BEGIN GENERATED: cli-contract task recover -->
+`do-harness task recover [OPTIONS] <ID>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<ID>` | yes | — | — | Task id |
+<!-- END GENERATED: cli-contract task recover -->
+Explicitly recover an abandoned claim. There is no automatic reclaim while an
+old worker might still be writing; recovery is a deliberate decision, and the
+old worker's token becomes stale because the next claim mints a higher
+fencing generation.
+
+#### `task claims`
+<!-- BEGIN GENERATED: cli-contract task claims -->
+`do-harness task claims [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--format <FORMAT>` | no | `json` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract task claims -->
+List claim rows (active and released) in stable task order. An active claim
+whose worker has gone away is reported here as orphaned; it is never reclaimed
+automatically.
+
+#### `task dep`
+<!-- BEGIN GENERATED: cli-contract task dep -->
+`do-harness task dep [OPTIONS] <COMMAND>`
+
+Subcommands: `add`, `remove`, `list`.
+<!-- END GENERATED: cli-contract task dep -->
+Manage dependency edges: a task with an open edge must not start before its
+predecessor is done. Self edges, missing tasks, duplicate edges, cycles, and
+edits that touch a claimed task are refused. A parent relationship is not an
+execution dependency.
+
+#### `task dep add`
+<!-- BEGIN GENERATED: cli-contract task dep add -->
+`do-harness task dep add [OPTIONS] --on <ID> <ID>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<ID>` | yes | — | — | Task id that waits |
+| `--on <ID>` | yes | — | — | Predecessor task id |
+| `--barrier` | no | — | — | Require an integration barrier receipt: combined predecessor work must be verified in the integration checkout before this task may start or complete |
+<!-- END GENERATED: cli-contract task dep add -->
+Declare that a task waits on a predecessor. `--barrier` additionally requires
+an integration barrier receipt: combined predecessor work must be verified in
+the designated integration checkout before the dependent may start or
+complete.
+
+#### `task dep remove`
+<!-- BEGIN GENERATED: cli-contract task dep remove -->
+`do-harness task dep remove [OPTIONS] --on <ID> <ID>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<ID>` | yes | — | — | Task id that waits |
+| `--on <ID>` | yes | — | — | Predecessor task id |
+<!-- END GENERATED: cli-contract task dep remove -->
+Remove a dependency edge.
+
+#### `task dep list`
+<!-- BEGIN GENERATED: cli-contract task dep list -->
+`do-harness task dep list [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--format <FORMAT>` | no | `json` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract task dep list -->
+List every dependency edge in stable order.
+
+#### `task barrier`
+<!-- BEGIN GENERATED: cli-contract task barrier -->
+`do-harness task barrier [OPTIONS] --revision <SHA> <ID>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `<ID>` | yes | — | — | Task id |
+| `--revision <SHA>` | yes | — | — | Exact integrated revision the verification ran against |
+| `--predecessor <ID=SHA>` (repeatable) | no | — | — | Accepted predecessor revision, `<task-id>=<revision>`. Repeatable |
+<!-- END GENERATED: cli-contract task barrier -->
+Record the integration barrier receipt after the caller combined the
+predecessor changes in the designated integration checkout and verified them
+with the configured strict signal set. The receipt is bound to the exact
+integrated revision, the current strict-policy fingerprint, and the
+predecessor identities with their accepted revisions; changing any of them
+invalidates readiness. No individual worker's green result is sufficient, and
+nothing is merged, copied, or launched by this command.
 
 #### `task add`
 <!-- BEGIN GENERATED: cli-contract task add -->
@@ -952,6 +1092,7 @@ Add a new task in `pending` state. The method must exist in `plans/methods.json`
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `<ID>` | yes | — | — | Task id |
+| `--claim <TOKEN>` | no | — | — | Claim token; required when the task is actively claimed |
 <!-- END GENERATED: cli-contract task advance -->
 Advance the task's subtask pointer.
 
@@ -962,6 +1103,7 @@ Advance the task's subtask pointer.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `<ID>` | yes | — | — | Task id |
+| `--claim <TOKEN>` | no | — | — | Claim token; required when the task is actively claimed |
 <!-- END GENERATED: cli-contract task done -->
 Mark the task completed after all sensor gates pass.
 

@@ -23,6 +23,7 @@ pub mod migrate;
 pub mod migrate_catalog;
 pub mod query;
 pub mod repo;
+pub mod repo_coordination;
 pub mod repo_dora;
 pub mod repo_eval;
 pub mod repo_exec;
@@ -50,6 +51,11 @@ pub use migrate::{
 };
 pub use query::count_where;
 pub use repo::{NewTask, get_task, latest_task_update, list_tasks, seed_invariants};
+pub use repo_coordination::{
+    BarrierEnv, active_claim, add_dependency, barrier_input_fingerprint, claim_task,
+    list_barrier_receipts, list_claims, list_dependencies, record_barrier, recover_claim,
+    release_task, remove_dependency, task_readiness, transition_with_coordination_guards,
+};
 pub use repo_dora::{DoraSnapshotRow, NewDoraSnapshot, insert_dora_snapshot, list_dora_snapshots};
 pub use repo_eval::{
     NewSkillEvalDimRate, NewSkillEvalRun, SkillEvalSummary, bless_grader_baseline,

@@ -2393,6 +2393,13 @@
       "aliases": [],
       "args": [],
       "subcommands": [
+        "ready",
+        "claim",
+        "release",
+        "recover",
+        "claims",
+        "dep",
+        "barrier",
         "export",
         "import",
         "list",
@@ -2405,6 +2412,444 @@
         "remove"
       ],
       "invocable": false
+    },
+    {
+      "path": "task ready",
+      "about": "Print the deterministic readiness projection (read-only, #753)",
+      "usage": "do-harness task ready [OPTIONS] [ID]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id; omit to report every task in stable id order",
+          "index": 1
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "json"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        },
+        {
+          "id": "revision",
+          "kind": "option",
+          "short": null,
+          "long": "revision",
+          "value_names": [
+            "SHA"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task claim",
+      "about": "Atomically claim a task for one worker (cooperative, opt-in)",
+      "usage": "do-harness task claim [OPTIONS] --owner <OWNER> <ID>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id",
+          "index": 1
+        },
+        {
+          "id": "owner",
+          "kind": "option",
+          "short": null,
+          "long": "owner",
+          "value_names": [
+            "OWNER"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Opaque worker identity (session id, host, or human-chosen name)",
+          "index": null
+        },
+        {
+          "id": "scope",
+          "kind": "option",
+          "short": null,
+          "long": "scope",
+          "value_names": [
+            "GLOB"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Declared write scope (path glob). Conservative hint: claims with overlapping or undeclared scopes are refused while another claim is active",
+          "index": null
+        },
+        {
+          "id": "revision",
+          "kind": "option",
+          "short": null,
+          "long": "revision",
+          "value_names": [
+            "SHA"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task release",
+      "about": "Release the caller's own claim with its fencing token",
+      "usage": "do-harness task release [OPTIONS] --claim <TOKEN> <ID>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id",
+          "index": 1
+        },
+        {
+          "id": "claim",
+          "kind": "option",
+          "short": null,
+          "long": "claim",
+          "value_names": [
+            "TOKEN"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Opaque claim token printed by `task claim`",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task recover",
+      "about": "Explicitly recover an abandoned claim; the old token becomes stale",
+      "usage": "do-harness task recover [OPTIONS] <ID>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id",
+          "index": 1
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task claims",
+      "about": "List claims, active first, in stable task order",
+      "usage": "do-harness task claims [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "json"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task dep",
+      "about": "Manage dependency edges between tasks",
+      "usage": "do-harness task dep [OPTIONS] <COMMAND>",
+      "aliases": [],
+      "args": [],
+      "subcommands": [
+        "add",
+        "remove",
+        "list"
+      ],
+      "invocable": false
+    },
+    {
+      "path": "task dep add",
+      "about": "Declare that a task must not start before another task is done",
+      "usage": "do-harness task dep add [OPTIONS] --on <ID> <ID>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id that waits",
+          "index": 1
+        },
+        {
+          "id": "on",
+          "kind": "option",
+          "short": null,
+          "long": "on",
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Predecessor task id",
+          "index": null
+        },
+        {
+          "id": "barrier",
+          "kind": "option",
+          "short": null,
+          "long": "barrier",
+          "value_names": [
+            "BARRIER"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Require an integration barrier receipt: combined predecessor work must be verified in the integration checkout before this task may start or complete",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task dep remove",
+      "about": "Remove a dependency edge",
+      "usage": "do-harness task dep remove [OPTIONS] --on <ID> <ID>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id that waits",
+          "index": 1
+        },
+        {
+          "id": "on",
+          "kind": "option",
+          "short": null,
+          "long": "on",
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Predecessor task id",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task dep list",
+      "about": "List every dependency edge in stable order",
+      "usage": "do-harness task dep list [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "json"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "task barrier",
+      "about": "Record an integration barrier receipt after combined predecessor work was verified in the integration checkout",
+      "usage": "do-harness task barrier [OPTIONS] --revision <SHA> <ID>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "id",
+          "kind": "positional",
+          "short": null,
+          "long": null,
+          "value_names": [
+            "ID"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Task id",
+          "index": 1
+        },
+        {
+          "id": "revision",
+          "kind": "option",
+          "short": null,
+          "long": "revision",
+          "value_names": [
+            "SHA"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Exact integrated revision the verification ran against",
+          "index": null
+        },
+        {
+          "id": "predecessors",
+          "kind": "option",
+          "short": null,
+          "long": "predecessor",
+          "value_names": [
+            "ID=SHA"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Accepted predecessor revision, `<task-id>=<revision>`. Repeatable",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
     },
     {
       "path": "task export",
@@ -2781,6 +3226,22 @@
           "possible_values": [],
           "help": "Task id",
           "index": 1
+        },
+        {
+          "id": "claim",
+          "kind": "option",
+          "short": null,
+          "long": "claim",
+          "value_names": [
+            "TOKEN"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Claim token; required when the task is actively claimed",
+          "index": null
         }
       ],
       "subcommands": [],
@@ -2807,6 +3268,22 @@
           "possible_values": [],
           "help": "Task id",
           "index": 1
+        },
+        {
+          "id": "claim",
+          "kind": "option",
+          "short": null,
+          "long": "claim",
+          "value_names": [
+            "TOKEN"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Claim token; required when the task is actively claimed",
+          "index": null
         }
       ],
       "subcommands": [],

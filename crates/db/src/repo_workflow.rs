@@ -15,6 +15,7 @@ use libsql::{Connection, params, params::Params};
 
 mod fresh;
 mod guards;
+pub(crate) use fresh::gated_transition;
 pub use fresh::{
     FreshTaskInputs, FreshTransition, OBSERVATION_ONLY_PREFIX, transition_with_freshness,
     transition_with_guards,

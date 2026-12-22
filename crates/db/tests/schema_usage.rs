@@ -37,6 +37,10 @@ const PROD_SOURCES: &[&str] = &[
     "/src/repo_scope.rs",
     "/src/repo_sensors.rs",
     "/src/repo_workflow.rs",
+    "/src/repo_coordination.rs",
+    "/src/repo_coordination/barrier.rs",
+    "/src/repo_coordination/claims.rs",
+    "/src/repo_coordination/deps.rs",
 ];
 
 /// Opens a fresh, fully-migrated database under a tempdir and returns the

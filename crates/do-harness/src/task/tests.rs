@@ -122,7 +122,7 @@ async fn advance_task_increments_index_and_marks_in_progress() {
         .await
         .unwrap();
 
-    let (index, _event) = advance_task(dir.path(), id).await.unwrap();
+    let (index, _event) = advance_task(dir.path(), id, None).await.unwrap();
 
     assert_eq!(index, 1);
     let conn = do_harness_db::connect_and_migrate(dir.path())
@@ -136,7 +136,7 @@ async fn advance_task_increments_index_and_marks_in_progress() {
 #[tokio::test(flavor = "current_thread")]
 async fn advance_task_errors_for_missing_task() {
     let dir = tempfile::tempdir().unwrap();
-    let err = advance_task(dir.path(), 999).await.unwrap_err();
+    let err = advance_task(dir.path(), 999, None).await.unwrap_err();
     assert_eq!(err.to_string(), "task 999 not found");
 }
 
@@ -201,7 +201,7 @@ async fn advance_rejects_without_ok_beat() {
     .await
     .unwrap();
 
-    let err = advance_task(dir.path(), id).await.unwrap_err();
+    let err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string().contains("requires sensor 'test' to pass"),
         "unexpected error: {err}"
@@ -224,7 +224,7 @@ async fn advance_allows_after_verify_record_beat() {
     .unwrap();
     insert_ok_beat(dir.path(), id, "test").await;
 
-    let (index, _event) = advance_task(dir.path(), id).await.unwrap();
+    let (index, _event) = advance_task(dir.path(), id, None).await.unwrap();
     assert_eq!(index, 1);
 }
 
@@ -237,7 +237,7 @@ async fn done_rejects_before_last_subtask() {
         .await
         .unwrap();
 
-    let err = done_task(dir.path(), id).await.unwrap_err();
+    let err = done_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string().contains("subtasks remain"),
         "unexpected error: {err}"
@@ -253,10 +253,10 @@ async fn done_allows_after_advancing() {
         .await
         .unwrap();
     insert_ok_beat(dir.path(), id, "test").await;
-    let _ = advance_task(dir.path(), id).await.unwrap();
-    let _ = advance_task(dir.path(), id).await.unwrap();
+    let _ = advance_task(dir.path(), id, None).await.unwrap();
+    let _ = advance_task(dir.path(), id, None).await.unwrap();
 
-    done_task(dir.path(), id).await.unwrap();
+    done_task(dir.path(), id, None).await.unwrap();
 
     let conn = do_harness_db::connect_and_migrate(dir.path())
         .await
@@ -274,11 +274,11 @@ async fn advance_rejects_when_done_or_failed() {
         .await
         .unwrap();
     insert_ok_beat(dir.path(), done, "test").await;
-    let _ = advance_task(dir.path(), done).await.unwrap();
-    let _ = advance_task(dir.path(), done).await.unwrap();
-    done_task(dir.path(), done).await.unwrap();
+    let _ = advance_task(dir.path(), done, None).await.unwrap();
+    let _ = advance_task(dir.path(), done, None).await.unwrap();
+    done_task(dir.path(), done, None).await.unwrap();
 
-    let err = advance_task(dir.path(), done).await.unwrap_err();
+    let err = advance_task(dir.path(), done, None).await.unwrap_err();
     assert_eq!(
         err.to_string(),
         format!("task {done} is done; cannot advance"),
@@ -290,7 +290,7 @@ async fn advance_rejects_when_done_or_failed() {
         .unwrap();
     fail_task(dir.path(), failed).await.unwrap();
 
-    let err = advance_task(dir.path(), failed).await.unwrap_err();
+    let err = advance_task(dir.path(), failed, None).await.unwrap_err();
     assert_eq!(
         err.to_string(),
         format!("task {failed} is failed; cannot advance"),
@@ -307,7 +307,7 @@ async fn done_allows_task_without_method() {
         .await
         .unwrap();
 
-    done_task(dir.path(), id).await.unwrap();
+    done_task(dir.path(), id, None).await.unwrap();
 
     let conn = do_harness_db::connect_and_migrate(dir.path())
         .await
@@ -325,7 +325,7 @@ async fn advance_rejects_task_without_method() {
         .await
         .unwrap();
 
-    let err = advance_task(dir.path(), id).await.unwrap_err();
+    let err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert_eq!(
         err.to_string(),
         format!("task {id} has no method; cannot advance"),
@@ -353,7 +353,7 @@ async fn advance_requires_the_named_sensor_beat() {
 
     // An ok beat for the WRONG sensor must not satisfy the `test` gate.
     insert_ok_beat(dir.path(), id, "fmt").await;
-    let err = advance_task(dir.path(), id).await.unwrap_err();
+    let err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string().contains("requires sensor 'test' to pass"),
         "expected test-gate error, got: {err}"
@@ -361,7 +361,7 @@ async fn advance_requires_the_named_sensor_beat() {
 
     // The right sensor's ok beat unlocks the gate.
     insert_ok_beat(dir.path(), id, "test").await;
-    advance_task(dir.path(), id).await.unwrap();
+    advance_task(dir.path(), id, None).await.unwrap();
 }
 
 /// Advancing the `check`-gated subtask requires a `check` beat, not a `test` one.
@@ -381,18 +381,18 @@ async fn check_gate_is_not_satisfied_by_a_test_beat() {
 
     // Pass both `test` gates to reach index 2 (the `check`-gated subtask).
     insert_ok_beat(dir.path(), id, "test").await;
-    advance_task(dir.path(), id).await.unwrap();
+    advance_task(dir.path(), id, None).await.unwrap();
     insert_ok_beat(dir.path(), id, "test").await;
-    advance_task(dir.path(), id).await.unwrap();
+    advance_task(dir.path(), id, None).await.unwrap();
 
     // index=2 -> verify-sensors gates on `check`; a `test` beat is not enough.
     insert_ok_beat(dir.path(), id, "test").await;
-    let err = advance_task(dir.path(), id).await.unwrap_err();
+    let err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string().contains("requires sensor 'check' to pass"),
         "expected check-gate error, got: {err}"
     );
 
     insert_ok_beat(dir.path(), id, "check").await;
-    advance_task(dir.path(), id).await.unwrap();
+    advance_task(dir.path(), id, None).await.unwrap();
 }

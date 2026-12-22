@@ -290,6 +290,7 @@ pub async fn show_task(root: &Path, id: i64, format: Format) -> Result<()> {
 }
 
 pub mod context;
+pub mod coordination;
 mod freshness;
 mod guards;
 mod mutations;

@@ -8,6 +8,74 @@ use crate::report::Format;
 /// Available task-state actions.
 #[derive(Debug, Subcommand)]
 pub enum TaskAction {
+    /// Print the deterministic readiness projection (read-only, #753).
+    Ready {
+        /// Task id; omit to report every task in stable id order.
+        #[arg(value_name = "ID")]
+        id: Option<i64>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Json)]
+        format: Format,
+        /// Integrated revision the barrier evidence must be bound to;
+        /// defaults to the workspace HEAD.
+        #[arg(long, value_name = "SHA")]
+        revision: Option<String>,
+    },
+    /// Atomically claim a task for one worker (cooperative, opt-in).
+    Claim {
+        /// Task id.
+        #[arg(value_name = "ID")]
+        id: i64,
+        /// Opaque worker identity (session id, host, or human-chosen name).
+        #[arg(long)]
+        owner: String,
+        /// Declared write scope (path glob). Conservative hint: claims with
+        /// overlapping or undeclared scopes are refused while another claim
+        /// is active.
+        #[arg(long, value_name = "GLOB")]
+        scope: Option<String>,
+        /// Integrated revision the barrier evidence must be bound to;
+        /// defaults to the workspace HEAD.
+        #[arg(long, value_name = "SHA")]
+        revision: Option<String>,
+    },
+    /// Release the caller's own claim with its fencing token.
+    Release {
+        /// Task id.
+        #[arg(value_name = "ID")]
+        id: i64,
+        /// Opaque claim token printed by `task claim`.
+        #[arg(long, value_name = "TOKEN")]
+        claim: String,
+    },
+    /// Explicitly recover an abandoned claim; the old token becomes stale.
+    Recover {
+        /// Task id.
+        #[arg(value_name = "ID")]
+        id: i64,
+    },
+    /// List claims, active first, in stable task order.
+    Claims {
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Json)]
+        format: Format,
+    },
+    /// Manage dependency edges between tasks.
+    #[command(subcommand)]
+    Dep(DepAction),
+    /// Record an integration barrier receipt after combined predecessor
+    /// work was verified in the integration checkout.
+    Barrier {
+        /// Task id.
+        #[arg(value_name = "ID")]
+        id: i64,
+        /// Exact integrated revision the verification ran against.
+        #[arg(long, value_name = "SHA")]
+        revision: String,
+        /// Accepted predecessor revision, `<task-id>=<revision>`. Repeatable.
+        #[arg(long = "predecessor", value_name = "ID=SHA")]
+        predecessors: Vec<String>,
+    },
     /// Write the task list to plans/tasks.json or specified output.
     Export {
         /// Output file path or - for stdout.
@@ -89,6 +157,9 @@ pub enum TaskAction {
         /// Task id.
         #[arg(value_name = "ID")]
         id: i64,
+        /// Claim token; required when the task is actively claimed.
+        #[arg(long, value_name = "TOKEN")]
+        claim: Option<String>,
         /// Perform dry run without state changes.
         #[arg(long)]
         dry_run: bool,
@@ -98,6 +169,9 @@ pub enum TaskAction {
         /// Task id.
         #[arg(value_name = "ID")]
         id: i64,
+        /// Claim token; required when the task is actively claimed.
+        #[arg(long, value_name = "TOKEN")]
+        claim: Option<String>,
         /// Perform dry run without state changes.
         #[arg(long)]
         dry_run: bool,
@@ -113,5 +187,39 @@ pub enum TaskAction {
         /// Task id.
         #[arg(value_name = "ID")]
         id: i64,
+    },
+}
+
+/// Dependency-edge actions for `task dep`.
+#[derive(Debug, Subcommand)]
+pub enum DepAction {
+    /// Declare that a task must not start before another task is done.
+    Add {
+        /// Task id that waits.
+        #[arg(value_name = "ID")]
+        id: i64,
+        /// Predecessor task id.
+        #[arg(long, value_name = "ID")]
+        on: i64,
+        /// Require an integration barrier receipt: combined predecessor work
+        /// must be verified in the integration checkout before this task
+        /// may start or complete.
+        #[arg(long)]
+        barrier: bool,
+    },
+    /// Remove a dependency edge.
+    Remove {
+        /// Task id that waits.
+        #[arg(value_name = "ID")]
+        id: i64,
+        /// Predecessor task id.
+        #[arg(long, value_name = "ID")]
+        on: i64,
+    },
+    /// List every dependency edge in stable order.
+    List {
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Json)]
+        format: Format,
     },
 }

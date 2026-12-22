@@ -723,6 +723,13 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --help 'Print help'
             cand -V 'Print version'
             cand --version 'Print version'
+            cand ready 'Print the deterministic readiness projection (read-only, #753)'
+            cand claim 'Atomically claim a task for one worker (cooperative, opt-in)'
+            cand release 'Release the caller''s own claim with its fencing token'
+            cand recover 'Explicitly recover an abandoned claim; the old token becomes stale'
+            cand claims 'List claims, active first, in stable task order'
+            cand dep 'Manage dependency edges between tasks'
+            cand barrier 'Record an integration barrier receipt after combined predecessor work was verified in the integration checkout'
             cand export 'Write the task list to plans/tasks.json or specified output'
             cand import 'Validate plans/tasks.json against the state database'
             cand list 'Print tasks from the state database'
@@ -734,6 +741,157 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand fail 'Mark a task failed'
             cand remove 'Remove or cancel a task'
             cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;task;ready'= {
+            cand --format 'Output format'
+            cand --revision 'Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;claim'= {
+            cand --owner 'Opaque worker identity (session id, host, or human-chosen name)'
+            cand --scope 'Declared write scope (path glob). Conservative hint: claims with overlapping or undeclared scopes are refused while another claim is active'
+            cand --revision 'Integrated revision the barrier evidence must be bound to; defaults to the workspace HEAD'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;release'= {
+            cand --claim 'Opaque claim token printed by `task claim`'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;recover'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;claims'= {
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;dep'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand add 'Declare that a task must not start before another task is done'
+            cand remove 'Remove a dependency edge'
+            cand list 'List every dependency edge in stable order'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;task;dep;add'= {
+            cand --on 'Predecessor task id'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand --barrier 'Require an integration barrier receipt: combined predecessor work must be verified in the integration checkout before this task may start or complete'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;dep;remove'= {
+            cand --on 'Predecessor task id'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;dep;list'= {
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;task;dep;help'= {
+            cand add 'Declare that a task must not start before another task is done'
+            cand remove 'Remove a dependency edge'
+            cand list 'List every dependency edge in stable order'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;task;dep;help;add'= {
+        }
+        &'do-harness;task;dep;help;remove'= {
+        }
+        &'do-harness;task;dep;help;list'= {
+        }
+        &'do-harness;task;dep;help;help'= {
+        }
+        &'do-harness;task;barrier'= {
+            cand --revision 'Exact integrated revision the verification ran against'
+            cand --predecessor 'Accepted predecessor revision, `<task-id>=<revision>`. Repeatable'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
         }
         &'do-harness;task;export'= {
             cand -o 'Output file path or - for stdout'
@@ -823,6 +981,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
         }
         &'do-harness;task;advance'= {
+            cand --claim 'Claim token; required when the task is actively claimed'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
@@ -835,6 +994,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
         }
         &'do-harness;task;done'= {
+            cand --claim 'Claim token; required when the task is actively claimed'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
@@ -871,6 +1031,13 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
         }
         &'do-harness;task;help'= {
+            cand ready 'Print the deterministic readiness projection (read-only, #753)'
+            cand claim 'Atomically claim a task for one worker (cooperative, opt-in)'
+            cand release 'Release the caller''s own claim with its fencing token'
+            cand recover 'Explicitly recover an abandoned claim; the old token becomes stale'
+            cand claims 'List claims, active first, in stable task order'
+            cand dep 'Manage dependency edges between tasks'
+            cand barrier 'Record an integration barrier receipt after combined predecessor work was verified in the integration checkout'
             cand export 'Write the task list to plans/tasks.json or specified output'
             cand import 'Validate plans/tasks.json against the state database'
             cand list 'Print tasks from the state database'
@@ -882,6 +1049,29 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand fail 'Mark a task failed'
             cand remove 'Remove or cancel a task'
             cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;task;help;ready'= {
+        }
+        &'do-harness;task;help;claim'= {
+        }
+        &'do-harness;task;help;release'= {
+        }
+        &'do-harness;task;help;recover'= {
+        }
+        &'do-harness;task;help;claims'= {
+        }
+        &'do-harness;task;help;dep'= {
+            cand add 'Declare that a task must not start before another task is done'
+            cand remove 'Remove a dependency edge'
+            cand list 'List every dependency edge in stable order'
+        }
+        &'do-harness;task;help;dep;add'= {
+        }
+        &'do-harness;task;help;dep;remove'= {
+        }
+        &'do-harness;task;help;dep;list'= {
+        }
+        &'do-harness;task;help;barrier'= {
         }
         &'do-harness;task;help;export'= {
         }
@@ -2503,6 +2693,13 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;setup;web'= {
         }
         &'do-harness;help;task'= {
+            cand ready 'Print the deterministic readiness projection (read-only, #753)'
+            cand claim 'Atomically claim a task for one worker (cooperative, opt-in)'
+            cand release 'Release the caller''s own claim with its fencing token'
+            cand recover 'Explicitly recover an abandoned claim; the old token becomes stale'
+            cand claims 'List claims, active first, in stable task order'
+            cand dep 'Manage dependency edges between tasks'
+            cand barrier 'Record an integration barrier receipt after combined predecessor work was verified in the integration checkout'
             cand export 'Write the task list to plans/tasks.json or specified output'
             cand import 'Validate plans/tasks.json against the state database'
             cand list 'Print tasks from the state database'
@@ -2513,6 +2710,29 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand done 'Mark a task done once its sensor-gated subtasks have passed'
             cand fail 'Mark a task failed'
             cand remove 'Remove or cancel a task'
+        }
+        &'do-harness;help;task;ready'= {
+        }
+        &'do-harness;help;task;claim'= {
+        }
+        &'do-harness;help;task;release'= {
+        }
+        &'do-harness;help;task;recover'= {
+        }
+        &'do-harness;help;task;claims'= {
+        }
+        &'do-harness;help;task;dep'= {
+            cand add 'Declare that a task must not start before another task is done'
+            cand remove 'Remove a dependency edge'
+            cand list 'List every dependency edge in stable order'
+        }
+        &'do-harness;help;task;dep;add'= {
+        }
+        &'do-harness;help;task;dep;remove'= {
+        }
+        &'do-harness;help;task;dep;list'= {
+        }
+        &'do-harness;help;task;barrier'= {
         }
         &'do-harness;help;task;export'= {
         }
