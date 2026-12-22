@@ -887,6 +887,22 @@ jobs:
           cd dist
           sha256sum do-harness-* > checksums.txt
           cat checksums.txt
+      - name: Stage the installer and its digest
+        # The bytes a `curl | sh` consumer runs, taken from the released tree
+        # rather than from whatever `main` serves (#863). Both files are cut
+        # from the *same* staged copy in one step, so the advertised digest
+        # cannot describe a different revision of the script. `install.sh` also
+        # joins `checksums.txt`, which keeps the "every asset is named in the
+        # manifest" invariant `verify-published` enforces; `install.sh.sha256`
+        # is the standalone companion the website and `curl | sh` users read,
+        # and its digest is checked against that manifest instead of trusted.
+        run: |
+          set -euo pipefail
+          cp scripts/install.sh dist/install.sh
+          cd dist
+          sha256sum do-harness-* install.sh > checksums.txt
+          sha256sum install.sh > install.sh.sha256
+          cat checksums.txt install.sh.sha256
       - name: Self-check artifacts against the generated checksums
         # `checksums.txt` is what a downloader verifies against, so the job that
         # advertises it should verify it too, before the Release exists. The
@@ -991,7 +1007,7 @@ jobs:
                 --verify-tag \
                 --title "do-harness ${RELEASE_TAG}" \
                 --notes-file release-notes.md \
-                dist/do-harness-* dist/checksums.txt
+                dist/do-harness-* dist/checksums.txt dist/install.sh dist/install.sh.sha256
               echo "created release ${RELEASE_TAG}"
               ;;
             *)

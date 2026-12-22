@@ -177,9 +177,28 @@ check_assets() {
         return
     fi
     local file
+    # `install.sh.sha256` is derived from `checksums.txt`, so it is exempt from
+    # the "every asset is named" sweep below — but exempt from being *named* is
+    # not exempt from being *true*: a companion that disagrees with the manifest
+    # is a second, contradictory answer to "which bytes does this Release
+    # install", so a disagreement fails instead of falling back to either side.
+    local companion="$DIR/install.sh.sha256"
+    if [ -f "$companion" ]; then
+        local manifest_installer companion_installer
+        manifest_installer="$(awk '$2 == "install.sh" { print $1; exit }' "$checksums")"
+        companion_installer="$(awk 'NR == 1 { print $1 }' "$companion")"
+        if [ -z "$manifest_installer" ]; then
+            fail checksums "install.sh.sha256 is on the Release but install.sh is not in checksums.txt"
+        elif [ "$companion_installer" != "$manifest_installer" ]; then
+            fail checksums "install.sh.sha256 disagrees with checksums.txt (manifest ${manifest_installer}, companion ${companion_installer:-nothing})"
+        else
+            pass checksums "install.sh.sha256 matches the manifest digest for install.sh"
+        fi
+    fi
     while IFS= read -r file; do
         name="$(basename "$file")"
         [ "$name" = "checksums.txt" ] && continue
+        [ "$name" = "install.sh.sha256" ] && continue
         if ! grep -qE "[[:space:]]${name//./\\.}\$" "$checksums"; then
             fail checksums "$name is on the Release but not in checksums.txt"
         fi
@@ -414,6 +433,18 @@ FACTS
         fi
     }
 
+    expect_text() { # expect_text <substring> <description>
+        # A control that only asserts the exit code can pass for the wrong
+        # reason: the check next door may have caught it instead.
+        local want="$1" description="$2"
+        if printf '%s' "$out" | grep -qF -- "$want"; then
+            printf 'ok   %s\n' "$description"
+        else
+            printf 'FAIL %s: the verdict never mentions %s\n%s\n' "$description" "$want" "$out" >&2
+            failures=$((failures + 1))
+        fi
+    }
+
     reset
     out=""
     expect 0 'a complete release passes'
@@ -436,6 +467,34 @@ FACTS
     printf 'stray\n' >"$assets/do-harness-v9.9.9-x86_64-pc-windows-msvc.zip"
     expect 1 'an unlisted asset fails'
     expect_fail_line checksums 'an unlisted asset fails the checksum check'
+
+    # The installer (#863). Its digest companion is exempt from the "every asset
+    # is named" sweep, so its agreement with the manifest is the only thing that
+    # keeps two digests from telling a consumer two different stories.
+    reset
+    printf '#!/bin/sh\necho installer\n' >"$assets/install.sh"
+    (cd "$assets" && sha256sum install.sh >install.sh.sha256)
+    (cd "$assets" && sha256sum install.sh >>checksums.txt)
+    expect 0 'a consistent installer companion passes'
+    expect_summary PASS 'a consistent installer companion reports PASS'
+
+    reset
+    printf '#!/bin/sh\necho installer\n' >"$assets/install.sh"
+    (cd "$assets" && sha256sum install.sh >>checksums.txt)
+    printf '%s  install.sh\n' '0000000000000000000000000000000000000000000000000000000000000000' \
+        >"$assets/install.sh.sha256"
+    expect 1 'a contradictory installer companion fails'
+    expect_fail_line checksums 'a contradictory installer companion fails the checksum check'
+    expect_text 'install.sh.sha256 disagrees with checksums.txt' \
+        'the contradiction is reported as a disagreement, not as a stray asset'
+
+    reset
+    printf '#!/bin/sh\necho installer\n' >"$assets/install.sh"
+    (cd "$assets" && sha256sum install.sh >install.sh.sha256)
+    expect 1 'a companion without a manifest entry fails'
+    expect_fail_line checksums 'a companion without a manifest entry fails the checksum check'
+    expect_text 'install.sh is not in checksums.txt' \
+        'a companion with no manifest entry names the missing manifest entry'
 
     # Empty values must never compare equal (the vacuous-pass hazard).
     mkfixture
