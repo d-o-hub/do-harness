@@ -295,6 +295,11 @@ pub struct ContextDocument {
     /// reader of `schema_version` 1 that ignores it loses nothing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub guards: Vec<GuardRow>,
+    /// Local coordination facts (#753): readiness blockers and the active
+    /// claim. `None` for a task with no dependencies and no claim, so the
+    /// legacy context document for uncoordinated tasks is byte-identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coordination: Option<crate::task::coordination::CoordinationView>,
     /// Product acceptance criteria (always unavailable today).
     pub acceptance_criteria: AcceptanceCriteria,
     /// Freshness summary.

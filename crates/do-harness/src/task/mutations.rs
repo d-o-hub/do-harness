@@ -183,10 +183,11 @@ struct AdvanceGate {
     conn: do_harness_db::Connection,
     sensor: Option<String>,
     subtask_name: String,
+    claim_token: Option<String>,
 }
 
 /// Validates an `advance` without mutating.
-async fn advance_gate(root: &Path, id: i64) -> Result<AdvanceGate> {
+async fn advance_gate(root: &Path, id: i64, claim_token: Option<&str>) -> Result<AdvanceGate> {
     let conn = do_harness_db::connect_and_migrate(root).await?;
     let task = do_harness_db::get_task(&conn, id)
         .await?
@@ -214,11 +215,13 @@ async fn advance_gate(root: &Path, id: i64) -> Result<AdvanceGate> {
             );
         }
     }
+    let claim_token = super::coordination::transition_claim_token(&conn, id, claim_token).await?;
     Ok(AdvanceGate {
         task,
         conn,
         sensor: method.subtasks[idx].sensor.clone(),
         subtask_name: method.subtasks[idx].name.clone(),
+        claim_token,
     })
 }
 
@@ -228,31 +231,46 @@ async fn advance_gate(root: &Path, id: i64) -> Result<AdvanceGate> {
 ///
 /// Returns the same refusals [`advance_task`] would produce.
 pub async fn preview_advance(root: &Path, id: i64) -> Result<()> {
-    let gate = advance_gate(root, id).await?;
+    let gate = advance_gate(root, id, None).await?;
     let sensors: Vec<String> = gate.sensor.iter().cloned().collect();
     super::freshness::preview(root, &gate.conn, &gate.task, &sensors, false).await
 }
 
 /// Advances the subtask pointer of a task.
-pub async fn advance_task(root: &Path, id: i64) -> Result<(i64, WorkflowEvent)> {
-    let gate = advance_gate(root, id).await?;
+///
+/// A task with an active claim must present its fencing token: the claim is
+/// rechecked inside the transition transaction, so a worker whose claim was
+/// recovered and reclaimed cannot advance a newer claim.
+pub async fn advance_task(
+    root: &Path,
+    id: i64,
+    claim_token: Option<&str>,
+) -> Result<(i64, WorkflowEvent)> {
+    let gate = advance_gate(root, id, claim_token).await?;
     let sensors: Vec<String> = gate.sensor.iter().cloned().collect();
-    do_harness_db::transition_with_guards(
-        &gate.conn, id, do_harness_db::FreshTransition::Advance,
+    do_harness_db::transition_with_coordination_guards(
+        &gate.conn,
+        id,
+        do_harness_db::FreshTransition::Advance,
+        gate.claim_token.as_deref(),
+        None,
         || super::freshness::snapshot(root, &gate.task, &sensors, false),
     )
-        .await
-        .map(|(index, event, decisions)| {
-            super::guards::print_advisory(&decisions);
-            (index, event)
-        })
-        .map_err(|err| match err {
-            do_harness_db::DbError::GateUnsatisfied { sensor, .. } => anyhow::anyhow!(
-                "cannot advance task {id}: subtask '{}' requires sensor '{sensor}' to pass (run: do-harness verify --record --task {id})",
-                gate.subtask_name
-            ),
-            other => other.into(),
-        })
+    .await
+    .map(|(index, event, decisions)| {
+        super::guards::print_advisory(&decisions);
+        (index, event)
+    })
+    .map_err(|err| match err {
+        do_harness_db::DbError::GateUnsatisfied { sensor, .. } => anyhow::anyhow!(
+            "cannot advance task {id}: subtask '{}' requires sensor '{sensor}' to pass (run: do-harness verify --record --task {id})",
+            gate.subtask_name
+        ),
+        do_harness_db::DbError::CoordinationGate { task_id, reason } => anyhow::anyhow!(
+            "cannot advance task {task_id}: coordination gate failed ({reason})"
+        ),
+        other => other.into(),
+    })
 }
 
 fn latest_sensor_beat_ok(beats: &[Beat], sensor: &str) -> bool {
@@ -268,10 +286,11 @@ struct DoneGate {
     task: do_harness_types::TaskRecord,
     conn: do_harness_db::Connection,
     required_sensors: Vec<String>,
+    claim_token: Option<String>,
 }
 
 /// Validates a `done` transition without mutating.
-async fn done_gate(root: &Path, id: i64) -> Result<DoneGate> {
+async fn done_gate(root: &Path, id: i64, claim_token: Option<&str>) -> Result<DoneGate> {
     let conn = do_harness_db::connect_and_migrate(root).await?;
     let task = do_harness_db::get_task(&conn, id)
         .await?
@@ -279,11 +298,13 @@ async fn done_gate(root: &Path, id: i64) -> Result<DoneGate> {
     if matches!(task.status, TaskState::Done | TaskState::Failed) {
         anyhow::bail!("task {id} is {}; cannot mark done", task.status.as_str());
     }
+    let claim_token = super::coordination::transition_claim_token(&conn, id, claim_token).await?;
     let Some(method_name) = task.method.as_deref() else {
         return Ok(DoneGate {
             task,
             conn,
             required_sensors: Vec::new(),
+            claim_token,
         });
     };
     let methods = crate::methods::load_methods(root).await?;
@@ -311,6 +332,7 @@ async fn done_gate(root: &Path, id: i64) -> Result<DoneGate> {
         task,
         conn,
         required_sensors,
+        claim_token,
     })
 }
 
@@ -320,15 +342,26 @@ async fn done_gate(root: &Path, id: i64) -> Result<DoneGate> {
 ///
 /// Returns the same refusals [`done_task`] would produce.
 pub async fn preview_done(root: &Path, id: i64) -> Result<()> {
-    let gate = done_gate(root, id).await?;
+    let gate = done_gate(root, id, None).await?;
     super::freshness::preview(root, &gate.conn, &gate.task, &gate.required_sensors, true).await
 }
 
 /// Marks a task as done once all sensor-gated subtasks have passed.
-pub async fn done_task(root: &Path, id: i64) -> Result<WorkflowEvent> {
-    let gate = done_gate(root, id).await?;
-    do_harness_db::transition_with_guards(
-        &gate.conn, id, do_harness_db::FreshTransition::Complete,
+///
+/// A claimed task must present its fencing token, and a task with
+/// barrier-flagged dependencies must carry an integration barrier receipt
+/// that is fresh for the current integration revision and strict policy —
+/// both rechecked inside the transition transaction, so a superseded claim or
+/// stale combined evidence cannot complete the task.
+pub async fn done_task(root: &Path, id: i64, claim_token: Option<&str>) -> Result<WorkflowEvent> {
+    let gate = done_gate(root, id, claim_token).await?;
+    let env = super::coordination::barrier_env(root, None)?;
+    do_harness_db::transition_with_coordination_guards(
+        &gate.conn,
+        id,
+        do_harness_db::FreshTransition::Complete,
+        gate.claim_token.as_deref(),
+        Some(&env),
         || super::freshness::snapshot(root, &gate.task, &gate.required_sensors, true),
     )
     .await
@@ -339,6 +372,11 @@ pub async fn done_task(root: &Path, id: i64) -> Result<WorkflowEvent> {
     .map_err(|err| match err {
         do_harness_db::DbError::GateUnsatisfied { sensor, .. } => anyhow::anyhow!(
             "cannot mark task {id} done: sensor '{sensor}' has no fresh passing beat (run: do-harness verify --record --task {id})"
+        ),
+        do_harness_db::DbError::CoordinationGate { task_id, reason } => anyhow::anyhow!(
+            "cannot mark task {task_id} done: coordination gate failed ({reason}); re-verify the \
+             combined predecessor work in the integration checkout and record a fresh barrier \
+             receipt (do-harness task barrier)"
         ),
         other => other.into(),
     })

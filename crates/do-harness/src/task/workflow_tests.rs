@@ -45,7 +45,7 @@ async fn advance_task_returns_task_advanced_event() {
         .await
         .unwrap();
 
-    let (index, event) = advance_task(dir.path(), id).await.unwrap();
+    let (index, event) = advance_task(dir.path(), id, None).await.unwrap();
 
     assert_eq!(index, 1);
     assert_eq!(event.name(), "TaskAdvanced");
@@ -69,10 +69,10 @@ async fn done_task_returns_task_completed_event() {
         .await
         .unwrap();
     insert_ok_beat(dir.path(), id, "test").await;
-    let _ = advance_task(dir.path(), id).await.unwrap();
-    let _ = advance_task(dir.path(), id).await.unwrap();
+    let _ = advance_task(dir.path(), id, None).await.unwrap();
+    let _ = advance_task(dir.path(), id, None).await.unwrap();
 
-    let event = done_task(dir.path(), id).await.unwrap();
+    let event = done_task(dir.path(), id, None).await.unwrap();
 
     assert_eq!(event, WorkflowEvent::TaskCompleted(TaskCompleted { id }));
 }
@@ -100,9 +100,9 @@ async fn list_tasks_folds_board_and_summary() {
         .await
         .unwrap();
     insert_ok_beat(dir.path(), alpha, "test").await;
-    let _ = advance_task(dir.path(), alpha).await.unwrap();
-    let _ = advance_task(dir.path(), alpha).await.unwrap();
-    done_task(dir.path(), alpha).await.unwrap();
+    let _ = advance_task(dir.path(), alpha, None).await.unwrap();
+    let _ = advance_task(dir.path(), alpha, None).await.unwrap();
+    done_task(dir.path(), alpha, None).await.unwrap();
     fail_task(dir.path(), beta).await.unwrap();
 
     // The board folds the PERSISTED event stream, not fabricated events.
@@ -136,9 +136,9 @@ async fn event_log_covers_every_lifecycle_transition() {
         .await
         .unwrap();
     insert_ok_beat(dir.path(), alpha, "test").await;
-    let _ = advance_task(dir.path(), alpha).await.unwrap();
-    let _ = advance_task(dir.path(), alpha).await.unwrap();
-    done_task(dir.path(), alpha).await.unwrap();
+    let _ = advance_task(dir.path(), alpha, None).await.unwrap();
+    let _ = advance_task(dir.path(), alpha, None).await.unwrap();
+    done_task(dir.path(), alpha, None).await.unwrap();
 
     let conn = do_harness_db::connect_and_migrate(dir.path())
         .await

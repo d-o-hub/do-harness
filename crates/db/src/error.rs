@@ -139,6 +139,22 @@ pub enum DbError {
     /// No harness root could be discovered.
     #[error("harness root not found: {0}")]
     RootNotFound(String),
+    /// A coordination command was refused (#753): a dependency edge would be
+    /// invalid (self edge, missing task, or cycle), a claim is already held,
+    /// or a stale claim token was presented after recovery.
+    #[error("coordination refused: {0}")]
+    CoordinationRefused(String),
+    /// A coordination precondition failed at write time: the task is not
+    /// ready, another worker holds its claim, a presented claim token does
+    /// not match the current fenced claim, or an integration barrier
+    /// receipt is missing, stale, or wrong-scope.
+    #[error("task {task_id} coordination gate failed: {reason}")]
+    CoordinationGate {
+        /// Task whose coordination gate failed.
+        task_id: i64,
+        /// Fixed machine-readable reason code(s).
+        reason: String,
+    },
     /// A row count could not be converted.
     #[error("count conversion failed: {0}")]
     IntConversion(#[from] std::num::TryFromIntError),

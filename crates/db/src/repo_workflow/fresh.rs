@@ -55,6 +55,26 @@ pub async fn transition_with_guards<F>(
 where
     F: Fn() -> Result<(FreshTaskInputs, Vec<TaskGuardInput>)>,
 {
+    gated_transition(conn, id, transition, None, snapshot).await
+}
+
+/// The shared transition body. `coord` carries the optional coordination
+/// gates (#753): the fencing token a claimed task must present, and the
+/// integration barrier environment a completion must satisfy. `None` keeps
+/// the legacy ungated behavior exactly.
+pub(crate) async fn gated_transition<F>(
+    conn: &Connection,
+    id: i64,
+    transition: FreshTransition,
+    coord: Option<(
+        Option<&str>,
+        Option<&crate::repo_coordination::readiness::BarrierEnv>,
+    )>,
+    snapshot: F,
+) -> Result<(i64, WorkflowEvent, Vec<TaskGuardDecision>)>
+where
+    F: Fn() -> Result<(FreshTaskInputs, Vec<TaskGuardInput>)>,
+{
     crate::retry_on_busy(BUSY_RETRIES, || async {
         let tx = crate::tx::begin_immediate(conn).await?;
         let before = snapshot()?;
@@ -66,6 +86,18 @@ where
             return Err(DbError::InvalidTaskTransition(
                 "task changed during validation".into(),
             ));
+        }
+        if let Some((claim_token, barrier_env)) = coord {
+            crate::repo_coordination::claims::ensure_claim_authorized_on(&tx, id, claim_token)
+                .await?;
+            if matches!(transition, FreshTransition::Complete) {
+                crate::repo_coordination::barrier::ensure_barrier_satisfied_on(
+                    &tx,
+                    id,
+                    barrier_env,
+                )
+                .await?;
+            }
         }
         let decisions = check_task_guards(&tx, id, guards).await?;
         for (sensor, digest) in &inputs.sensors {
@@ -99,6 +131,14 @@ where
             }
             FreshTransition::Complete => {
                 crate::repo::update_task_status(&tx, id, TaskState::Done).await?;
+                // Completing the task releases its active claim in the same
+                // transaction: a terminal task has nothing left to reserve.
+                tx.execute(
+                    "UPDATE task_claims SET released_at = ?2 \
+                     WHERE task_id = ?1 AND released_at IS NULL",
+                    libsql::params!(id, crate::migrate::unix_now()),
+                )
+                .await?;
                 (
                     task.subtask_index,
                     WorkflowEvent::TaskCompleted(TaskCompleted { id }),

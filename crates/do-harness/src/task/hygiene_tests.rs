@@ -181,13 +181,20 @@ async fn dry_run_done_surfaces_the_same_refusal() {
 
     let dry = crate::commands::task_cmd(
         dir.path(),
-        crate::cli::TaskAction::Done { id, dry_run: false },
+        crate::cli::TaskAction::Done {
+            id,
+            claim: None,
+            dry_run: false,
+        },
         true,
     )
     .await
     .unwrap_err()
     .to_string();
-    let real = done_task(dir.path(), id).await.unwrap_err().to_string();
+    let real = done_task(dir.path(), id, None)
+        .await
+        .unwrap_err()
+        .to_string();
     assert_eq!(dry, real, "a dry run must preview the real refusal");
     assert!(dry.contains("subtasks remain"), "unexpected: {dry}");
 }
@@ -203,7 +210,11 @@ async fn dry_run_done_methodless_task_writes_nothing() {
 
     crate::commands::task_cmd(
         dir.path(),
-        crate::cli::TaskAction::Done { id, dry_run: true },
+        crate::cli::TaskAction::Done {
+            id,
+            claim: None,
+            dry_run: true,
+        },
         true,
     )
     .await
@@ -238,13 +249,20 @@ async fn dry_run_advance_surfaces_the_unsatisfied_gate() {
 
     let dry = crate::commands::task_cmd(
         dir.path(),
-        crate::cli::TaskAction::Advance { id, dry_run: false },
+        crate::cli::TaskAction::Advance {
+            id,
+            claim: None,
+            dry_run: false,
+        },
         true,
     )
     .await
     .unwrap_err()
     .to_string();
-    let real = advance_task(dir.path(), id).await.unwrap_err().to_string();
+    let real = advance_task(dir.path(), id, None)
+        .await
+        .unwrap_err()
+        .to_string();
     assert_eq!(dry, real, "a dry run must preview the real refusal");
     assert!(
         dry.contains("requires sensor 'test' to pass"),
@@ -270,7 +288,11 @@ async fn dry_run_advance_past_a_free_subtask_writes_nothing() {
 
     crate::commands::task_cmd(
         dir.path(),
-        crate::cli::TaskAction::Advance { id, dry_run: false },
+        crate::cli::TaskAction::Advance {
+            id,
+            claim: None,
+            dry_run: false,
+        },
         true,
     )
     .await

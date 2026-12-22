@@ -24,6 +24,7 @@ pub(super) async fn assemble(
     let scope = format!("task:{id}");
     let (step, gating) = step_and_gating(root, conn, task, id).await?;
     let (guards, guard_gap) = guard_rows(root, conn, task, id).await;
+    let coordination = crate::task::coordination::view_for(conn, root, id).await?;
     let evidence = evidence_view(&gating, id);
     let next_action = next_action(task, &step, &gating, &evidence, id);
     let failures = failures(conn, &scope).await?;
@@ -93,6 +94,7 @@ pub(super) async fn assemble(
         step: Some(step),
         gating: Some(gating),
         guards,
+        coordination,
         acceptance_criteria: AcceptanceCriteria {
             available: false,
             reason: "not_recorded",

@@ -109,7 +109,7 @@ pub enum JobAction {
 
 #[path = "task_action.rs"]
 mod task_action;
-pub use task_action::TaskAction;
+pub use task_action::{DepAction, TaskAction};
 
 #[path = "pr_actions.rs"]
 mod pr_actions;

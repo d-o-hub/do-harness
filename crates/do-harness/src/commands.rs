@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::cli::{ErrorsAction, TaskAction, TraceAction};
+use crate::cli::{DepAction as TaskActionDep, ErrorsAction, TaskAction, TraceAction};
 use crate::report::Format;
 use crate::{errors, task, trace};
 
@@ -109,6 +109,89 @@ pub fn print_version(format: Format) {
 /// "without side effects".
 pub async fn task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Result<()> {
     match action {
+        TaskAction::Ready { .. }
+        | TaskAction::Claim { .. }
+        | TaskAction::Release { .. }
+        | TaskAction::Recover { .. }
+        | TaskAction::Claims { .. }
+        | TaskAction::Dep(_)
+        | TaskAction::Barrier { .. } => coordination_task_cmd(root, action, dry_run).await,
+        _ => legacy_task_cmd(root, action, dry_run).await,
+    }
+}
+
+/// Dispatches the opt-in coordination actions (#753): readiness, claims,
+/// dependency edges, and integration barriers.
+async fn coordination_task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Result<()> {
+    match action {
+        TaskAction::Ready {
+            id,
+            format,
+            revision,
+        } => task::coordination::run_ready(root, id, revision, format).await,
+        TaskAction::Claim {
+            id,
+            owner,
+            scope,
+            revision,
+        } => {
+            if dry_run {
+                println!("Dry run: would claim task {id} for owner {owner}");
+                return Ok(());
+            }
+            task::coordination::run_claim(root, id, &owner, scope, revision).await
+        }
+        TaskAction::Release { id, claim } => {
+            if dry_run {
+                println!("Dry run: would release task {id} claim");
+                return Ok(());
+            }
+            task::coordination::run_release(root, id, &claim).await
+        }
+        TaskAction::Recover { id } => {
+            if dry_run {
+                println!("Dry run: would recover task {id} claim");
+                return Ok(());
+            }
+            task::coordination::run_recover(root, id).await
+        }
+        TaskAction::Claims { format } => task::coordination::run_claims(root, format).await,
+        TaskAction::Dep(dep) => match dep {
+            TaskActionDep::Add { id, on, barrier } => {
+                if dry_run {
+                    println!("Dry run: would add dependency {id} -> {on}");
+                    return Ok(());
+                }
+                task::coordination::run_dep_add(root, id, on, barrier).await
+            }
+            TaskActionDep::Remove { id, on } => {
+                if dry_run {
+                    println!("Dry run: would remove dependency {id} -> {on}");
+                    return Ok(());
+                }
+                task::coordination::run_dep_remove(root, id, on).await
+            }
+            TaskActionDep::List { format } => task::coordination::run_dep_list(root, format).await,
+        },
+        TaskAction::Barrier {
+            id,
+            revision,
+            predecessors,
+        } => {
+            if dry_run {
+                println!("Dry run: would record a barrier receipt for task {id}");
+                return Ok(());
+            }
+            task::coordination::run_barrier(root, id, revision, predecessors).await
+        }
+        _ => unreachable!("the caller routed only coordination actions here"),
+    }
+}
+
+/// Dispatches the legacy task-state actions.
+#[allow(clippy::too_many_lines)]
+async fn legacy_task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Result<()> {
+    match action {
         TaskAction::Export {
             output,
             stdout,
@@ -166,23 +249,23 @@ pub async fn task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Result<
             println!("Added task {id}: {title}");
             Ok(())
         }
-        TaskAction::Advance { id, .. } => {
+        TaskAction::Advance { id, claim, .. } => {
             if dry_run {
                 task::preview_advance(root, id).await?;
                 println!("Dry run: would advance task {id}");
                 return Ok(());
             }
-            let (index, _event) = task::advance_task(root, id).await?;
+            let (index, _event) = task::advance_task(root, id, claim.as_deref()).await?;
             println!("Advanced task {id} to subtask_index={index}");
             Ok(())
         }
-        TaskAction::Done { id, .. } => {
+        TaskAction::Done { id, claim, .. } => {
             if dry_run {
                 task::preview_done(root, id).await?;
                 println!("Dry run: would mark task {id} done");
                 return Ok(());
             }
-            task::done_task(root, id).await?;
+            task::done_task(root, id, claim.as_deref()).await?;
             println!("Done task {id}");
             Ok(())
         }
@@ -203,6 +286,15 @@ pub async fn task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Result<
                 return Ok(());
             }
             task::remove_task(root, id).await
+        }
+        TaskAction::Ready { .. }
+        | TaskAction::Claim { .. }
+        | TaskAction::Release { .. }
+        | TaskAction::Recover { .. }
+        | TaskAction::Claims { .. }
+        | TaskAction::Dep(_)
+        | TaskAction::Barrier { .. } => {
+            unreachable!("coordination actions are routed to coordination_task_cmd")
         }
     }
 }

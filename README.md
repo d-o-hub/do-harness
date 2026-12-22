@@ -273,14 +273,23 @@ export PATH="$HOME/.local/bin:$PATH"
 | `seed [OPTIONS]` | Seed invariants from plans/invariants.json — flags: `--prune` |
 | `init [OPTIONS]` | Scaffold a harness workspace in a target directory — flags: `--language <LANG>`, `--force`, `--format <FORMAT>`, `--no-seed`, `--minimal`, `--no-gitignore`, `--inspect` |
 | `setup web [OPTIONS]` | Bootstrap the web audit pack: check the playwright/@axe-core/playwright/ lighthouse peer dependencies, install what is missing, and patch `do-harness.toml` with the `WEB_AUDIT_*` environment block — flags: `-y, --yes` |
+| `task ready [OPTIONS] [ID]` | Print the deterministic readiness projection (read-only, #753) — flags: `--format <FORMAT>`, `--revision <SHA>` |
+| `task claim [OPTIONS] --owner <OWNER> <ID>` | Atomically claim a task for one worker (cooperative, opt-in) — flags: `--owner <OWNER>`, `--scope <GLOB>`, `--revision <SHA>` |
+| `task release [OPTIONS] --claim <TOKEN> <ID>` | Release the caller's own claim with its fencing token — flags: `--claim <TOKEN>` |
+| `task recover [OPTIONS] <ID>` | Explicitly recover an abandoned claim; the old token becomes stale |
+| `task claims [OPTIONS]` | List claims, active first, in stable task order — flags: `--format <FORMAT>` |
+| `task dep add [OPTIONS] --on <ID> <ID>` | Declare that a task must not start before another task is done — flags: `--on <ID>`, `--barrier` |
+| `task dep remove [OPTIONS] --on <ID> <ID>` | Remove a dependency edge — flags: `--on <ID>` |
+| `task dep list [OPTIONS]` | List every dependency edge in stable order — flags: `--format <FORMAT>` |
+| `task barrier [OPTIONS] --revision <SHA> <ID>` | Record an integration barrier receipt after combined predecessor work was verified in the integration checkout — flags: `--revision <SHA>`, `--predecessor <ID=SHA>` |
 | `task export [OPTIONS]` | Write the task list to plans/tasks.json or specified output — flags: `--stdout`, `--format <FORMAT>` |
 | `task import [OPTIONS]` | Validate plans/tasks.json against the state database — flags: `--file <FILE>`, `--check` |
 | `task list [OPTIONS]` | Print tasks from the state database — flags: `--status <STATUS>`, `--method <METHOD>`, `--parent <ID>`, `--format <FORMAT>` |
 | `task show [OPTIONS] <ID>` | Show details for a specific task — flags: `--format <FORMAT>` |
 | `task context [OPTIONS] <ID>` | Assemble a bounded, read-only resume context for a task — flags: `--format <FORMAT>`, `--max-bytes <N>` |
 | `task add [OPTIONS] <TITLE>` | Add a task in `pending` state — flags: `--method <METHOD>`, `--parent <ID>`, `--precondition <PRECONDITION>` |
-| `task advance [OPTIONS] <ID>` | Advance the task's subtask pointer |
-| `task done [OPTIONS] <ID>` | Mark a task done once its sensor-gated subtasks have passed |
+| `task advance [OPTIONS] <ID>` | Advance the task's subtask pointer — flags: `--claim <TOKEN>` |
+| `task done [OPTIONS] <ID>` | Mark a task done once its sensor-gated subtasks have passed — flags: `--claim <TOKEN>` |
 | `task fail [OPTIONS] <ID>` | Mark a task failed |
 | `task remove [OPTIONS] <ID>` | Remove or cancel a task |
 | `trace add [OPTIONS] --session <SESSION>` | Record a trace of an executed command and its resolution — flags: `--session <SESSION>`, `--task <ID>`, `--command <COMMAND>`, `--error-diff <ERROR_DIFF>`, `--resolution-steps <RESOLUTION_STEPS>` |

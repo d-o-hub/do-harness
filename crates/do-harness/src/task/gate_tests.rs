@@ -36,7 +36,7 @@ async fn advance_rejects_unknown_method() {
     write_catalog(dir.path());
     let id = insert_task_with_method(&dir, "not-in-catalog").await;
 
-    let err = advance_task(dir.path(), id).await.unwrap_err();
+    let err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string()
             .contains("references unknown method 'not-in-catalog'"),
@@ -53,7 +53,7 @@ async fn advance_rejects_empty_method_string() {
     write_catalog(dir.path());
     let id = insert_task_with_method(&dir, "").await;
 
-    let err = advance_task(dir.path(), id).await.unwrap_err();
+    let err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string().contains("references unknown method ''"),
         "unexpected error: {err}"
@@ -67,7 +67,7 @@ async fn done_rejects_unknown_method() {
     write_catalog(dir.path());
     let id = insert_task_with_method(&dir, "not-in-catalog").await;
 
-    let err = done_task(dir.path(), id).await.unwrap_err();
+    let err = done_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string()
             .contains("references unknown method 'not-in-catalog'"),
@@ -83,7 +83,7 @@ async fn done_rejects_empty_method_string() {
     write_catalog(dir.path());
     let id = insert_task_with_method(&dir, "").await;
 
-    let err = done_task(dir.path(), id).await.unwrap_err();
+    let err = done_task(dir.path(), id, None).await.unwrap_err();
     assert!(
         err.to_string().contains("references unknown method ''"),
         "unexpected error: {err}"
@@ -102,13 +102,13 @@ async fn fail_allows_methodless_then_blocks_advance() {
 
     fail_task(dir.path(), id).await.unwrap();
 
-    let advance_err = advance_task(dir.path(), id).await.unwrap_err();
+    let advance_err = advance_task(dir.path(), id, None).await.unwrap_err();
     assert_eq!(
         advance_err.to_string(),
         format!("task {id} is failed; cannot advance"),
         "unexpected error: {advance_err}"
     );
-    let done_err = done_task(dir.path(), id).await.unwrap_err();
+    let done_err = done_task(dir.path(), id, None).await.unwrap_err();
     assert_eq!(
         done_err.to_string(),
         format!("task {id} is failed; cannot mark done"),

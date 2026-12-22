@@ -103,7 +103,9 @@ async fn task_state_change_is_visible_between_reads() {
     assert_eq!(first.step.as_ref().unwrap().index, 0);
 
     insert_ok_beat(dir.path(), id, "test").await;
-    crate::task::advance_task(dir.path(), id).await.unwrap();
+    crate::task::advance_task(dir.path(), id, None)
+        .await
+        .unwrap();
 
     let second = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
     let step = second.step.as_ref().unwrap();

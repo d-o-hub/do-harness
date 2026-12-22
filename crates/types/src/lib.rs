@@ -9,6 +9,7 @@
 
 pub mod beat;
 pub mod chain;
+pub mod coordination;
 pub mod decision;
 pub mod error_signature;
 pub mod eval_dim;
@@ -24,6 +25,10 @@ pub mod workflow;
 
 pub use beat::{Beat, BeatStatus, BeatStatusParseError, BeatType, BeatTypeParseError};
 pub use chain::{canonical_payload, canonical_value, chain_hash};
+pub use coordination::{
+    BarrierPredecessor, BarrierReceipt, ReadinessBlocker, TaskClaimRecord, TaskDependencyEdge,
+    TaskReadiness,
+};
 pub use decision::{DecisionHeader, ParseInvariantsError, parse_invariants_json};
 pub use error_signature::ErrorSignature;
 pub use eval_dim::{EvalDim, EvalDimParseError};
