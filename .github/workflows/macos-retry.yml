@@ -1,0 +1,77 @@
+name: macos-retry
+
+# Bounded auto-retry for capacity-cancelled macOS required checks (#936).
+#
+# `selection-portability` in `verify.yml` is the only pre-merge proof of macOS
+# semantics, and the hosted macOS fleet sometimes cannot start the job at all:
+# the job is then cancelled with an empty `steps` list — no step ran, so the
+# cancellation says nothing about the code, and `pr-required` fails with it
+# (observed 2026-12-22 on #934, #935 and the `main` run for a772804; the only
+# remedy was a manual whole-run rerun, and job-level reruns are refused for a
+# cancelled attempt).
+#
+# This workflow is that rerun, bounded and one-way, through
+# `scripts/ci_macos_retry.py`: it acts only on a `selection-portability` job
+# that is `cancelled` with zero executed steps, only on the latest `verify`
+# run for its head (a superseded run stays cancelled), and only while
+# `run_attempt` is below the cap — after that the failure stays red for a
+# human and `do-harness ci-explain` names the manual command. It never merges,
+# never clears a required check, and never retries a job that executed a step.
+#
+# Triggers: `workflow_run` reacts the moment a `verify` run completes, and the
+# 20-minute sweep catches a missed event (for example when this workflow
+# itself failed to schedule). Both paths are idempotent: a rerun request for
+# a run that is already running is a skip, not an error.
+
+on:
+  workflow_run:
+    workflows: [verify]
+    types: [completed]
+  schedule:
+    # Every 20 minutes, off the minute so it does not queue with the hourly jobs.
+    - cron: "7,27,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  # Requeueing a run is an `actions` write; the script reads the runs it
+  # judges and requeue them with the same token. Nothing is committed and no
+  # artifact is read, so `contents: read` is the only other grant.
+  actions: write
+  contents: read
+
+concurrency:
+  group: macos-retry-${{ github.ref }}
+  # A sweep may overlap the reaction to a just-completed run; both are
+  # idempotent and bounded, so neither is cancelled mid-flight.
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    # Pinned rather than `ubuntu-latest`: the label migrates to Ubuntu 26.04
+    # over the weeks from 2026-10-19 and the documented mitigation is to pin
+    # the image (https://github.com/actions/runner-images/issues/14748). This
+    # job runs no repository code beyond the script it calls.
+    runs-on: ubuntu-24.04
+    # The script reads a handful of `gh api` pages; anything slower is stuck.
+    timeout-minutes: 10
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Requeue capacity-cancelled macOS required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        # One `run:` block: `RUN_ID` decides the mode. A `workflow_run` event
+        # names the run that just completed; the scheduled sweep has none and
+        # inspects the newest runs instead. `--dry-run` exists for hands and
+        # is never set here.
+        run: |
+          set -euo pipefail
+          if [ -n "${RUN_ID:-}" ]; then
+            python3 scripts/ci_macos_retry.py --run "$RUN_ID" --repo "$REPO"
+          else
+            python3 scripts/ci_macos_retry.py --recent 12 --repo "$REPO"
+          fi

@@ -511,7 +511,7 @@
     "inventory": [
       {
         "scope": "shell-routed sensors in do-harness.toml at the recorded baseline (plans/baselines.json)",
-        "count": 25
+        "count": 26
       },
       {
         "scope": "ported in this decision",
@@ -599,6 +599,11 @@
           {
             "sensor": "ci-concurrency-guardrails",
             "native_target": "native concurrency-guardrails check",
+            "status": "planned"
+          },
+          {
+            "sensor": "ci-macos-retry",
+            "native_target": "native macOS retry-requeue check",
             "status": "planned"
           },
           {
