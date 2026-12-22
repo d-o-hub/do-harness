@@ -1039,6 +1039,8 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--agent-cmd <COMMAND>` | no | — | — | Run once per eval case instead of the deterministic walkthrough. cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and on stdin. Captured output is redacted and bounded; stdout is saved to `agent_stdout.txt` for assertions |
 | `--agent-timeout <SECS>` | no | `600` | — | Kill an agent run after this many seconds |
 | `--agent-env <NAME>` (repeatable) | no | — | — | Pass NAME from the caller's environment into agent trials (repeatable). Unnamed inherited variables are scrubbed and HOME starts fresh per trial |
+| `--agent-executor <COMMAND>` | no | — | — | Verify an external isolation mechanism (a container/VM wrapper) before any trial runs; a template with {cmd} (the agent command) and optional {root} (the sandbox path). A failed probe refuses the run instead of falling back to trusted-local |
+| `--agent-network <REACH>` | no | — | — | Declared network reach of isolated trials: `blocked` (default) or `inherited`; recorded in the report and checked by the probe |
 | `--strict-fixtures` | no | — | — | Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case) |
 | `--trials <N>` | no | `1` | — | Repeated trials per eval arm, each in a fresh sandbox (default: 1) |
 <!-- END GENERATED: cli-contract eval -->
@@ -1094,6 +1096,24 @@ selection into a green one.
   assignments, and every other inherited variable is scrubbed: a credential the
   caller did not name explicitly never reaches the evaluated subject. Requires
   `--agent-cmd`.
+- `--agent-executor <COMMAND>`: Run every agent trial through an external
+  isolation mechanism — a container/VM wrapper — instead of the caller's plain
+  shell. The template contains `{cmd}`, which receives the shell-quoted agent
+  command, and may contain `{root}`, the shell-quoted sandbox path. The
+  executor is **verified, never trusted**: before any trial the harness runs
+  its own probe through the template and requires that it cannot read a canary
+  in a sibling temp directory (the grader-path case) or a canary in the host
+  state root (the `HOME` case) while still reading a permitted input in the
+  workspace. Any read that succeeds, a probe that cannot run, or a template
+  without `{cmd}` refuses the run **before a single trial launches** — the
+  requested isolation is never silently downgraded to `trusted-local`. The
+  executor identity is recorded as a SHA-256 of the template so no mount path
+  enters a report.
+- `--agent-network <REACH>`: Declare what isolated trials may reach —
+  `blocked` (default: the probe must not connect to the controller's loopback
+  endpoint) or `inherited` (outbound access such as a model API is expected;
+  the observed reach is recorded without failing the run). Requires
+  `--agent-executor`.
 - `--strict-fixtures`: Fail skills whose fixture has dataset-quality gaps
   (no cases, an ungraded case, or no negative out-of-scope case). CI runs
   this so thin datasets cannot silently return.
@@ -1126,10 +1146,16 @@ selection into a green one.
   reported per arm for the same reason:
   `trials`/`trials_requested`/`trials_attempted` for the with-skill arm, and
   `without_trials`/`without_trials_requested`/`without_trials_attempted` for the
-  without-skill baseline. Each entry also carries `isolation_level`, always
-  `trusted-local` today: the run shaped the workspace and the agent arm's
-  client state, but nothing about it was contained — the field exists so a
-  consumer never has to guess (#805).
+  without-skill baseline. Each entry also carries `isolation_level` and an
+  `isolation` record: `requested` and `effective` level (`trusted-local` or
+  `isolated`), the `executor` identity (`local-bash` or `sha256:<hex>` of the
+  verified template), the declared `network` reach, the credential **names**
+  the caller allowed (never their values), the `probe` evidence of an isolated
+  run (`grader`/`host`/`input` as `readable`/`unreadable`, `net` as
+  `reachable`/`blocked`), and a `policy_digest` over the whole non-secret
+  declaration: both arms of a comparison share one policy, so an equal digest
+  proves they ran under the same declared conditions. A failed verification
+  produces no report at all — it refuses the run (#805).
 
 **Vacuous runs fail without a blessed floor.** A suite that discovers no skill
 is refused because "a suite of zero skills is not a pass", and the same rule

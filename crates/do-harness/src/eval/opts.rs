@@ -30,6 +30,11 @@ pub struct EvalOpts<'a> {
     /// Environment variable names the caller explicitly allowed into agent
     /// trials; everything inherited but unnamed is scrubbed (#805).
     pub agent_env: &'a [String],
+    /// External executor template (with `{cmd}`) that must verify before any
+    /// trial runs; `None` means a trusted-local run.
+    pub agent_executor: Option<&'a str>,
+    /// Declared network reach of isolated trials (`blocked` or `inherited`).
+    pub agent_network: Option<&'a str>,
     /// Kill an agent run after this many seconds.
     pub agent_timeout_secs: u64,
     /// Fail skills whose fixture has dataset-quality gaps.

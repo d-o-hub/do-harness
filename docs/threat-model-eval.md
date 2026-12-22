@@ -23,8 +23,12 @@ not contain.
    per trial: a fresh sandbox `HOME`/temp and an environment rebuilt down to
    `PATH`, locale, OS infrastructure, the `DO_HARNESS_*` contract, and names
    the caller passed explicitly with `--agent-env`).
-4. Database (baselines/bless history) → eval gate.
-5. Agent-visible workspace → evaluated subject: the subject sees what the
+4. External executor (`--agent-executor`) → the isolation mechanism a caller
+   declares for an isolated run. It is verified, never trusted: the harness
+   runs its own probe through the template and refuses the run unless the
+   probe cannot read the canaries.
+5. Database (baselines/bless history) → eval gate.
+6. Agent-visible workspace → evaluated subject: the subject sees what the
    fixture declares, and both arms see the same set.
 
 ## Threats and mitigations
@@ -37,6 +41,9 @@ not contain.
 | The two arms of a comparison see different inputs | Both arms resolve the same fixture declaration, so the only difference stays the guidance payload | `eval/agent.rs`, `eval/trials.rs` |
 | An agent trial inherits the caller's client state, session history, or ambient credentials | Every trial starts with a fresh sandbox `HOME` and temp directory, and the inherited environment is rebuilt from scratch: `PATH`, locale, OS infrastructure, and the `DO_HARNESS_*` contract only, plus names the caller passed explicitly with `--agent-env`; nothing else survives, so two trials share no client history and an unnamed credential cannot leak | `eval/agent_state.rs` |
 | A caller's leftover `DO_HARNESS_*` shell variable steers the agent | The scrub clears the environment before the harness sets its own contract variables, so the agent only ever sees the ones this run set | `eval/agent_state.rs` |
+| An isolation claim is trusted without evidence | An isolated run names an executor template and the harness probes it before the first trial: the probe reads two canaries it placed itself — one in a sibling temp directory (the grader-path case) and one in the host state root (the `HOME` case) — by absolute path and reports whether the marker came back. "Unreadable" is only evidence because the harness knows the file exists; absence from cwd is never accepted | `eval/agent_isolation_probe.rs` |
+| An isolated request runs uncontained because the mechanism could not enforce it | A probe that can read either canary, cannot read the permitted input, reaches the controller's loopback endpoint under `--agent-network blocked`, or cannot run at all refuses the run **before any trial launches** (zero launches) — never falling back to trusted-local | `eval/agent_isolation_probe.rs`, `eval/orchestrator.rs` |
+| The isolation a run actually had is unrecorded or drifts from the declaration | Every report records requested and effective level, the executor identity as a SHA-256 of the template (never the template text, so no host path enters a report), the declared network reach, the credential **names**, and a digest over the whole non-secret declaration; both arms share one policy, so an equal digest proves identical declared conditions | `eval/agent_isolation.rs`, `eval/render.rs` |
 | A walkthrough cannot find the fixture it needs | The grader's own tree is not in the workspace, so a walkthrough reads its fixtures through the script's own path (the controller copy) and writes only residue into the sandbox | `.agents/skills/*/evals/walkthrough.sh`, `tests/eval_grader_assets.rs` |
 | A derived workspace silently changes what `init` detects | A skill that scaffolds a repository declares an empty `agent_inputs` (fixture version 2), so the workspace stays greenfield instead of carrying repository paths its prose merely mentioned | `eval/fixture.rs`, `tests/eval_grader_assets.rs` |
 | Grader files swapped after blessing | SHA-256 baselines fail drift until `--bless`; the hash covers content, executable bits, and is size-capped | `eval_integrity.rs`, `eval.rs` |
@@ -56,10 +63,14 @@ not contain.
   *starts from*; they are not a boundary against a subject that walks `..` or
   reads an absolute path, which is the untrusted-executor case the isolated
   mode exists for.
-- Every JSON report carries `isolation_level`, which today is always
-  `trusted-local`: filesystem and client-state shaping only, never security
-  isolation. A consumer that needs containment must wrap the run in an outer
-  container/VM and must not read `trusted-local` as a containment claim.
+- Every JSON report carries `isolation_level` and an `isolation` record.
+  `trusted-local` means filesystem and client-state shaping only, never
+  security isolation. `isolated` means the declared executor passed the probe;
+  it is evidence about the probe's reach, not a proof about every process the
+  executor might start. Network reach is declared (`--agent-network`) and
+  *observed* by the probe, but the harness does not enforce it — the executor
+  does. A consumer that needs containment must still provide the outer
+  container/VM and must never read `trusted-local` as a containment claim.
 - Therefore: run `do-harness eval` only on skills you trust, and only pass
   `--agent-cmd` commands you would run by hand, or wrap the whole command in
   an outer sandbox (container/VM) in CI. The sandbox exists to keep *residue*
