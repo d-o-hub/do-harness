@@ -22,6 +22,8 @@ async fn eval_run(dir: &Path, bless: bool, no_lift: bool) -> Result<()> {
             no_lift,
             agent_cmd: None,
             agent_env: &[],
+            agent_executor: None,
+            agent_network: None,
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,

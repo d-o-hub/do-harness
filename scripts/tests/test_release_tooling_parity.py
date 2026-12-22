@@ -637,6 +637,45 @@ class ReleaseIdentity(unittest.TestCase):
             with self.assertRaises(ri.Refusal):
                 self.resolve(Api(releases={"v1.2.3": broken}), tag="v1.2.3")
 
+    def test_the_installer_assets_are_version_scoped(self):
+        """#863 adds the installer to releases cut from v0.14.0 on.
+
+        A published Release is immutable, so a recovery dispatch for an older
+        tag must keep classifying that tag against the asset set it shipped
+        with: widening the set unconditionally would refuse every recovery of
+        v0.13.0 and older as "differently asseted".
+        """
+        legacy = ri.expected_assets("v0.13.0")
+        current = ri.expected_assets("v0.14.0")
+        self.assertNotIn("install.sh", legacy)
+        self.assertNotIn("install.sh.sha256", legacy)
+        self.assertIn("install.sh", current)
+        self.assertIn("install.sh.sha256", current)
+        self.assertIn("checksums.txt", current)
+        # Exactly one archive per target plus the manifest, in both cases: the
+        # installer is an addition, never a replacement.
+        self.assertEqual(len(legacy), len(ri.TARGETS) + 1)
+        self.assertEqual(len(current), len(ri.TARGETS) + 1 + len(ri.INSTALLER_ASSETS))
+        # The suffix still follows the target: a zip only where the platform needs one.
+        self.assertIn("do-harness-v0.14.0-x86_64-pc-windows-msvc.zip", current)
+        self.assertIn("do-harness-v0.14.0-x86_64-unknown-linux-musl.tar.gz", current)
+        # An unparseable tag answers about the wrong release, so it never
+        # degrades to "no installer assets".
+        with self.assertRaises(ri.Refusal):
+            ri.expected_assets("0.14.0")
+
+    def test_the_release_workflow_publishes_a_consistent_installer(self):
+        """The staged installer is the tree's, and both digests come from it.
+
+        A digest computed from one copy and uploaded from another is the defect
+        this guards: the consumer would verify bytes the release never shipped.
+        """
+        workflow = RELEASE.read_text(encoding="utf-8")
+        self.assertIn("cp scripts/install.sh dist/install.sh", workflow)
+        self.assertIn("sha256sum do-harness-* install.sh > checksums.txt", workflow)
+        self.assertIn("sha256sum install.sh > install.sh.sha256", workflow)
+        self.assertIn("dist/install.sh dist/install.sh.sha256", workflow)
+
     def test_require_main_refuses_a_moved_or_ungated_main(self):
         refs = self.facts.refs()
         ri.require_main(self.facts.main, refs, Api(green=[self.facts.main]))

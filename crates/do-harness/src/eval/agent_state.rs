@@ -22,15 +22,6 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-/// The only isolation level this harness implements (#805).
-///
-/// The sandbox shapes the workspace and, for the agent arm, the client state
-/// described above — but there is no syscall, network, or filesystem boundary
-/// around the child process. The level is recorded in every JSON report so a
-/// consumer never has to guess whether a run was contained: `trusted-local`
-/// means exactly this, and never claims security isolation.
-pub(in crate::eval) const TRUSTED_LOCAL: &str = "trusted-local";
-
 /// Sandbox-relative directory that becomes the agent's per-trial `HOME`.
 ///
 /// Dot-prefixed so it stays a hidden entry: language detection in the

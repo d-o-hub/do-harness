@@ -4014,6 +4014,38 @@
           "index": null
         },
         {
+          "id": "agent_executor",
+          "kind": "option",
+          "short": null,
+          "long": "agent-executor",
+          "value_names": [
+            "COMMAND"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Verify an external isolation mechanism (a container/VM wrapper) before any trial runs; a template with {cmd} (the agent command) and optional {root} (the sandbox path). A failed probe refuses the run instead of falling back to trusted-local",
+          "index": null
+        },
+        {
+          "id": "agent_network",
+          "kind": "option",
+          "short": null,
+          "long": "agent-network",
+          "value_names": [
+            "REACH"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Declared network reach of isolated trials: `blocked` (default) or `inherited`; recorded in the report and checked by the probe",
+          "index": null
+        },
+        {
           "id": "strict_fixtures",
           "kind": "option",
           "short": null,

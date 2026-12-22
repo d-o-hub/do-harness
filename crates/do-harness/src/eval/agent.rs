@@ -47,6 +47,9 @@ pub(super) struct AgentSpec {
     /// `--agent-env`; only these survive the per-trial client-state scrub
     /// besides the execution keep-set (#805).
     pub(super) allowed_env: Vec<String>,
+    /// External isolation template every launch runs through, already
+    /// verified by [`super::agent_isolation::verify`] (#805).
+    pub(super) executor: Option<String>,
 }
 
 /// One fixture under test, as the agent arm needs it.
@@ -252,8 +255,23 @@ pub(super) fn run_agent_with_redactor(
             };
         }
     };
+    // An isolated run executes through its verified executor; the wrapped
+    // command is the only thing that differs from a trusted-local launch.
+    let command_text = match &spec.executor {
+        Some(template) => match super::agent_isolation::wrap(template, root, &spec.command) {
+            Ok(wrapped) => wrapped,
+            Err(err) => {
+                return WalkRun {
+                    present: true,
+                    success: false,
+                    detail: Some(format!("{err:#}")),
+                };
+            }
+        },
+        None => spec.command.clone(),
+    };
     let mut command = crate::shell::bash();
-    command.arg("-c").arg(&spec.command).current_dir(root);
+    command.arg("-c").arg(&command_text).current_dir(root);
     // Fresh client state per trial: a fresh HOME and temp inside this sandbox,
     // and an environment rebuilt from scratch — only `PATH`, locale, OS
     // infrastructure, and the names the caller explicitly allowed survive

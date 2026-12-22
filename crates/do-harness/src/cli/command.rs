@@ -264,6 +264,24 @@ pub enum Command {
         /// starts fresh per trial.
         #[arg(long = "agent-env", value_name = "NAME", requires = "agent_cmd")]
         agent_env: Vec<String>,
+        /// Verify an external isolation mechanism (a container/VM wrapper)
+        /// before any trial runs; a template with {cmd} (the agent command)
+        /// and optional {root} (the sandbox path). A failed probe refuses the
+        /// run instead of falling back to trusted-local.
+        #[arg(
+            long = "agent-executor",
+            value_name = "COMMAND",
+            requires = "agent_cmd"
+        )]
+        agent_executor: Option<String>,
+        /// Declared network reach of isolated trials: `blocked` (default) or
+        /// `inherited`; recorded in the report and checked by the probe.
+        #[arg(
+            long = "agent-network",
+            value_name = "REACH",
+            requires = "agent_executor"
+        )]
+        agent_network: Option<String>,
         /// Fail skills whose fixture has dataset-quality gaps (thin cases,
         /// no negative out-of-scope case).
         #[arg(long)]

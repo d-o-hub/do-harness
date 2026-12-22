@@ -63,13 +63,47 @@ class Refusal(Exception):
     """The inputs or the observed state forbid the requested operation."""
 
 
+# The installer is published alongside the binaries it installs (#863), so a
+# consumer can fetch the exact bytes a Release advertises instead of whatever
+# the `main` branch serves at that moment, and verify them against its digest.
+# `install.sh` is also named in `checksums.txt`; `install.sh.sha256` is the
+# standalone companion `curl | sh` users and the website read, and its digest
+# is checked against that same manifest rather than trusted on its own.
+INSTALLER_ASSETS = ("install.sh", "install.sh.sha256")
+# The first release that carries the installer assets. Bumping this is a
+# deliberate act: a tag below it is classified against the set it shipped with.
+INSTALLER_ASSETS_SINCE = (0, 14, 0)
+
+
+def tag_version(tag: str) -> tuple[int, int, int]:
+    """The `(major, minor, patch)` of a plain release tag.
+
+    An unparseable tag is a refusal, never `(0, 0, 0)`: silently comparing a
+    malformed tag would answer a question about the wrong release.
+    """
+    match = TAG_RE.match(tag)
+    if not match:
+        raise Refusal(f"tag {tag!r} is not a plain vMAJOR.MINOR.PATCH release tag")
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
 def expected_assets(tag: str) -> set[str]:
-    """The exact asset names a complete Release for `tag` must carry."""
+    """The exact asset names a complete Release for `tag` must carry.
+
+    The installer and its digest companion ship from `INSTALLER_ASSETS_SINCE`
+    on. The boundary is version-scoped on purpose: a published Release is
+    immutable, so a recovery dispatch for an older tag must keep classifying
+    that tag against the asset set it was actually built with. `#863` derives
+    a `feat`, and the bump policy steps one component, so the first release
+    cut from `v0.13.0` is `v0.14.0`.
+    """
     names = {
         f"do-harness-{tag}-{target}" + (".zip" if "windows" in target else ".tar.gz")
         for target in TARGETS
-    }
-    return names | {"checksums.txt"}
+    } | {"checksums.txt"}
+    if tag_version(tag) >= INSTALLER_ASSETS_SINCE:
+        names |= set(INSTALLER_ASSETS)
+    return names
 
 
 def require_tag(tag: str) -> None:
