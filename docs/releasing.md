@@ -619,12 +619,16 @@ completions change when the CLI surface does, and `prepare` regenerates the page
       trusted publisher whose permissions lack `npm publish` fails the job at
       the first package instead, naming the package and the remedy. See
       "Windows has no platform package on npm" above.
-   - `release` — publishes the tarballs, the Windows zip, and `checksums.txt`
-     only after the crate registry installation succeeded. It creates the Release
-     on a proved `404` and otherwise *reuses* a verified immutable one with
-     exactly the expected asset set; `--clobber` and `gh release edit` are gone,
-     because an immutable Release cannot change and a mutable one is refused
-     before the write.
+   - `release` — publishes the tarballs, the Windows zip, `checksums.txt`, and
+     from `v0.14.0` on the installer (`install.sh` plus its `install.sh.sha256`
+     digest companion) only after the crate registry installation succeeded. It
+     creates the Release on a proved `404` and otherwise *reuses* a verified
+     immutable one with exactly the expected asset set; `--clobber` and
+     `gh release edit` are gone, because an immutable Release cannot change and
+     a mutable one is refused before the write. The expected set is
+     version-scoped: an older tag is classified against the assets it shipped
+     with, so a recovery dispatch for `v0.13.0` is not refused for missing an
+     installer that release never carried.
    - `verify-published` and `verify-windows-npm` — consumer-side proof: the
      Release's assets and attestation, the installer, crates.io, npm, and the
      published Windows wrapper from an empty binary cache.
@@ -651,7 +655,30 @@ gh attestation verify do-harness-v0.2.1-x86_64-unknown-linux-musl.tar.gz \
 
 `checksums.txt` is generated in the `release` job from the artifacts it just
 downloaded, so it travels from the same origin as the files it protects: it
-detects a corrupt or truncated download, not a substituted asset.
+detects a corrupt or truncated download, not a substituted asset. It names the
+installer too, so `sha256sum -c checksums.txt` covers `install.sh` when that
+release carries one.
+
+### Verifying and running the installer
+
+From `v0.14.0` on, the Release carries the installer the website advertises
+instead of leaving `curl | sh` to fetch whatever `main` serves at that moment
+(#863): `install.sh` is the script from the released tree, `checksums.txt` names
+it like any other asset, and `install.sh.sha256` is the standalone companion a
+consumer or the website reads. Both digests are cut from the same staged copy in
+one step, and `verify-published` fails a companion that disagrees with the
+manifest rather than trusting either side.
+
+<!-- example: id=releasing_verify_installer classification=illustrative reason="Installer asset verification" -->
+```bash
+tag=v0.14.0
+gh release download "$tag" --repo d-o-hub/do-harness --pattern install.sh
+sha256sum -c install.sh.sha256                 # is this the bytes the Release names?
+sh install.sh --version "$tag"                 # prints that tag, or exits non-zero
+```
+
+An older release (before `v0.14.0`) has no installer asset; fetch
+`scripts/install.sh` at that release's tag instead of from a branch tip.
 
 `gh release verify` checks the **release attestation** that GitHub mints when an
 immutable release is published — it binds the tag, its commit, and the release
@@ -679,7 +706,9 @@ version that is missing on crates.io or npm. What no job could prove is what a
 It checks, and fails when any of these is not true: the tag agrees with the
 workspace version of the tree it was cut from; the GitHub Release exists; every
 asset its `checksums.txt` names is present and matches, and no asset on the
-Release is unlisted; npm serves the version with SLSA provenance; the three
+Release is unlisted (the `install.sh.sha256` companion is exempt from being
+listed because it is derived from the manifest, but it must still agree with it
+exactly); npm serves the version with SLSA provenance; the three
 version-tracking crates (`do-harness`, `do-harness-db`, `do-harness-types`) carry
 it; the binary that `scripts/install.sh --version <tag>` installs reports it; and
 the archive verifies against its build provenance
