@@ -27,6 +27,7 @@ async fn eval_run(dir: &Path, bless: bool, no_lift: bool) -> Result<()> {
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,
+            drift: false,
         },
     )
     .await

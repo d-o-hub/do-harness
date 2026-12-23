@@ -39,6 +39,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         agent_timeout_secs,
         strict_fixtures,
         trials,
+        drift,
     } = opts;
     if trials == 0 {
         bail!(crate::exit::UsageError::msg("--trials must be at least 1"));
@@ -127,6 +128,11 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     let conn = do_harness_db::connect_and_migrate(root)
         .await
         .map_err(crate::exit::UsageError::wrap)?;
+    // Drift is read-only diagnostics: it reads fixtures and the blessed
+    // baselines but never runs a trial, blesses, or writes anything (#885).
+    if drift {
+        return super::drift::run_drift(root, &entries, &conn, format).await;
+    }
     let mut invalid = Vec::new();
     let mut reports_json = Vec::new();
 

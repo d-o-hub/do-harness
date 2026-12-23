@@ -1636,6 +1636,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Perform dry-run evaluation')
             [CompletionResult]::new('--no-lift', '--no-lift', [CompletionResultType]::ParameterName, 'Skip the without-skill baseline run (no Skill Lift measured)')
             [CompletionResult]::new('--strict-fixtures', '--strict-fixtures', [CompletionResultType]::ParameterName, 'Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case)')
+            [CompletionResult]::new('--drift', '--drift', [CompletionResultType]::ParameterName, 'Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0')
             [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
             [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')

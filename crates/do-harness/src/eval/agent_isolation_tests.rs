@@ -301,6 +301,7 @@ async fn an_unsupported_executor_launches_zero_trials() {
             agent_timeout_secs: 30,
             strict_fixtures: false,
             trials: 1,
+            drift: false,
         },
     )
     .await
@@ -338,6 +339,7 @@ async fn a_verified_executor_runs_the_trial_under_its_isolation() {
             agent_timeout_secs: 30,
             strict_fixtures: false,
             trials: 1,
+            drift: false,
         },
     )
     .await

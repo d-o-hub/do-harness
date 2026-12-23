@@ -41,4 +41,6 @@ pub struct EvalOpts<'a> {
     pub strict_fixtures: bool,
     /// Repeated trials per arm, each in a fresh sandbox (default: 1).
     pub trials: usize,
+    /// Read-only drift diagnostics: report review signals, run nothing.
+    pub drift: bool,
 }

@@ -82,6 +82,7 @@ async fn eval_run(dir: &Path, skill: Option<&str>, bless: bool) -> Result<()> {
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,
+            drift: false,
         },
     )
     .await
@@ -106,6 +107,7 @@ pub(super) async fn eval_run_strict(dir: &Path) -> Result<()> {
             agent_timeout_secs: 600,
             strict_fixtures: true,
             trials: 1,
+            drift: false,
         },
     )
     .await

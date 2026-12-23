@@ -289,6 +289,12 @@ pub enum Command {
         /// Repeated trials per eval arm, each in a fresh sandbox (default: 1).
         #[arg(long, default_value_t = 1, value_name = "N")]
         trials: usize,
+        /// Read-only drift diagnostics: report missing/duplicate case IDs,
+        /// broken fixture and grader references, ungraded assertions, grader
+        /// identity drift and uncovered mapped paths as review signals; run
+        /// no trials, rewrite nothing, exit 0.
+        #[arg(long, conflicts_with = "bless")]
+        drift: bool,
     },
     /// Manage git hooks that run `do-harness verify`.
     Hook {

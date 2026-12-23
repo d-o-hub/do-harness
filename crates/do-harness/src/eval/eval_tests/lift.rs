@@ -23,6 +23,7 @@ async fn eval_run_with_lift(dir: &Path, skill: Option<&str>) -> Result<()> {
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,
+            drift: false,
         },
     )
     .await
@@ -47,6 +48,7 @@ async fn eval_run_with_bless(dir: &Path, skill: Option<&str>) -> Result<()> {
             agent_timeout_secs: 600,
             strict_fixtures: false,
             trials: 1,
+            drift: false,
         },
     )
     .await
