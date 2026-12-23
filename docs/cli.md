@@ -1185,6 +1185,7 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--agent-network <REACH>` | no | — | — | Declared network reach of isolated trials: `blocked` (default) or `inherited`; recorded in the report and checked by the probe |
 | `--strict-fixtures` | no | — | — | Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case) |
 | `--trials <N>` | no | `1` | — | Repeated trials per eval arm, each in a fresh sandbox (default: 1) |
+| `--drift` | no | — | — | Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0 |
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.
 
@@ -1259,6 +1260,14 @@ selection into a green one.
 - `--strict-fixtures`: Fail skills whose fixture has dataset-quality gaps
   (no cases, an ungraded case, or no negative out-of-scope case). CI runs
   this so thin datasets cannot silently return.
+- `--drift`: Read-only drift diagnostics. Reports duplicate and missing case
+  IDs, broken fixture and grader references, ungraded assertions, grader
+  identity drift against the blessed baseline, and repository paths a skill
+  maps that no eval case covers — all as review signals: no trial runs, no
+  fixture, baseline, or shared data is written, `--bless` is refused alongside
+  it, and the exit code stays `0` so a changed path alone never fails a build.
+  With `--format json` the report is `{"skills": [{"skill", "findings":
+  [{"code", "case", "detail"}]}]}`; repeated runs are byte-identical.
 - `--trials <N>`: Number of repeated trials per arm (default 1). Both the
   deterministic walkthrough arm and the `--agent-cmd` arm execute every
   requested trial sequentially in a fresh, isolated sandbox, so one observation

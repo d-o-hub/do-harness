@@ -27,6 +27,7 @@ mod agent_isolation;
 mod agent_isolation_probe;
 mod agent_state;
 mod bless;
+mod drift;
 mod fixture;
 mod gate;
 mod grading;

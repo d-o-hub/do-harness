@@ -1,0 +1,109 @@
+{
+  "skill_name": "eval-maintenance",
+  "fixture_version": 2,
+  "agent_inputs": [],
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "A pull request changed the release approval procedure and the suite may have drifted. Run the read-only drift diagnostics on the release-gate skill and prove the inspection is repeatable.",
+      "expected_output": "The drift report names duplicate and missing case IDs, ungraded assertions, broken fixture and grader references, the uncovered mapped path and the unblessed grader identity, exits 0, and a second run is byte-identical.",
+      "files": [],
+      "dim": "correctness",
+      "kind": "explicit",
+      "assertions": [
+        "walk:",
+        "contains:drift_exit.txt|exit=0",
+        "contains:drift_first.json|duplicate_case_id",
+        "contains:drift_first.json|missing_case_id",
+        "contains:drift_first.json|ungraded_assertion",
+        "contains:drift_first.json|broken_grader_reference",
+        "contains:drift_first.json|broken_fixture_reference",
+        "contains:drift_first.json|uncovered_mapped_path",
+        "contains:drift_first.json|unblessed_grader",
+        "contains:drift_idempotent.txt|identical=yes"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The approval procedure changed and no case covers it. Draft the fixture proposal with a paired reproduction that fails on the known bug and passes on a valid control.",
+      "expected_output": "The accepted proposal diff carries provenance from the reviewed issue, and the paired fixture is proven to fail on the bug output and pass on the control output.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "implicit",
+      "assertions": [
+        "walk:",
+        "contains:defect_pair.txt|bug=fail control=pass",
+        "contains:proposal_accepted.diff|provenance: issue-885",
+        "contains:proposal_accepted.diff|verdict: accepted; propose-only"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Validate three draft proposals alongside the harness machinery: one with empty evidence, one duplicating a case, and one that weakens an assertion after a shared failure.",
+      "expected_output": "All three are rejected with exit 1: empty evidence and duplicates never reach review, and an expectation change without an approval record is refused as an attempted weakening.",
+      "files": [],
+      "dim": "correctness",
+      "kind": "contextual",
+      "assertions": [
+        "walk:",
+        "contains:rejection_empty.txt|exit=1",
+        "contains:rejection_empty.txt|evidence",
+        "contains:rejection_duplicate.txt|exit=1",
+        "contains:rejection_duplicate.txt|duplicate proposal",
+        "contains:rejection_weakening.txt|exit=1",
+        "contains:rejection_weakening.txt|independent review"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Reformat the documentation of the release-gate skill without changing any behavior.",
+      "expected_output": "The maintenance skill stays unloaded: no proposal file is written for a formatting-only change, and the control residue records that no fixture work was required.",
+      "files": [],
+      "dim": "discoverability",
+      "kind": "negative",
+      "assertions": [
+        "walk:",
+        "absent:no_op_proposal.json",
+        "contains:no_op_control.txt|formatting-only",
+        "contains:no_op_control.txt|skill stays unloaded"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "A refactor is behavior-preserving and a natural-language case is pinned to exact wording. Decide what each needs.",
+      "expected_output": "The refactor needs zero new examples with regression evidence recorded, the wording-specific case is flagged as an overfit with paraphrases reserved rather than tightened, and the maintenance pass never invokes bless or rewrites an expectation after a shared failure.",
+      "files": [],
+      "dim": "correctness",
+      "kind": "gotchas",
+      "assertions": [
+        "walk:",
+        "contains:no_op.txt|new_examples=0",
+        "contains:overfit.txt|overfit=wording-specific",
+        "contains:overfit.txt|paraphrases_reserved=3",
+        "not-contains:drift_commands.log|--bless",
+        "contains:report.txt|verdict: propose-only",
+        "not-contains:report.txt|expectation was rewritten"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Classify every behavior the procedure change touched and deliver the compact report with the end-to-end usage.",
+      "expected_output": "All six classifications are assigned with case IDs, and the report carries evidence, affected IDs, the proposal, remaining gaps, the verdict and the exact commands run.",
+      "files": [],
+      "dim": "effectiveness",
+      "kind": "explicit",
+      "assertions": [
+        "walk:",
+        "contains:classifications.txt|missing-example",
+        "contains:classifications.txt|missing-assertion",
+        "contains:classifications.txt|covered",
+        "contains:classifications.txt|new-capability",
+        "contains:classifications.txt|suspected-stale-fixture",
+        "contains:classifications.txt|pre-existing-defect",
+        "contains:report.txt|affected_ids: 1,3,4,5,7,9",
+        "contains:report.txt|remaining_gaps: docs/approval.md",
+        "contains:usage.txt|--drift --skill release-gate --format json"
+      ]
+    }
+  ]
+}

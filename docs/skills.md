@@ -33,6 +33,7 @@ to prevent the fire. See `docs/cli.md` for the command reference
 | `configure-codacy-cloud` | Tune an existing Codacy Cloud repository configuration |
 | `crates-io-name-check` | Verify crates.io name availability before publishing |
 | `event-modeler` | Type-safe event-sourced slices (commands, events, projections) |
+| `eval-maintenance` | Read-only drift triage and reviewed fixture proposals around behavior changes |
 | `fail-closed-proxy` | Fail-closed tool-call mediation with audit and metrics |
 | `harness` | Feedforward guides + feedback sensors, self-correction and steering loops |
 | `htn-planner` | Decompose objectives into task networks with precondition guards |
@@ -92,6 +93,13 @@ frontmatter (`name`, `description`) → add graded `evals/evals.json` cases
 fixture that grades nothing, or grades assertions and passes none of them,
 fails the run on its own (`VACUOUS-MISS`): no blessed floor is needed for a
 walkthrough that never ran to be red.
+
+`do-harness eval --drift` is the read-only half of fixture maintenance: it
+reports duplicate and missing case IDs, broken fixture and grader references,
+ungraded assertions, grader identity drift, and repository paths a skill maps
+that no case covers — always as review signals, never as failures, and never
+rewriting or blessing anything. The `eval-maintenance` skill turns that report
+into classifications and reviewed proposals.
 
 `do-harness overlap` warns when two skills drift past the accepted similarity
 baselines in `plans/invariants.json`. `skills drift` checks manifest-managed

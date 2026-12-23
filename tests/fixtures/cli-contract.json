@@ -4555,6 +4555,22 @@
           "possible_values": [],
           "help": "Repeated trials per eval arm, each in a fresh sandbox (default: 1)",
           "index": null
+        },
+        {
+          "id": "drift",
+          "kind": "option",
+          "short": null,
+          "long": "drift",
+          "value_names": [
+            "DRIFT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0",
+          "index": null
         }
       ],
       "subcommands": [],
