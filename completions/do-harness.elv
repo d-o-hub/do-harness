@@ -1486,6 +1486,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --dry-run 'Perform dry-run evaluation'
             cand --no-lift 'Skip the without-skill baseline run (no Skill Lift measured)'
             cand --strict-fixtures 'Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case)'
+            cand --drift 'Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0'
             cand -q 'Suppress PASS/WARN verdict lines and the success footer'
             cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
             cand -h 'Print help (see more with ''--help'')'

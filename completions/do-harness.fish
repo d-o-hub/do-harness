@@ -987,6 +987,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l fail-fast
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l dry-run -d 'Perform dry-run evaluation'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l no-lift -d 'Skip the without-skill baseline run (no Skill Lift measured)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l strict-fixtures -d 'Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case)'
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l drift -d 'Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s V -l version -d 'Print version'

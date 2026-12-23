@@ -1901,6 +1901,7 @@ json\:"Machine-readable JSON output"))' \
 '--dry-run[Perform dry-run evaluation]' \
 '--no-lift[Skip the without-skill baseline run (no Skill Lift measured)]' \
 '--strict-fixtures[Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case)]' \
+'(--bless)--drift[Read-only drift diagnostics\: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0]' \
 '-q[Suppress PASS/WARN verdict lines and the success footer]' \
 '--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
 '-h[Print help (see more with '\''--help'\'')]' \
