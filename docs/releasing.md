@@ -293,6 +293,13 @@ When tracking issue #607 lands its per-artifact versioning document
 
 ### What the automation does
 
+The derivation itself is `do-harness release next|eligible`, built in the job
+that runs it — the workflow releases the tree it gates on. A repository that
+wants the same derivation without the CLI copies
+`scripts/release-derive.sh`, the standalone port documented in
+`docs/adoption.md` ("Deriving the next version without the CLI"); its parity
+with the CLI is pinned by `crates/do-harness/tests/release_derive_script.rs`.
+
 - `prepare` derives the basis from the tags first, then asks
   `scripts/release_identity.py receipt` whether *that basis* is finished. A
   release is finished only when its completion receipt exists: an immutable,

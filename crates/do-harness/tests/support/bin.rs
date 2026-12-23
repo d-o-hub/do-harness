@@ -17,7 +17,7 @@
 #![allow(dead_code)]
 
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[cfg(windows)]
@@ -59,6 +59,41 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 /// session's profile directory.
 pub fn harness() -> Command {
     command(env!("CARGO_BIN_EXE_do-harness"))
+}
+
+/// A `Command` for bash, resolved the way the harness resolves it.
+///
+/// On Windows a bare `bash` on `PATH` can be the WSL launcher stub, which exits
+/// non-zero with an empty diagnostic, so the well-known Git Bash locations win
+/// first (the same candidate order as `src/shell.rs`); other platforms always
+/// use `bash`.
+pub fn bash() -> Command {
+    Command::new(bash_program())
+}
+
+/// The `bash` executable to invoke, or the bare name when no Git Bash exists.
+fn bash_program() -> PathBuf {
+    if !cfg!(windows) {
+        return PathBuf::from("bash");
+    }
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for var in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
+        if let Some(base) = std::env::var_os(var) {
+            roots.push(PathBuf::from(base).join("Git"));
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        roots.push(PathBuf::from(local).join("Programs").join("Git"));
+    }
+    for root in roots {
+        for sub in ["bin", "usr/bin"] {
+            let candidate = root.join(sub).join("bash.exe");
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from("bash")
 }
 
 fn child_profile(parent: &OsStr) -> String {
