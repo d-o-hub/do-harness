@@ -2114,6 +2114,22 @@
           "index": null
         },
         {
+          "id": "commands",
+          "kind": "option",
+          "short": null,
+          "long": "commands",
+          "value_names": [
+            "COMMANDS"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Validate documented `do-harness` invocations against the compiled Clap tree. Covers skill files, their referenced examples, and reverse completeness for `docs/cli.md`",
+          "index": null
+        },
+        {
           "id": "format",
           "kind": "option",
           "short": null,

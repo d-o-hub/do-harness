@@ -677,6 +677,7 @@ json\:"Machine-readable JSON output"))' \
 '--config=[Explicit path to do-harness.toml]:FILE:_files' \
 '--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
 '--fix[Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill]' \
+'--commands[Validate documented \`do-harness\` invocations against the compiled Clap tree. Covers skill files, their referenced examples, and reverse completeness for \`docs/cli.md\`]' \
 '-q[Suppress PASS/WARN verdict lines and the success footer]' \
 '--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
 '--dry-run[Dry run without side effects]' \

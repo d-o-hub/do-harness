@@ -69,7 +69,7 @@ fn messages(report: &super::Report) -> Vec<&str> {
 fn a_matching_catalogue_passes() {
     let dir = tempfile::tempdir().unwrap();
     matching(dir.path());
-    let report = check(dir.path()).expect("a matching catalogue is not a usage error");
+    let report = check(dir.path(), false).expect("a matching catalogue is not a usage error");
     assert_eq!(report.skills, 1);
     assert_eq!(messages(&report), Vec::<&str>::new());
 }
@@ -79,7 +79,7 @@ fn a_skill_missing_from_the_guide_is_a_finding() {
     let dir = tempfile::tempdir().unwrap();
     matching(dir.path());
     skill(dir.path(), "spike-runner");
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert_eq!(report.skills, 2);
     assert!(
         messages(&report).iter().any(
@@ -102,7 +102,7 @@ fn a_documented_skill_that_is_gone_is_a_finding() {
             ("retired", "A skill nobody kept"),
         ],
     );
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     let stale = messages(&report)
         .into_iter()
         .find(|message| message.contains("names stale skill 'retired'"))
@@ -124,7 +124,7 @@ fn a_hyphenated_path_is_scanned_whole() {
         dir.path(),
         " See `.agents/skills/` and `scripts/check-skills-sync.sh`.",
     );
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert_eq!(messages(&report), Vec::<&str>::new());
 }
 
@@ -133,7 +133,7 @@ fn a_documented_path_that_does_not_exist_is_a_finding() {
     let dir = tempfile::tempdir().unwrap();
     matching(dir.path());
     readme(dir.path(), " See `scripts/gone.sh` for details.");
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert!(
         messages(&report)
             .iter()
@@ -156,7 +156,7 @@ fn a_skill_named_like_a_path_prefix_is_not_a_path_claim() {
         ],
     );
     readme(dir.path(), "");
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert_eq!(messages(&report), Vec::<&str>::new());
 }
 
@@ -170,7 +170,7 @@ fn a_readme_without_the_pointer_is_a_finding() {
         "# Project\n\n## Skills\n\nSkills live in `.agents/skills/`.\n\n## CI\n",
     )
     .unwrap();
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert!(
         messages(&report)
             .iter()
@@ -190,7 +190,7 @@ fn a_numbered_heuristic_citation_is_a_finding() {
         "# Epic\n\nAs harness heuristic 18 says, measure first.\n",
     )
     .unwrap();
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     let numbered = messages(&report)
         .into_iter()
         .find(|message| message.contains("cites a numbered heuristic"))
@@ -208,7 +208,7 @@ fn a_missing_heuristics_file_citation_is_a_finding() {
         "# Epic\n\nSee `.agents/skills/harness/references/heuristics.md`.\n",
     )
     .unwrap();
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert!(
         messages(&report).iter().any(|message| message
             .contains("cites harness/references/heuristics.md, which does not exist")),
@@ -223,7 +223,7 @@ fn a_missing_heuristics_file_citation_is_a_finding() {
         "# Heuristics\n",
     )
     .unwrap();
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     assert_eq!(messages(&report), Vec::<&str>::new());
 }
 
@@ -232,7 +232,7 @@ fn an_empty_skill_tree_is_a_usage_style_violation() {
     let dir = tempfile::tempdir().unwrap();
     guide(dir.path(), &[]);
     readme(dir.path(), "");
-    let error = check(dir.path()).unwrap_err();
+    let error = check(dir.path(), false).unwrap_err();
     assert!(matches!(error, DocsError::Violation(_)), "{error:?}");
     assert!(error.to_string().contains("empty catalog"), "{error}");
 }
@@ -242,7 +242,7 @@ fn a_missing_guide_is_a_usage_error() {
     let dir = tempfile::tempdir().unwrap();
     skill(dir.path(), "harness");
     readme(dir.path(), "");
-    let error = check(dir.path()).unwrap_err();
+    let error = check(dir.path(), false).unwrap_err();
     assert!(matches!(error, DocsError::Usage(_)), "{error:?}");
 }
 
@@ -259,7 +259,7 @@ fn fix_rebuilds_the_table_and_keeps_purposes() {
         ],
     );
     readme(dir.path(), "");
-    run(dir.path(), true, Format::Text).expect("--fix succeeds");
+    run(dir.path(), true, false, Format::Text).expect("--fix succeeds");
 
     let body = std::fs::read_to_string(dir.path().join("docs/skills.md")).unwrap();
     assert!(
@@ -273,7 +273,7 @@ fn fix_rebuilds_the_table_and_keeps_purposes() {
         "prose outside the table is preserved: {body}"
     );
 
-    let report = check(dir.path()).unwrap();
+    let report = check(dir.path(), false).unwrap();
     let remaining = messages(&report);
     assert!(
         remaining.iter().all(|message| !message.contains("--fix")),
@@ -286,7 +286,7 @@ fn fix_is_idempotent() {
     let dir = tempfile::tempdir().unwrap();
     matching(dir.path());
     let before = std::fs::read_to_string(dir.path().join("docs/skills.md")).unwrap();
-    run(dir.path(), true, Format::Text).expect("--fix succeeds on a matching guide");
+    run(dir.path(), true, false, Format::Text).expect("--fix succeeds on a matching guide");
     let after = std::fs::read_to_string(dir.path().join("docs/skills.md")).unwrap();
     assert_eq!(before, after);
 }
@@ -296,7 +296,7 @@ fn run_reports_findings_as_exit_one() {
     let dir = tempfile::tempdir().unwrap();
     matching(dir.path());
     readme(dir.path(), " See `docs/gone.md` for details.");
-    let error = run(dir.path(), false, Format::Text).unwrap_err();
+    let error = run(dir.path(), false, false, Format::Text).unwrap_err();
     assert!(matches!(error, DocsError::Violation(_)), "{error:?}");
 }
 
@@ -304,7 +304,7 @@ fn run_reports_findings_as_exit_one() {
 fn run_accepts_a_matching_guide_in_both_formats() {
     let dir = tempfile::tempdir().unwrap();
     matching(dir.path());
-    run(dir.path(), false, Format::Text).expect("a matching guide passes");
-    run(dir.path(), false, Format::Json).expect("a matching guide passes as JSON");
-    run(dir.path(), true, Format::Json).expect("--fix renders JSON");
+    run(dir.path(), false, false, Format::Text).expect("a matching guide passes");
+    run(dir.path(), false, false, Format::Json).expect("a matching guide passes as JSON");
+    run(dir.path(), true, false, Format::Json).expect("--fix renders JSON");
 }
