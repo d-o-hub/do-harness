@@ -67,8 +67,14 @@ pub(super) fn finish_line(report: &mut SkillReport, mode: EvalMode) {
     } else {
         String::new()
     };
+    // Task-level success rides on the same line as the assertion rate, so a
+    // high assertion rate over a failed task is visible at a glance (#807).
+    let task = report
+        .task
+        .as_ref()
+        .map_or_else(String::new, super::task::line_suffix);
     report.line = format!(
-        "{} lift={lift} words={} walk={:.1}s mode={mode}{trials_suffix} fixture={fixture}{inputs}",
+        "{} lift={lift} words={} walk={:.1}s mode={mode}{trials_suffix} fixture={fixture}{inputs}{task}",
         report.line, report.skill_words, report.walk_secs
     );
 }
@@ -111,5 +117,7 @@ pub(super) fn report_json(name: &str, report: &SkillReport, mode: EvalMode) -> s
             "without_passed": d.without_passed,
         })).collect::<Vec<_>>(),
         "cases": &report.cases,
+        "without_cases": &report.without_cases,
+        "task_success": report.task.as_ref().map(super::task::to_json),
     })
 }

@@ -23,6 +23,59 @@ const STDERR_TAIL_CHARS: usize = 500;
 #[cfg(all(test, unix))]
 const EXEC_BUSY_HOLD_MILLIS: u64 = 50;
 
+/// Typed execution status, captured where the executor runs.
+///
+/// Free-form failure text is not an outcome: a timeout, a launch failure, a
+/// non-zero exit, unusable evidence and a clean run are different events, and
+/// only the last one evidences that the executed checks were actually graded.
+/// The type is carried into grading so a task report can count one execution
+/// event once instead of inferring it from stderr (#807).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExecStatus {
+    /// The executor produced no status; the outcome is unknown, never clean.
+    ///
+    /// Legacy records and an interrupted launch land here: missing evidence
+    /// cannot imply that a check ran and passed.
+    #[default]
+    Missing,
+    /// No executor was declared for this fixture, so the assertions grade the
+    /// workspace the trial produced.
+    Skipped,
+    /// The executor ran to a clean exit.
+    Ok,
+    /// The executor exceeded its wall-clock bound and was killed.
+    Timeout,
+    /// The executor could not be started at all.
+    LaunchFailed,
+    /// The executor ran and exited non-zero.
+    NonzeroExit,
+    /// The executor was killed, or its exit could not be verified.
+    Interrupted,
+    /// The executor ran but its evidence is unusable (capture or size failure).
+    InvalidEvidence,
+}
+
+impl ExecStatus {
+    /// Whether the executor's own exit was clean or not declared at all.
+    ///
+    /// This preserves the pre-#807 meaning of [`WalkRun::success`] for the
+    /// `walk:` assertion; the task report reads [`Self::executed`] instead.
+    #[must_use]
+    pub const fn clean(self) -> bool {
+        matches!(self, Self::Ok | Self::Skipped)
+    }
+
+    /// Whether the executor was declared and its outcome is known.
+    ///
+    /// An unknown status is neither a success nor a failure, so a report can
+    /// keep it out of both denominators instead of scoring it as a pass.
+    #[must_use]
+    pub const fn known(self) -> bool {
+        !matches!(self, Self::Missing)
+    }
+}
+
 /// Outcome of running a skill's walkthrough, or of deciding not to.
 #[derive(Debug, Clone)]
 pub struct WalkRun {
@@ -30,6 +83,8 @@ pub struct WalkRun {
     pub present: bool,
     /// Whether the walkthrough exited 0. Trivially `true` when absent.
     pub success: bool,
+    /// Typed status behind `success`, carried into grading.
+    pub status: ExecStatus,
     /// Why the walkthrough could not be launched or failed, when known.
     ///
     /// Launch failures (unresolvable harness binary, unspawnable shell) are
@@ -39,14 +94,22 @@ pub struct WalkRun {
 }
 
 impl WalkRun {
+    /// One walkthrough outcome, with `success` derived from `status` so the two
+    /// can never disagree.
+    #[must_use]
+    pub fn new(present: bool, status: ExecStatus, detail: Option<String>) -> Self {
+        Self {
+            present,
+            success: status.clean(),
+            status,
+            detail,
+        }
+    }
+
     /// Outcome for a skill with no walkthrough script: skipped, successful.
     #[must_use]
     pub fn absent() -> Self {
-        Self {
-            present: false,
-            success: true,
-            detail: None,
-        }
+        Self::new(false, ExecStatus::Skipped, None)
     }
 }
 
@@ -71,32 +134,34 @@ pub fn run_walkthrough(skill_dir: &Path, root: &Path) -> WalkRun {
     let bin = match std::env::current_exe() {
         Ok(bin) => bin,
         Err(err) => {
-            return WalkRun {
-                present: true,
-                success: false,
-                detail: Some(format!(
+            return WalkRun::new(
+                true,
+                ExecStatus::LaunchFailed,
+                Some(format!(
                     "could not resolve harness binary for walkthrough {}: {err}",
                     script.display()
                 )),
-            };
+            );
         }
     };
     match spawn_walkthrough(&script, root, &bin) {
         Ok(output) => {
-            let success = output.status.success();
-            let detail = (!success)
+            let detail = (!output.status.success())
                 .then(|| format!("walkthrough.sh failed: {}", stderr_tail(&output.stderr)));
-            WalkRun {
-                present: true,
-                success,
-                detail,
-            }
+            // A present script that ran and exited non-zero is an executed
+            // check that failed, distinct from one that never launched.
+            let status = if output.status.success() {
+                ExecStatus::Ok
+            } else {
+                ExecStatus::NonzeroExit
+            };
+            WalkRun::new(true, status, detail)
         }
-        Err(err) => WalkRun {
-            present: true,
-            success: false,
-            detail: Some(format!("could not launch {}: {err}", script.display())),
-        },
+        Err(err) => WalkRun::new(
+            true,
+            ExecStatus::LaunchFailed,
+            Some(format!("could not launch {}: {err}", script.display())),
+        ),
     }
 }
 

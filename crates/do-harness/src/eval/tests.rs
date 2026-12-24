@@ -253,6 +253,7 @@ async fn documentation_only_assertions_are_not_graded() {
             assertions: vec!["this is a human note".to_owned()],
             dim: do_harness_types::EvalDim::default(),
             kind: super::fixture::EvalKind::default(),
+            optional_assertions: Vec::new(),
         }],
     };
     let dir = tempfile::tempdir().unwrap();
