@@ -121,11 +121,11 @@ fn absent_prefix_is_graded() {
 /// `walk:` assertions with the cause surfaced, never a silent success.
 #[tokio::test(flavor = "current_thread")]
 async fn walk_assertion_surfaces_launch_failure_detail() {
-    let walk = WalkRun {
-        present: true,
-        success: false,
-        detail: Some("could not spawn sh: no /bin/sh".to_owned()),
-    };
+    let walk = WalkRun::new(
+        true,
+        crate::eval_walk::ExecStatus::LaunchFailed,
+        Some("could not spawn sh: no /bin/sh".to_owned()),
+    );
     let grade = grade(Path::new("/tmp"), "walk:", &walk).await.unwrap();
     assert!(!grade.passed);
     assert!(

@@ -15,10 +15,10 @@ use super::bless::bless_skill;
 use super::fixture::{AgentMode, fixture_diagnostics, input_policy};
 use super::grading::{
     FixtureInputs, GateOutcome, LiftState, gate_and_parse, invalid_fixture, lift_floor_miss,
-    load_evals, report_from_outcome, skill_words, vacuous_miss,
+    report_from_outcome, skill_words, vacuous_miss,
 };
 use super::render::{finish_line, print_case_failures, report_json};
-use super::trials::{BaselineTrials, check_skill_trials, check_skill_without_trials};
+use super::trials::{BaselineTrials, check_skill_trials};
 
 /// Runs the skill-eval benchmark for skills under `.agents/skills`.
 #[allow(clippy::too_many_lines)]
@@ -251,85 +251,21 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             LiftState::Missing
         };
         if !no_lift && !report.gate_failed && report.pass_rate.is_some() {
-            // Each trial strips its own fresh sandbox, on both executors. A
-            // sandbox that re-created the guidance it was stripped of (e.g.
-            // `do-harness init` re-scaffolding SKILL.md, or an agent writing the
-            // file back) grades a copy of the guidance, which makes the whole
-            // baseline unusable, not just that trial: the arm reports where it
-            // was contaminated and the lift is suppressed rather than averaged.
-            let baseline = if let Some(spec) = &agent_spec {
-                match load_evals(&entry).await? {
-                    Some(evals) => {
-                        // The same fixture, so the same declaration: the
-                        // baseline is the identical task without the guidance,
-                        // never a task with a different readable input set.
-                        let inputs = input_policy(root, &evals)?;
-                        let fixture = Fixture {
-                            real_root: root,
-                            skill_dir: &entry,
-                            name: &name,
-                            evals: &evals,
-                            inputs: &inputs,
-                        };
-                        check_skill_agent(&fixture, spec, true, trials).await
-                    }
-                    None => Err(anyhow::anyhow!("evals vanished for '{name}'")),
-                }
-            } else {
-                check_skill_without_trials(root, &entry, &name, trials).await
-            };
-            match baseline {
-                Ok(BaselineTrials {
-                    outcome: baseline,
-                    counts,
-                    contaminated_at,
-                }) => {
-                    report.without_trials = counts;
-                    report.without_graded = baseline.graded;
-                    report.without_passed = baseline.passed;
-                    report.without_pass_rate = baseline.pass_rate;
-                    if let Some(locus) = contaminated_at {
-                        eprintln!(
-                            "warning: skill '{name}' baseline regenerated its guidance \
-                             at {locus} (SKILL.md/references reappeared during the \
-                             without-skill run); lift is not measurable and is reported as n/a"
-                        );
-                        report.lift_contaminated = true;
-                        report.lift_state = LiftState::Contaminated;
-                        report.lift_reason = Some(format!(
-                            "without-skill baseline regenerated its guidance at {locus}"
-                        ));
-                    } else {
-                        if let (Some(with), Some(without)) = (report.pass_rate, baseline.pass_rate)
-                        {
-                            report.lift = Some(with - without);
-                            report.lift_state = LiftState::Measured;
-                        } else {
-                            report.lift_reason = Some(if baseline.graded == 0 {
-                                "without-skill baseline graded zero assertions".to_owned()
-                            } else {
-                                "without-skill baseline pass rate unavailable".to_owned()
-                            });
-                        }
-                        let without_by_dim: std::collections::HashMap<_, _> = baseline
-                            .dims
-                            .into_iter()
-                            .map(|d| (d.dim, d.passed))
-                            .collect();
-                        // A dimension missing from the baseline graded nothing
-                        // there, so its baseline stays unmeasured (None).
-                        for dim in &mut report.dims {
-                            dim.without_passed = without_by_dim.get(&dim.dim).copied();
-                        }
-                    }
-                }
-                Err(err) => {
-                    eprintln!("warning: without-skill baseline for '{name}' failed: {err:#}");
-                    report.lift_state = LiftState::Invalid;
-                    report.lift_reason = Some(format!("without-skill baseline failed: {err:#}"));
-                }
-            }
+            super::lift::measure(
+                root,
+                &entry,
+                &name,
+                agent_spec.as_ref(),
+                trials,
+                &mut report,
+            )
+            .await?;
         }
+        report.task = Some(super::task::TaskReport::build(
+            &report.cases,
+            (!report.without_cases.is_empty()).then_some(report.without_cases.as_slice()),
+            trials,
+        ));
         finish_line(&mut report, mode);
 
         if format == Format::Json {

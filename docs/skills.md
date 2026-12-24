@@ -121,6 +121,48 @@ compatible with the existing corpus, and reported as `derived` rather than
 `declared`. `do-harness eval --format json` states the effective contract per
 skill under `fixture_inputs`.
 
+### Task-level success and pass@k
+
+An assertion rate answers how many checks passed, which is not the same
+question as whether the task was done: one failed functional check can hide
+behind dozens of passing nonfunctional ones. Every graded assertion is
+therefore **required** by default, and a fixture opts an assertion out — as a
+diagnostic — by naming it verbatim in the case's `optional_assertions` array.
+A case whose every assertion is optional is reported as ungraded, not as a
+success, and `--strict-fixtures` names it.
+
+Binary task success for one attempt is: the executor's own evidence is valid
+and every required assertion passed. `do-harness eval --format json` reports it
+additively under `task_success`, keyed by case, repeat and arm, next to the
+unchanged assertion fields:
+
+- `k` is the number of independent attempts pass@k is evaluated at
+  (`--trials`), and the per-arm block reports measured `attempts`, `successes`,
+  `failures`, `ungraded`, `missing`, `excluded` (with its reason), and the
+  success rate of each repeat under `per_trial`.
+- `pass_at_1` is the mean per-task success rate; `pass_at_k` is the mean of
+  `1 - C(n-c,k)/C(n,k)` over the tasks with `n >= k`. A suite that ran fewer
+  attempts than `k` reports it as unavailable (`null`) instead of extrapolating,
+  and repair cycles inside one trajectory are never counted as attempts.
+- `paired` reports the with-skill minus without-skill difference in percentage
+  points with a case-clustered 95% interval, the count of pairs, and every case
+  that could not be paired (`missing`, `unmeasured`, or an exclusion reason).
+  Repeated attempts of one case are one cluster, and a baseline that regenerated
+  the guidance it was stripped of invalidates its pair instead of being
+  compared.
+- `signals` counts failure diagnostics per bounded reason code (`timeout`,
+  `launch_failed`, `nonzero_exit`, `interrupted`, `invalid_evidence`,
+  `missing_evidence`, `assertion_mismatch`) with the attempts and distinct cases
+  behind each one against the arm's own totals. The signals overlap, so they are
+  never summed into a failure total, and no stdout, stderr or command text is
+  carried: one timeout on a ten-assertion case stays ten preserved assertion
+  failures, one timeout and zero independently observed mismatches.
+
+The text line carries the same numbers as `task=<successes>/<attempts>`,
+`pass@1=` and `pass@k=`, so a 0.90 assertion rate over a failed task is visible
+without opening the JSON. The blessed assertion floors keep their existing
+meaning and are never derived from task-level metrics.
+
 ## Shared safety skills and drift management
 
 Adopting repositories can import and pin shared safety skills—such as local context
