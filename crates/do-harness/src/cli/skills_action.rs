@@ -62,6 +62,11 @@ pub enum SkillsAction {
         /// purposes and leaving new rows empty for the author to fill.
         #[arg(long)]
         fix: bool,
+        /// Validate documented `do-harness` invocations against the compiled
+        /// Clap tree. Covers skill files, their referenced examples, and
+        /// reverse completeness for `docs/cli.md`.
+        #[arg(long)]
+        commands: bool,
         /// Output format.
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,

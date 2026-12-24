@@ -467,6 +467,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l fix -d 'Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill'
+complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l commands -d 'Validate documented `do-harness` invocations against the compiled Clap tree. Covers skill files, their referenced examples, and reverse completeness for `docs/cli.md`'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -l dry-run -d 'Dry run without side effects'
 complete -c do-harness -n "__fish_do_harness_using_subcommand skills; and __fish_seen_subcommand_from docs" -s h -l help -d 'Print help (see more with \'--help\')'

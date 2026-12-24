@@ -3721,6 +3721,7 @@ isolation.
 | Argument | Required | Default | Possible values | Description |
 | --- | --- | --- | --- | --- |
 | `--fix` | no | — | — | Rebuild the catalog table from skill frontmatter, keeping stated purposes and leaving new rows empty for the author to fill |
+| `--commands` | no | — | — | Validate documented `do-harness` invocations against the compiled Clap tree. Covers skill files, their referenced examples, and reverse completeness for `docs/cli.md` |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 <!-- END GENERATED: cli-contract skills docs -->
 Check that the skill guide and the skill tree still describe each other.
