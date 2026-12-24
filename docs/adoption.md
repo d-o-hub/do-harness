@@ -1014,6 +1014,32 @@ one. Repositories initialized before this scaffold can copy the script and
 runbook and add the block above. do-harness's own tag-triggered process is
 documented in `docs/releasing.md`.
 
+### Deriving the next version without the CLI
+
+A repository that wants the version-derivation half of the release automation
+without adopting the harness can copy
+[`scripts/release-derive.sh`](../scripts/release-derive.sh) from the do-harness
+checkout: it is the standalone port of `do-harness release next` and
+`do-harness release eligible` (#917 — the release automation must not require
+building the tool that implements it). It needs only `git`, `awk`, and `bash`,
+reads the same version sources this preflight does (`VERSION` first, then
+`Cargo.toml`'s `[workspace.package].version`, then its `[package].version`), and
+prints the same `key=value` or `--format json` report the CLI does:
+
+<!-- example: id=adoption_release_derive classification=illustrative reason="Standalone version derivation" -->
+```bash
+bash scripts/release-derive.sh next --format json        # the derived bump and next version
+bash scripts/release-derive.sh eligible 3 patch         # the batch threshold answer
+```
+
+Two edges are deliberate. A `do-harness.toml` with a `[release]` table is
+refused — that declaration is the CLI's contract, and the script does not
+guess at half of it. And the rename hold names do-harness's shipped surface:
+an adopting repository edits the `INTERNAL_ROOTS` and `SHIPPED_PREFIXES` lists
+at the top of its copy to name its own. Parity with the CLI is pinned by
+`crates/do-harness/tests/release_derive_script.rs`, so the copy stays a second
+rendering of one policy instead of drifting into a fork of it.
+
 ## Adoption contract matrix
 
 The harness enforces strict fail-closed contract rules across all supported packs (`rust`, `generic`, `node`, `web`, `python`, `go`):
