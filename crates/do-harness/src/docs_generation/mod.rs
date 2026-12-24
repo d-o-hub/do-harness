@@ -26,7 +26,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod command;
-mod contract;
+pub mod contract;
 mod init;
 mod markers;
 mod render;
@@ -35,4 +35,5 @@ mod sync;
 mod tests;
 
 pub use command::{SyncError, run};
+pub use contract::{ArgContract, CliContract, CommandContract, build};
 pub use init::{InitError, run as run_init};

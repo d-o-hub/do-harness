@@ -32,6 +32,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::catalog;
+use super::docs_commands;
 use super::docs_fix;
 use crate::report::Format;
 
@@ -81,6 +82,9 @@ pub struct Report {
     pub findings_count: usize,
     /// Whether this run rewrote the catalog table.
     pub fixed: bool,
+    /// Command-validation result, when `--commands` was passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commands: Option<docs_commands::CommandReport>,
 }
 
 /// The result of a `skills docs --fix` run.
@@ -115,7 +119,7 @@ impl std::error::Error for DocsError {}
 ///
 /// [`DocsError::Violation`] when the guide drifts from the tree, and
 /// [`DocsError::Usage`] when the guide or the skill tree cannot be trusted.
-pub fn run(root: &Path, fix: bool, format: Format) -> Result<(), DocsError> {
+pub fn run(root: &Path, fix: bool, commands: bool, format: Format) -> Result<(), DocsError> {
     if fix {
         let changed = docs_fix::fix_table(root)?;
         return match format {
@@ -135,7 +139,7 @@ pub fn run(root: &Path, fix: bool, format: Format) -> Result<(), DocsError> {
             }
         };
     }
-    let report = check(root)?;
+    let report = check(root, commands)?;
     match format {
         Format::Json => {
             let body = crate::report::json_pretty(&report)
@@ -146,21 +150,46 @@ pub fn run(root: &Path, fix: bool, format: Format) -> Result<(), DocsError> {
             for finding in &report.findings {
                 println!("FAIL: {}", finding.message);
             }
-            if report.findings.is_empty() {
+            if let Some(cmd_report) = &report.commands {
+                for finding in &cmd_report.findings {
+                    println!("FAIL: {finding}");
+                }
+                if !cmd_report.skipped.is_empty() {
+                    eprintln!(
+                        "skills docs: {} snippet(s) skipped (dynamic or illustrative)",
+                        cmd_report.skipped.len()
+                    );
+                }
+            }
+            if report.findings.is_empty()
+                && report
+                    .commands
+                    .as_ref()
+                    .is_none_or(|c| c.findings.is_empty())
+            {
+                let cmd_detail = report.commands.as_ref().map_or_else(String::new, |c| {
+                    format!(", {} command invocation(s) validated", c.checked)
+                });
                 println!(
-                    "skills docs OK: {SKILLS_DOC} matches {} skill(s), all documented paths exist",
+                    "skills docs OK: {SKILLS_DOC} matches {} skill(s), all documented paths exist{cmd_detail}",
                     report.skills
                 );
             }
         }
     }
-    if report.findings.is_empty() {
-        Ok(())
-    } else {
+    let has_findings = !report.findings.is_empty()
+        || report
+            .commands
+            .as_ref()
+            .is_some_and(|c| !c.findings.is_empty());
+    if has_findings {
+        let count =
+            report.findings_count + report.commands.as_ref().map_or(0, |c| c.findings.len());
         Err(DocsError::Violation(format!(
-            "{} skill documentation finding(s)",
-            report.findings_count
+            "{count} skill documentation finding(s)"
         )))
+    } else {
+        Ok(())
     }
 }
 
@@ -170,7 +199,7 @@ pub fn run(root: &Path, fix: bool, format: Format) -> Result<(), DocsError> {
 ///
 /// [`DocsError::Usage`] when the guide, the README, or the skill tree cannot be
 /// read, and [`DocsError::Violation`] when the tree holds no skill at all.
-pub fn check(root: &Path) -> Result<Report, DocsError> {
+pub fn check(root: &Path, commands: bool) -> Result<Report, DocsError> {
     let names = canonical_names(root)?;
     let guide = std::fs::read_to_string(root.join(SKILLS_DOC))
         .map_err(|error| DocsError::Usage(format!("cannot read {SKILLS_DOC}: {error}")))?;
@@ -183,11 +212,22 @@ pub fn check(root: &Path) -> Result<Report, DocsError> {
     readme_pointer(&readme, &mut findings);
     epic_citations(root, &mut findings);
 
+    let command_report = if commands {
+        Some(
+            docs_commands::check_commands(root, true).map_err(|error| match error {
+                docs_commands::CommandError::Usage(message) => DocsError::Usage(message),
+            })?,
+        )
+    } else {
+        None
+    };
+
     Ok(Report {
         skills: names.len(),
         findings_count: findings.len(),
         findings,
         fixed: false,
+        commands: command_report,
     })
 }
 

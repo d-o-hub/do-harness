@@ -16,6 +16,7 @@ use crate::report::Format;
 mod cache;
 pub mod catalog;
 pub mod docs;
+pub mod docs_commands;
 mod docs_fix;
 pub mod drift;
 pub mod suggest;
@@ -47,12 +48,14 @@ pub fn run(root: &Path, action: SkillsAction) -> Result<(), CliError> {
             strict,
             format,
         } => drift::run(root, manifest.as_deref(), strict, format),
-        SkillsAction::Docs { fix, format } => {
-            docs::run(root, fix, format).map_err(|error| match error {
-                docs::DocsError::Violation(message) => CliError::Verify(anyhow::anyhow!(message)),
-                docs::DocsError::Usage(message) => CliError::Usage(anyhow::anyhow!(message)),
-            })
-        }
+        SkillsAction::Docs {
+            fix,
+            commands,
+            format,
+        } => docs::run(root, fix, commands, format).map_err(|error| match error {
+            docs::DocsError::Violation(message) => CliError::Verify(anyhow::anyhow!(message)),
+            docs::DocsError::Usage(message) => CliError::Usage(anyhow::anyhow!(message)),
+        }),
     }
 }
 

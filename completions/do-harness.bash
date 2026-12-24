@@ -10285,7 +10285,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__skills__subcmd__docs)
-            opts="-q -h -V --fix --format --root --config --quiet --output --dry-run --help --version"
+            opts="-q -h -V --fix --commands --format --root --config --quiet --output --dry-run --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
