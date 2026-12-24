@@ -41,6 +41,7 @@ pub(super) fn default_fixture_version() -> u32 {
 /// grader-private `evals/` tree of any skill: reading the expectations would
 /// answer the task instead of measuring it.
 pub(super) fn input_policy(real_root: &Path, evals: &SkillEvals) -> Result<InputPolicy> {
+    validate_fixture(evals)?;
     let version = evals.fixture_version;
     if version < LEGACY_FIXTURE_VERSION {
         bail!(
@@ -87,6 +88,34 @@ pub(super) fn input_policy(real_root: &Path, evals: &SkillEvals) -> Result<Input
     }
     declared.sort();
     Ok(InputPolicy::Declared(declared))
+}
+
+/// Validates the fixture's task-level metadata.
+///
+/// The optional-assertion list is the only way an assertion stops deciding task
+/// success, so a name that does not match one of the case's graded assertions is
+/// a fixture defect: silently ignoring it would report a diagnostic assertion as
+/// required, or a required one as optional.
+pub(super) fn validate_fixture(evals: &SkillEvals) -> Result<()> {
+    for case in &evals.evals {
+        for optional in &case.optional_assertions {
+            if !case.assertions.iter().any(|spec| spec == optional) {
+                bail!(
+                    "case {} marks '{optional}' optional, but no assertion of that case reads \
+                     exactly that; name the assertion spec verbatim",
+                    case.id
+                );
+            }
+            if !crate::eval_assert::is_graded(optional) {
+                bail!(
+                    "case {} marks '{optional}' optional, but it is not a graded assertion; \
+                     unprefixed strings never count as assertions",
+                    case.id
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Validates one declared entry as a plain relative path inside the repository.
@@ -192,6 +221,17 @@ pub(super) fn fixture_diagnostics(evals: &SkillEvals, mode: AgentMode) -> Vec<St
             .any(|spec| crate::eval_assert::is_graded(spec))
         {
             out.push(format!("case {} has no graded assertions", case.id));
+        } else if !case
+            .assertions
+            .iter()
+            .any(|spec| crate::eval_assert::is_graded(spec) && case.requires(spec))
+        {
+            // A case whose every assertion is optional cannot be done or not
+            // done: the task-level report counts it as ungraded, not as a pass.
+            out.push(format!(
+                "case {} has no required assertion; its task success is ungraded",
+                case.id
+            ));
         }
         // A gotchas case exists to prove the wrong action was NOT taken, so it
         // must carry at least one negative assertion; a positive-only "gotchas"

@@ -24,6 +24,7 @@ use super::grading::{
     FixtureInputs, GateOutcome, GradeOutcome, SkillReport, check_skill_without, gate_and_parse,
     grade_skill, invalid_fixture, load_evals, report_from_outcome, skill_words,
 };
+use super::task::{Arm, Exclusion};
 use crate::eval_sandbox::Sandbox;
 use crate::eval_walk::run_walkthrough;
 
@@ -145,6 +146,7 @@ pub(super) async fn check_skill_trials(
         outcome.walk_secs = started.elapsed().as_secs_f64();
         for case in &mut outcome.cases {
             case.trial = Some(trial);
+            case.arm = Arm::WithSkill;
         }
         pooled.merge_case(outcome);
         counts.completed += 1;
@@ -195,6 +197,7 @@ pub(super) async fn check_skill_without_trials(
         let mut outcome = check_skill_without(sandbox.root(), entry, &suite).await?;
         for case in &mut outcome.cases {
             case.trial = Some(trial);
+            case.arm = Arm::WithoutSkill;
         }
         pooled.merge_case(outcome);
         if contaminated_at.is_none() && sandbox.guidance_present(name) {
@@ -204,6 +207,14 @@ pub(super) async fn check_skill_without_trials(
         drop(sandbox);
     }
 
+    if contaminated_at.is_some() {
+        // A baseline that regenerated the guidance it was stripped of is not a
+        // baseline: every one of its attempts is excluded with the reason, so no
+        // pair is formed from a copy of the payload under test (#805, #807).
+        for case in &mut pooled.cases {
+            case.exclusion = Some(Exclusion::Integrity);
+        }
+    }
     Ok(BaselineTrials {
         outcome: pooled,
         counts,

@@ -6,9 +6,10 @@ use anyhow::Result;
 use do_harness_types::EvalDim;
 
 use crate::eval_assert::AssertionGrade;
-use crate::eval_walk::WalkRun;
+use crate::eval_walk::{ExecStatus, WalkRun};
 
 use super::super::fixture::EvalKind;
+use super::super::task::{Arm, Exclusion};
 use super::{EvalCase, SkillEvals};
 
 /// Per-dimension tally within one grading pass.
@@ -22,6 +23,11 @@ pub(in crate::eval) struct DimOutcome {
 /// Verdict and grader reason for one graded assertion.
 #[derive(Debug, Clone, serde::Serialize)]
 pub(in crate::eval) struct AssertionOutcome {
+    /// Position of the assertion in the case, its stable identifier.
+    pub(in crate::eval) index: usize,
+    /// Whether the assertion is required for task success; optional assertions
+    /// are diagnostics and never decide the task outcome (#807).
+    pub(in crate::eval) required: bool,
     /// The assertion spec as written in the fixture.
     pub(in crate::eval) spec: String,
     /// Whether the assertion passed.
@@ -47,6 +53,28 @@ pub(in crate::eval) struct CaseOutcome {
     pub(in crate::eval) passed: u32,
     /// Per-assertion verdicts in fixture order.
     pub(in crate::eval) assertions: Vec<AssertionOutcome>,
+    /// Arm that produced this trial.
+    #[serde(default)]
+    pub(in crate::eval) arm: Arm,
+    /// Typed execution status of the trial that graded this case.
+    #[serde(default)]
+    pub(in crate::eval) status: ExecStatus,
+    /// Required assertions that graded.
+    pub(in crate::eval) required: u32,
+    /// Required assertions that passed.
+    pub(in crate::eval) required_passed: u32,
+    /// Optional diagnostic assertions that graded.
+    pub(in crate::eval) optional: u32,
+    /// Optional diagnostic assertions that passed.
+    pub(in crate::eval) optional_passed: u32,
+    /// Independently observed assertion mismatches.
+    ///
+    /// An executor that timed out failed every assertion synthetically, so it
+    /// contributes zero mismatches: one execution event, not N defects (#807).
+    pub(in crate::eval) mismatches: u32,
+    /// Why this trial is not eligible for the task denominators, when it is not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::eval) exclusion: Option<Exclusion>,
 }
 
 pub(in crate::eval) struct GradeOutcome {
@@ -121,6 +149,7 @@ pub(in crate::eval) fn single_case(evals: &SkillEvals, case: &EvalCase) -> Skill
 ///
 /// A failed executor ([`WalkRun::success`] false) fails every graded
 /// assertion with the executor's detail as the reason.
+#[allow(clippy::too_many_lines)]
 pub(in crate::eval) async fn grade_skill(
     evals: &SkillEvals,
     root: &Path,
@@ -135,17 +164,27 @@ pub(in crate::eval) async fn grade_skill(
     let mut dim_passed = [0u32; 5];
     let mut cases = Vec::new();
 
+    // An executor that already failed fails every assertion synthetically: the
+    // scoring contract is preserved, but those are one execution event and no
+    // independently observed assertion mismatch (#807).
+    let executor_failed = walk.present && !walk.success;
     for case in &evals.evals {
         let Some(slot) = EvalDim::all().iter().position(|d| *d == case.dim) else {
             continue;
         };
         let mut case_graded = 0u32;
         let mut case_passed = 0u32;
+        let mut case_required = 0u32;
+        let mut case_required_passed = 0u32;
+        let mut case_optional = 0u32;
+        let mut case_optional_passed = 0u32;
+        let mut case_mismatches = 0u32;
         let mut case_assertions = Vec::new();
-        for spec in &case.assertions {
+        for (index, spec) in case.assertions.iter().enumerate() {
             if !crate::eval_assert::is_graded(spec) {
                 continue;
             }
+            let required = case.requires(spec);
             if prompt.is_none() {
                 prompt = Some(case.prompt.clone());
                 expected_outcome = Some(case.expected_output.clone());
@@ -153,7 +192,12 @@ pub(in crate::eval) async fn grade_skill(
             graded += 1;
             case_graded += 1;
             dim_graded[slot] += 1;
-            let grade: AssertionGrade = if walk.present && !walk.success {
+            if required {
+                case_required += 1;
+            } else {
+                case_optional += 1;
+            }
+            let grade: AssertionGrade = if executor_failed {
                 let reason = walk
                     .detail
                     .clone()
@@ -169,8 +213,17 @@ pub(in crate::eval) async fn grade_skill(
                 passed += 1;
                 case_passed += 1;
                 dim_passed[slot] += 1;
+                if required {
+                    case_required_passed += 1;
+                } else {
+                    case_optional_passed += 1;
+                }
+            } else if !executor_failed {
+                case_mismatches += 1;
             }
             case_assertions.push(AssertionOutcome {
+                index,
+                required,
                 spec: spec.clone(),
                 passed: grade.passed,
                 reason: grade.reason,
@@ -185,6 +238,14 @@ pub(in crate::eval) async fn grade_skill(
                 graded: case_graded,
                 passed: case_passed,
                 assertions: case_assertions,
+                arm: Arm::WithSkill,
+                status: walk.status,
+                required: case_required,
+                required_passed: case_required_passed,
+                optional: case_optional,
+                optional_passed: case_optional_passed,
+                mismatches: case_mismatches,
+                exclusion: None,
             });
         }
     }

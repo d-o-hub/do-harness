@@ -8,6 +8,7 @@
 
 use do_harness_types::{EvalDim, EvalMode};
 
+use super::super::task::TaskReport;
 use super::super::trials::TrialCounts;
 use super::grade_outcome::CaseOutcome;
 
@@ -42,6 +43,14 @@ pub(in crate::eval) struct SkillReport {
     pub(in crate::eval) dims: Vec<DimReport>,
     /// Per-case detail backing the failure lines and the JSON `cases` array.
     pub(in crate::eval) cases: Vec<CaseOutcome>,
+    /// Per-case outcomes of the without-skill baseline.
+    ///
+    /// The aggregate baseline rate alone cannot answer a task-level question,
+    /// so the per-case outcomes are retained, not just their sums (#807).
+    pub(in crate::eval) without_cases: Vec<CaseOutcome>,
+    /// Task-level success and pass@k for both arms; assembled once the
+    /// baseline has run, `None` before that.
+    pub(in crate::eval) task: Option<TaskReport>,
     /// Words in the installed `SKILL.md` plus `references/`.
     pub(in crate::eval) skill_words: i64,
     /// Executor wall time in seconds (walkthrough or agent runs).
@@ -232,6 +241,8 @@ pub(in crate::eval) fn empty_report() -> SkillReport {
         without_passed: 0,
         dims: Vec::new(),
         cases: Vec::new(),
+        without_cases: Vec::new(),
+        task: None,
         skill_words: 0,
         walk_secs: 0.0,
         fixture_warnings: Vec::new(),
