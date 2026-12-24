@@ -24,7 +24,7 @@ use super::trials::TrialCounts;
 mod grade_outcome;
 mod report;
 
-pub(super) use grade_outcome::{GradeOutcome, grade_skill, single_case};
+pub(super) use grade_outcome::{CaseOutcome, GradeOutcome, grade_skill, single_case};
 pub(super) use report::{
     DimReport, FixtureInputs, FixtureState, LiftState, SkillReport, empty_report, lift_floor_miss,
     vacuous_miss,
@@ -65,6 +65,24 @@ pub(super) struct EvalCase {
     /// Dataset intent of this case; see [`EvalKind`].
     #[serde(default)]
     pub(super) kind: EvalKind,
+    /// Assertion specs that are optional diagnostics.
+    ///
+    /// Every assertion is required by default, and required assertions decide
+    /// binary task success. A fixture opts an assertion out explicitly here,
+    /// naming the spec verbatim, so an optional check can never be inferred
+    /// from its shape (#807).
+    #[serde(default)]
+    pub(super) optional_assertions: Vec<String>,
+}
+
+impl EvalCase {
+    /// Whether `spec` must pass for this case's task to count as succeeded.
+    pub(super) fn requires(&self, spec: &str) -> bool {
+        !self
+            .optional_assertions
+            .iter()
+            .any(|optional| optional == spec)
+    }
 }
 
 /// Result of the Tier-1 structure gate plus fixture parsing.
@@ -232,6 +250,8 @@ pub(super) fn report_from_outcome(
             })
             .collect(),
         cases: outcome.cases,
+        without_cases: Vec::new(),
+        task: None,
         skill_words: words,
         walk_secs: outcome.walk_secs,
         fixture_warnings,

@@ -23,6 +23,7 @@ macro_rules! diag {
 pub(super) use diag;
 
 mod agent;
+mod agent_capture;
 mod agent_isolation;
 mod agent_isolation_probe;
 mod agent_state;
@@ -31,9 +32,11 @@ mod drift;
 mod fixture;
 mod gate;
 mod grading;
+mod lift;
 mod opts;
 mod orchestrator;
 mod render;
+mod task;
 mod trials;
 
 pub use opts::EvalOpts;
