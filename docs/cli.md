@@ -3757,11 +3757,11 @@ judgement; names are mechanical.
 The report is `FAIL: <message>` per finding — each one naming the skill, the
 path, the entry-point line, or the plan line — and `skills docs OK: …` when the
 guide and the tree agree. `--format json` reports `skills`, `entry_points`,
-`findings`, `findings_count`, and `fixed`; `entry_points` is the count the link
-rule actually read, so a run that graded nothing is visible rather than
-implicit. Exit `0` for agreement, `1` for findings, and `2` on usage: an
-unreadable guide, an unreadable skill root, or an empty skill tree, which would
-make the comparison vacuous.
+`findings`, `findings_count`, and `fixed` (plus `commands` when `--commands` is
+passed); `entry_points` is the count the link rule actually read, so a run that
+graded nothing is visible rather than implicit. Exit `0` for agreement, `1` for
+findings, and `2` on usage: an unreadable guide, an unreadable skill root, or an
+empty skill tree, which would make the comparison vacuous.
 
 #### `skills refresh-validator`
 <!-- BEGIN GENERATED: cli-contract skills refresh-validator -->
