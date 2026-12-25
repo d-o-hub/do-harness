@@ -11,7 +11,10 @@
 //! 2. every repository-relative path the guide and the `README.md` `## Skills`
 //!    section name exists;
 //! 3. an epic plan cites a lessons file by *path*, never by an ordinal, and the
-//!    file it names exists under `.agents/skills/`.
+//!    file it names exists under `.agents/skills/`;
+//! 4. every relative Markdown link in a `.agents/skills/*/SKILL.md` entry point
+//!    resolves inside the checkout (#945), which the maintained-document gate
+//!    cannot see because it classifies the tree as fixture.
 //!
 //! The canonical name list comes from [`catalog::scan_read_only`], the same walk
 //! `skills suggest` and `skills drift` use, so the two gates cannot disagree
@@ -34,6 +37,7 @@ use serde::Serialize;
 use super::catalog;
 use super::docs_commands;
 use super::docs_fix;
+use super::entry_links;
 use crate::report::Format;
 
 /// The skill catalog guide, relative to the workspace root.
@@ -76,6 +80,8 @@ pub struct Finding {
 pub struct Report {
     /// How many canonical skills the tree holds.
     pub skills: usize,
+    /// How many of their `SKILL.md` entry points the link rule read.
+    pub entry_points: usize,
     /// The rejected claims, in check order.
     pub findings: Vec<Finding>,
     /// `findings.len()`, carried so a JSON reader needs no second pass.
@@ -171,8 +177,8 @@ pub fn run(root: &Path, fix: bool, commands: bool, format: Format) -> Result<(),
                     format!(", {} command invocation(s) validated", c.checked)
                 });
                 println!(
-                    "skills docs OK: {SKILLS_DOC} matches {} skill(s), all documented paths exist{cmd_detail}",
-                    report.skills
+                    "skills docs OK: {SKILLS_DOC} matches {} skill(s), all documented paths exist, {} entry point(s) link-clean{cmd_detail}",
+                    report.skills, report.entry_points
                 );
             }
         }
@@ -200,7 +206,8 @@ pub fn run(root: &Path, fix: bool, commands: bool, format: Format) -> Result<(),
 /// [`DocsError::Usage`] when the guide, the README, or the skill tree cannot be
 /// read, and [`DocsError::Violation`] when the tree holds no skill at all.
 pub fn check(root: &Path, commands: bool) -> Result<Report, DocsError> {
-    let names = canonical_names(root)?;
+    let skills = canonical_skills(root)?;
+    let names: Vec<String> = skills.iter().map(|skill| skill.name.clone()).collect();
     let guide = std::fs::read_to_string(root.join(SKILLS_DOC))
         .map_err(|error| DocsError::Usage(format!("cannot read {SKILLS_DOC}: {error}")))?;
     let readme = std::fs::read_to_string(root.join(README))
@@ -211,6 +218,12 @@ pub fn check(root: &Path, commands: bool) -> Result<Report, DocsError> {
     documented_paths(&guide, &readme, root, &mut findings);
     readme_pointer(&readme, &mut findings);
     epic_citations(root, &mut findings);
+    let entry_points: Vec<String> = skills.iter().map(|skill| skill.path.clone()).collect();
+    findings.extend(
+        entry_links::check(root, &entry_points)
+            .into_iter()
+            .map(|message| Finding { message }),
+    );
 
     let command_report = if commands {
         Some(
@@ -224,6 +237,7 @@ pub fn check(root: &Path, commands: bool) -> Result<Report, DocsError> {
 
     Ok(Report {
         skills: names.len(),
+        entry_points: skills.len(),
         findings_count: findings.len(),
         findings,
         fixed: false,
@@ -231,18 +245,20 @@ pub fn check(root: &Path, commands: bool) -> Result<Report, DocsError> {
     })
 }
 
-/// The canonical skill names, or a usage error when the tree is empty.
-pub(super) fn canonical_names(root: &Path) -> Result<Vec<String>, DocsError> {
+/// The canonical skills, or a usage error when the tree is empty.
+///
+/// Names and entry-point paths come from one walk, so the drift rules and the
+/// link rule cannot disagree about what the tree holds.
+pub(super) fn canonical_skills(root: &Path) -> Result<Vec<catalog::SkillMetadata>, DocsError> {
     let catalog = catalog::scan_read_only(root)
         .map_err(|error| DocsError::Usage(format!("cannot read the skill tree: {error}")))?;
-    let names: Vec<String> = catalog.skills.into_iter().map(|skill| skill.name).collect();
-    if names.is_empty() {
+    if catalog.skills.is_empty() {
         return Err(DocsError::Violation(format!(
             "no skills found under {}/ (empty catalog)",
             catalog::SKILL_ROOT.trim_end_matches('/')
         )));
     }
-    Ok(names)
+    Ok(catalog.skills)
 }
 
 /// Rules 1: the guide documents exactly the skills the tree holds.

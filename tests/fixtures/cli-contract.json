@@ -2093,7 +2093,7 @@
     },
     {
       "path": "skills docs",
-      "about": "Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table",
+      "about": "Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table",
       "usage": "do-harness skills docs [OPTIONS]",
       "aliases": [],
       "args": [

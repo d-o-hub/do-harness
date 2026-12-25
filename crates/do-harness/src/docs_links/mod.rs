@@ -7,6 +7,11 @@
 //! (`do-harness docs links`), the `docs-links` sensor is its gate, and
 //! [`check::check`] is the one implementation both use.
 //!
+//! [`target`] holds the destination resolution — external prefixes, path and
+//! fragment splitting, `.`/`..` normalization, root-escape detection — that the
+//! `skills docs` entry-point rule reuses, so a skill link and a maintained-document
+//! link cannot be resolved two different ways.
+//!
 //! Ported from `scripts/doc_tools/{inventory,markdown,links,github_slugger}.py`
 //! (#684). The Python modules remain only while `docs examples` and
 //! `docs impact` are still Python; nothing in this path needs an interpreter.
@@ -16,6 +21,7 @@ pub mod command;
 pub mod inventory;
 pub mod markdown;
 pub mod slugger;
+pub mod target;
 #[cfg(test)]
 mod tests;
 

@@ -201,9 +201,14 @@ tamper-evident skill inputs.
 `do-harness skills docs` keeps this page and the `README.md` Skills
 section honest without loading a single skill body: it compares frontmatter
 `name:` lines against the catalog table above, verifies every repo-relative
-path named here exists, and checks the README pointer. After adding,
-renaming, or removing a skill, run it with `--fix` (it rewrites only the
-table rows; new rows arrive with an empty purpose cell for you to fill —
-names are mechanical, purposes are judgment), then run it plain to confirm.
-The `skills-docs` sensor runs the plain check in CI, so drift fails the
-build instead of rotting silently.
+path named here exists, checks the README pointer, and resolves every relative
+Markdown link a skill's `SKILL.md` entry point writes. That last claim is why
+the command is also the gate for skill entry points: `docs/contracts.toml`
+classifies the skill tree as fixture, so the maintained-document link gate
+never reads a skill file, and a link one directory too shallow would otherwise
+pass every check. Only entry points are read; a skill's reference bodies stay
+unread. After adding, renaming, or removing a skill, run it with `--fix` (it
+rewrites only the table rows; new rows arrive with an empty purpose cell for
+you to fill — names are mechanical, purposes are judgment), then run it plain
+to confirm. The `skills-docs` sensor runs the plain check in CI, so drift fails
+the build instead of rotting silently.
