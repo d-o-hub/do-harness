@@ -1037,6 +1037,7 @@
         "disposition",
         "findings",
         "sweep",
+        "explain",
         "update-base"
       ],
       "invocable": false
@@ -1859,6 +1860,56 @@
             "owned-or-external-green"
           ],
           "help": "Who this sweep may merge: `owned` (default) or `owned-or-external-green`. Overrides `[pr] author_policy`",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "pr explain",
+      "about": "Explain one operation's effective repository rule, read-only and without any `gh` call: `merge` currently resolves `author_policy` only",
+      "usage": "do-harness pr explain [OPTIONS]",
+      "aliases": [],
+      "args": [
+        {
+          "id": "author_policy",
+          "kind": "option",
+          "short": null,
+          "long": "author-policy",
+          "value_names": [
+            "POLICY"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [
+            "owned",
+            "owned-or-external-green"
+          ],
+          "help": "Who `pr sweep` may merge: `owned` (default) or `owned-or-external-green`. Overrides `[pr] author_policy`",
           "index": null
         },
         {
