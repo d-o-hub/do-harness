@@ -210,11 +210,30 @@ class CorpusTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 corpus_mod.load_cases(root)
 
-    def test_protocol_sidecar_is_unpinned_placeholder(self):
+    def test_protocol_sidecar_is_pinned_from_pilot_data(self):
         protocol = load_protocol(PROTOCOL_FILE)
-        self.assertEqual(protocol["status"], "unpinned")
-        self.assertIsNone(protocol["thresholds"]["mwi_advantage_rate"])
-        self.assertIsNone(protocol["sample"]["min_complete_designs"])
+        self.assertEqual(protocol["status"], "pinned")
+        self.assertTrue(protocol["pinned_at"].strip())
+        self.assertTrue(protocol["pinned_from"].strip())
+        self.assertEqual(protocol["sample"]["min_complete_designs"], 6)
+        self.assertEqual(protocol["sample"]["repeated_runs_per_design_per_arm"], 2)
+        for key in ("mwi_advantage_rate", "false_positive_tolerance_per_design",
+                    "regression_tolerance_rate", "max_review_time_minutes",
+                    "max_usage_cost_usd"):
+            value = protocol["thresholds"][key]
+            self.assertIsInstance(value, (int, float))
+            self.assertFalse(isinstance(value, bool))
+        # A single impressive finding can never decide: with 6 complete
+        # designs, one advantaged design (1/6 = 0.167) stays below the MWI.
+        self.assertGreater(protocol["thresholds"]["mwi_advantage_rate"], 1 / 6)
+
+    def test_pinned_sidecar_with_no_held_out_records_yields_inconclusive(self):
+        protocol = load_protocol(PROTOCOL_FILE)
+        corpus = load_corpus(CORPUS_DIR)
+        report = aggregate([], corpus, protocol)
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertTrue(any("insufficient sample: 0/6" in reason
+                            for reason in report["decision_reasons"]))
 
 
 class RecordTests(unittest.TestCase):
@@ -388,8 +407,18 @@ class VerdictTests(unittest.TestCase):
 
     def test_inconclusive_unpinned_thresholds(self):
         records = six_design_records()
-        report = aggregate(records, self._corpus(),
-                           load_protocol(PROTOCOL_FILE))
+        protocol = json.loads(PROTOCOL_FILE.read_text(encoding="utf-8"))
+        protocol = copy.deepcopy(protocol)
+        protocol["status"] = "unpinned"
+        protocol.pop("pinned_at", None)
+        protocol.pop("pinned_from", None)
+        protocol["sample"]["repeated_runs_per_design_per_arm"] = None
+        protocol["sample"]["min_complete_designs"] = None
+        for key in ("mwi_advantage_rate", "false_positive_tolerance_per_design",
+                    "regression_tolerance_rate", "max_review_time_minutes",
+                    "max_usage_cost_usd"):
+            protocol["thresholds"][key] = None
+        report = aggregate(records, self._corpus(), protocol)
         self.assertEqual(report["verdict"], "INCONCLUSIVE")
         self.assertTrue(any("not pinned" in r
                             for r in report["decision_reasons"]))

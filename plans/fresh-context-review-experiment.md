@@ -1,8 +1,10 @@
 # Fresh-context review: opt-in pilot experiment (issue #498)
 
-Status: pilot complete — the deterministic suite passes continuously and one
-recorded live pass per fixture case exists below; effectiveness and
-adoption remain undecided (issue #499 owns that verdict).
+Status: pilot complete, decision protocol pinned (2026-12-24, from this
+record's feasibility data) — the deterministic suite passes continuously and
+one recorded live pass per fixture case exists below; the held-out paired
+effectiveness runs remain uncollected pending explicit opt-in, and adoption
+remains undecided (issue #499 owns that verdict).
 
 ## Purpose and hypothesis
 
@@ -432,14 +434,28 @@ before implementation, and then decide adoption.
 The [versioned decision protocol](fresh-context-review-decision-protocol.md)
 and its seven held-out designs are available. Running `aggregate` against an
 empty held-out record directory on 2026-11-28 produced `INCONCLUSIVE` with zero
-complete designs. The threshold state is `unpinned`, and neither arm has a
-held-out observation.
+complete designs. At that checkpoint the threshold state was `unpinned`, and
+neither arm had a held-out observation.
 
 The pilot's two live records contain review durations of 199.491 and 43.046
 seconds and negative parent-marker probes. They contain no observed usage cost
 and no paired baseline. Use them as feasibility observations. Apply the
 decision protocol once the cost and isolation evidence to pin the thresholds
 is available. Adoption remains undecided at this checkpoint.
+
+### Threshold pin (2026-12-24)
+
+`protocol.json` is now `status: "pinned"` (`pinned_at`
+2026-12-24T18:07:36Z, `pinned_from` this record's live data). Review-time and
+false-positive thresholds derive from the pilot observations above; the
+repeated-run count, minimum complete designs, and MWI follow the predeclared
+pairing rules and the #458 minimum-effect precedent; the per-session usage cap
+and the regression tolerance are declared bounds because the pilot recorded
+no usage cost and ran no implementation arm. Section 9 of the decision
+protocol records each value's provenance. The pin precedes any held-out run;
+collecting those runs remains explicit opt-in external-agent work, and
+`aggregate` yields `INCONCLUSIVE` (`insufficient sample: 0/6`) until they
+land.
 
 ## Acceptance mapping
 
