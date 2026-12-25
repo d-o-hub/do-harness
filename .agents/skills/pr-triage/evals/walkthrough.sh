@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # pr-triage walkthrough: exercises the deterministic skill scripts against a
 # fake gh and a local git repo. Proves merge ordering, no-effect detection,
-# check classification, thread listing/resolution, state upsert/clear, and the
-# harness `pr no-effect` command. Leaves graded residue under the sandbox root.
+# check classification, thread listing/resolution, state upsert/clear, the
+# harness `pr no-effect` command, and the caller check for a renamed public
+# export. Leaves graded residue under the sandbox root.
 set -euo pipefail
 
 root="${DO_HARNESS_ROOT:?DO_HARNESS_ROOT required}"
@@ -658,6 +659,15 @@ FAKE_ROUTER_MODE=docs-cheap DO_HARNESS_BIN="$DO_HARNESS_BIN" \
 route no_effect docs-cheap empty
 zero_calls=$(wc -l < "$router_counter" | tr -d ' ')
 printf 'provider_calls=%s\n' "$zero_calls" > "$root/route_zero_calls.txt"
+
+# 5h. Caller check: the review contract's caller evidence for a renamed public
+# export, taken from the reviewed base and head commit ids while the base is
+# checked out and unrelated local edits sit in the working tree. The scenario
+# proves the stale consumer is found without touching the tree, that a corrected
+# import, an unrelated same-name export and an alias keep the finding away, and
+# that a missing object, a capped result set and a moved head are reported as
+# coverage limitations rather than compatibility.
+bash "$grader/evals/callers_scenario.sh" "$root" "$skill"
 
 git switch -q main
 cd "$root"

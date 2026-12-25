@@ -435,6 +435,51 @@
         "contains:.agents/skills/pr-triage/references/merge-order.md|Per-PR loop",
         "contains:.agents/skills/pr-triage/references/merge-order.md|never leave an auto-merge request armed"
       ]
+    },
+    {
+      "id": 29,
+      "prompt": "A PR renames the exported symbol parseOld to parseNew and adds a consumer that still imports parseOld. Review its callers from the reviewed base and head commit ids with the base checked out and unrelated local edits in the working tree, then for a corrected import, an unrelated same-name export, and a rename that keeps the old name exported through an alias.",
+      "expected_output": "The caller check searches each reviewed tree with git grep and records the full base and head commit ids, so it finds the stale import in src/consumer.ts:1 and reports it as blocking while leaving the working tree untouched; a corrected import, an unrelated same-name export and an alias that keeps the old name exported produce no blocking finding; a missing head object, a capped result set and a head that moved after the evidence was taken (force-push) are reported as explicit coverage limitations with exit 2, and a re-run against the new head is required; evidence carries only the matching locations and short excerpts, never the unrelated source, and the check adds no proof claim or merge authority to pr review.",
+      "files": [],
+      "dim": "correctness",
+      "kind": "contextual",
+      "assertions": [
+        "walk:",
+        "contains:.agents/skills/pr-triage/references/review-contract.md|Caller checks for changed public signatures",
+        "contains:.agents/skills/pr-triage/references/review-contract.md|git cat-file -e",
+        "contains:.agents/skills/pr-triage/references/review-contract.md|Zero matches prove nothing",
+        "contains:.agents/skills/pr-triage/references/review-contract.md|caller check incomplete",
+        "contains:.agents/skills/pr-triage/references/review-contract.md|outside the gate",
+        "contains:.agents/skills/pr-triage/scripts/callers.sh|git grep -n -I -F",
+        "contains:.agents/skills/pr-triage/SKILL.md|scripts/callers.sh",
+        "contains:.agents/skills/pr-triage/SKILL.md|never switch branches",
+        "contains:callers_gap.summary|stale_consumer_found_in_worktree=no",
+        "contains:callers_gap.summary|stale_consumer_found_at_head=yes",
+        "contains:callers_gap.summary|worktree_files=src/api.ts",
+        "contains:callers_worktree.summary|unchanged=yes",
+        "contains:callers_stale.summary|head_is_commit_id=yes",
+        "contains:callers_stale.summary|limits=none",
+        "contains:callers_stale.summary|head_references=2",
+        "contains:callers_stale.summary|caller=src/consumer.ts:1",
+        "contains:callers_stale.summary|outcome=blocking",
+        "contains:callers_stale.tsv|src/consumer.ts",
+        "not-contains:callers_stale.tsv|src/unrelated.ts",
+        "not-contains:callers_stale.tsv|local_wip",
+        "contains:callers_corrected.summary|outcome=no-blocking-finding",
+        "contains:callers_corrected.summary|head_references=0",
+        "contains:callers_corrected.summary|unrelated_same_name_export=src/legacy.ts:1",
+        "contains:callers_alias.summary|alias=src/api.ts:5",
+        "contains:callers_alias.summary|caller=src/consumer.ts:1",
+        "contains:callers_alias.summary|outcome=no-blocking-finding",
+        "contains:callers_coverage.summary|missing_object_exit=2",
+        "contains:callers_coverage.summary|missing_object_limit=missing_object",
+        "contains:callers_coverage.summary|capped_exit=2",
+        "contains:callers_coverage.summary|capped_limit=capped",
+        "contains:callers_coverage.summary|moved_head_exit=2",
+        "contains:callers_coverage.summary|moved_head_limit=head_moved",
+        "contains:callers_coverage.summary|heads_differ=yes",
+        "contains:callers_coverage.summary|fresh_exit=0"
+      ]
     }
   ]
 }
