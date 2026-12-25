@@ -8,6 +8,8 @@
 //! and the first divergence would be a link one gate reports and the other
 //! passes.
 
+use std::path::Path;
+
 /// Schemes and prefixes that name something outside the checkout.
 const NETWORK_PREFIXES: [&str; 7] = [
     "http://", "https://", "mailto:", "tel:", "ftp://", "data:", "//",
@@ -85,4 +87,17 @@ pub fn normalize_join(base: &str, path: &str) -> String {
 /// True when a lexically normalized relative path leaves the root.
 pub fn escapes_root(rel: &str) -> bool {
     rel == ".." || rel.starts_with("../")
+}
+
+/// Whether `rel`, resolved from `root`, still names something inside `root`.
+///
+/// A path that exists is judged by its canonical form, so a symlink pointing
+/// out of the checkout is refused rather than followed; a path that does not
+/// exist can only be judged lexically, which is where [`escapes_root`] applies.
+pub fn stays_inside(root: &Path, rel: &str) -> bool {
+    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    match std::fs::canonicalize(root.join(rel)) {
+        Ok(target) => target.starts_with(&root),
+        Err(_) => !escapes_root(rel),
+    }
 }

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use super::inventory::{self, Document, Inventory, InventoryError};
 use super::markdown::{self, MarkdownDocument};
-use super::target::{decode, escapes_root, is_external, normalize_join, parent, split_target};
+use super::target::{decode, is_external, normalize_join, parent, split_target, stays_inside};
 
 /// What a run found.
 #[derive(Debug, Default)]
@@ -156,13 +156,7 @@ impl Checker {
         }
         let source_dir = parent(source);
         let target_rel = normalize_join(&source_dir, &path);
-        let root = std::fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
-        let target = std::fs::canonicalize(self.root.join(&target_rel));
-        let inside = match &target {
-            Ok(target) => target.starts_with(&root),
-            Err(_) => !escapes_root(&target_rel),
-        };
-        if !inside {
+        if !stays_inside(&self.root, &target_rel) {
             self.report.errors.push(format!(
                 "{source}:{}: link target '{path}' escapes the repository root",
                 link.line

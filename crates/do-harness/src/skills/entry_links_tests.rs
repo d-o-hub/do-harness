@@ -136,6 +136,25 @@ fn a_path_escaping_the_checkout_is_reported_without_touching_it() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_symlink_escaping_the_checkout_is_reported_rather_than_followed() {
+    let outside = scratch();
+    std::fs::write(outside.path().join("secret.md"), "# Secret\n").unwrap();
+    let dir = scratch();
+    let root = dir.path();
+    let source = entry_point(root, "harness", "# Harness\n\nSee [leak](leak.md).\n");
+    let harness = root.join(".agents/skills/harness");
+    std::os::unix::fs::symlink(outside.path().join("secret.md"), harness.join("leak.md")).unwrap();
+    let findings = check(root, std::slice::from_ref(&source));
+    assert_eq!(
+        findings,
+        vec![format!(
+            "{source}:3: link target 'leak.md' escapes the repository root"
+        )]
+    );
+}
+
 #[test]
 fn external_and_site_absolute_destinations_are_skipped() {
     let dir = scratch();

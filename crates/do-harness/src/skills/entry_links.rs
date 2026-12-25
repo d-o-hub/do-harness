@@ -57,7 +57,7 @@ fn check_link(
         return;
     }
     let resolved = target::normalize_join(base, &path);
-    if target::escapes_root(&resolved) {
+    if !target::stays_inside(root, &resolved) {
         findings.push(format!(
             "{source}:{}: link target '{path}' escapes the repository root",
             link.line
