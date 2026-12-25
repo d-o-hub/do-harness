@@ -26,11 +26,14 @@ work** that:
 2. requires real paired model runs (baseline vs. treatment) that are never
    launched from sensors, CI, or any default gate.
 
-Until #498 lands and the pilot feasibility data pins every numeric threshold
-in `protocol.json` (`status: "pinned"`), the committed protocol state is
-`unpinned` and the decision machinery always yields `INCONCLUSIVE`. This
-document's thresholds are placeholders explicitly marked **to be pinned from
-the #498 pilot data before held-out runs**.
+The #498 pilot landed and its feasibility data pinned every numeric threshold
+in `protocol.json` (`status: "pinned"`, `pinned_at` 2026-12-24T18:07:36Z,
+`pinned_from` the pilot live records in
+`plans/fresh-context-review-experiment.md`); the pin precedes any held-out
+run, and section 9 records each value's provenance (pilot-derived or declared
+bound). Held-out effectiveness runs remain **explicit opt-in external-agent
+work**: until they are collected, the decision machinery yields
+`INCONCLUSIVE` by the pinned `insufficient sample` rule.
 Reporting and usage provenance reuse the #458 runner contract
 (`scripts/workflow_benchmark/runner.py`): the same `token_cost`,
 `currency_cost`, `context_bytes`, `adapter_model`, and `usage_reason` labels
@@ -87,7 +90,8 @@ Selection rules:
   review from #498 before implementation.
 - Run order is counterbalanced per pair (`order_in_pair`), and no findings or
   modifications are carried across arms.
-- Repetition: `repeated_runs_per_design_per_arm` (placeholder, unpinned).
+- Repetition: `repeated_runs_per_design_per_arm` — pinned at **2** so every
+  design runs both `order_in_pair` slots.
   Repeated runs of one design are measurement repeats, **not** independent
   design cases; the distinct design is the sampling unit for all
   uncertainty statements.
@@ -131,22 +135,44 @@ silently dropped.
   caps, or infrastructure failure; partial runs are retained and reported,
   and the verdict falls to `INCONCLUSIVE` when the fixed sample is not met.
 
-## 9. Primary outcome and numeric thresholds (placeholders)
+## 9. Primary outcome and numeric thresholds (pinned 2026-12-24)
 
 - **Primary outcome:** the count of designs where the treatment arm
   confirms at least one material defect that the paired baseline did not
   find (`new_beyond_baseline`), divided by the number of complete designs
   (advantage rate).
 - **Minimum practically worthwhile improvement** (`mwi_advantage_rate`):
-  *to be pinned from #498 pilot data before held-out runs* — placeholder
-  `null` in `protocol.json`.
-- **False-positive/regression tolerance**
-  (`false_positive_tolerance_per_design`,
-  `regression_tolerance_rate`): *to be pinned from #498 pilot data before
-  held-out runs* — placeholders `null`.
-- **Maximum review time** (`max_review_time_minutes`) and **maximum usage
-  cost** (`max_usage_cost_usd`): *to be pinned from #498 pilot data before
-  held-out runs* — placeholders `null`.
+  **0.2** — the #458 minimum-effect precedent. With the pinned
+  `min_complete_designs` of 6, a GO demands at least 2 advantaged designs
+  (2/6 = 0.333 ≥ 0.2 with a Wilson lower bound above 0; 1/6 = 0.167
+  fails), so a single impressive finding can never decide.
+- **False-positive tolerance**
+  (`false_positive_tolerance_per_design`): **0.5** — the pilot sound-design
+  review raised zero findings; the pinned budget allows 0.5 false
+  positives per complete design on average (3 total across 6).
+- **Regression tolerance** (`regression_tolerance_rate`): **0.05** — a
+  declared bound; the pilot ran no implementation arm, so no
+  pilot-derived value exists.
+- **Maximum review time** (`max_review_time_minutes`): **5.0** — the frozen
+  per-review timeout limit (300 s); the pilot's slowest live review was
+  199.5 s (3.3 min), about two thirds of the cap.
+- **Maximum usage cost** (`max_usage_cost_usd`): **2.0 per session** — a
+  declared bound; the pilot recorded no model usage (stub mode), so the
+  cap is an explicit budget bound, not a pilot-derived value, and missing
+  pilot cost stays unavailable, never zero.
+- **Repeated runs** (`repeated_runs_per_design_per_arm`): **2** — one live
+  pass per fixture case completed in the pilot; two repeats per arm let
+  every design run both `order_in_pair` slots, as the counterbalancing
+  rule requires.
+- **Minimum complete designs** (`min_complete_designs`): **6** — all three
+  risk classes flawed+sound, allowing one incomplete case of the seven;
+  the low-risk control is the seventh case.
+
+Every value above was pinned before any held-out effectiveness result was
+collected, from `plans/fresh-context-review-experiment.md` (#498 pilot live
+records) where pilot data exists and as an explicit declared bound where it
+does not. No numeric threshold in this section may be adjusted after
+results are collected.
 
 ## 10. Versioned finding rubric
 

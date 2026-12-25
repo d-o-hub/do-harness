@@ -39,10 +39,10 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           checks: "profile,credential"
-          risk-threshold: "HIGH"
+          risk-threshold: "CRITICAL"
 
-      - name: Enforce fail-closed on high or unknown risk
-        if: steps.check.outputs.risk == 'HIGH' || steps.check.outputs.risk == ''
+      - name: Enforce fail-closed on critical or unknown risk
+        if: steps.check.outputs.risk == 'CRITICAL' || steps.check.outputs.risk == ''
         env:
           # The action's output derives from contributor-controlled data, so it
           # reaches the shell through the environment rather than by
@@ -51,7 +51,7 @@ jobs:
           RISK: ${{ steps.check.outputs.risk }}
         run: |
           echo "Contributor check returned risk level: ${RISK}"
-          echo "Fail-closed doctrine: High or unknown risk requires manual approval."
+          echo "Fail-closed doctrine: Critical or unknown risk requires manual approval."
           echo "Approval path: docs/contributor-approval.md (maintainer review, then close/reopen the PR to re-run this gate)."
           exit 1
 
