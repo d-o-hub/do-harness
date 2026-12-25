@@ -173,6 +173,10 @@ pub fn run(root: &Path, action: PrAction, dry_run: bool) -> Result<(), CliError>
                 format,
             },
         ),
+        PrAction::Explain {
+            author_policy,
+            format,
+        } => super::explain::run(root, author_policy, format),
         PrAction::UpdateBase {
             pr,
             execute,

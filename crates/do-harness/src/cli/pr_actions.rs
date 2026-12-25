@@ -185,6 +185,17 @@ pub enum PrAction {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
+    /// Explain one operation's effective repository rule, read-only and without
+    /// any `gh` call: `merge` currently resolves `author_policy` only.
+    Explain {
+        /// Who `pr sweep` may merge: `owned` (default) or
+        /// `owned-or-external-green`. Overrides `[pr] author_policy`.
+        #[arg(long, value_name = "POLICY")]
+        author_policy: Option<crate::pr::author_policy::AuthorPolicy>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
     /// Update a pull request's branch to the latest base without overwriting
     /// author work (default is read-only; `--execute` acts only on an
     /// authorized own/known-bot head).
