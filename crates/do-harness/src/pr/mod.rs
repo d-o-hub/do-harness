@@ -15,6 +15,7 @@ pub mod checks_policy;
 pub mod command;
 pub mod conversations;
 pub mod diff;
+pub mod explain;
 pub mod fetch;
 pub mod findings;
 pub mod gh;
