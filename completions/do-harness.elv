@@ -316,6 +316,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand disposition 'Record a structured disposition for a review, thread, comment, or finding'
             cand findings 'Collect and classify findings (annotations, code scanning, artifacts) and track issues'
             cand sweep 'Orchestrate a deterministic, sequential PR sweep (read-only by default)'
+            cand explain 'Explain one operation''s effective repository rule, read-only and without any `gh` call: `merge` currently resolves `author_policy` only'
             cand update-base 'Update a pull request''s branch to the latest base without overwriting author work (default is read-only; `--execute` acts only on an authorized own/known-bot head)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -490,6 +491,20 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand -V 'Print version'
             cand --version 'Print version'
         }
+        &'do-harness;pr;explain'= {
+            cand --author-policy 'Who `pr sweep` may merge: `owned` (default) or `owned-or-external-green`. Overrides `[pr] author_policy`'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;pr;update-base'= {
             cand --format 'Output format'
             cand --root 'Workspace root override (default: walk up from cwd)'
@@ -514,6 +529,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand disposition 'Record a structured disposition for a review, thread, comment, or finding'
             cand findings 'Collect and classify findings (annotations, code scanning, artifacts) and track issues'
             cand sweep 'Orchestrate a deterministic, sequential PR sweep (read-only by default)'
+            cand explain 'Explain one operation''s effective repository rule, read-only and without any `gh` call: `merge` currently resolves `author_policy` only'
             cand update-base 'Update a pull request''s branch to the latest base without overwriting author work (default is read-only; `--execute` acts only on an authorized own/known-bot head)'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -534,6 +550,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;pr;help;findings'= {
         }
         &'do-harness;pr;help;sweep'= {
+        }
+        &'do-harness;pr;help;explain'= {
         }
         &'do-harness;pr;help;update-base'= {
         }
@@ -2647,6 +2665,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand disposition 'Record a structured disposition for a review, thread, comment, or finding'
             cand findings 'Collect and classify findings (annotations, code scanning, artifacts) and track issues'
             cand sweep 'Orchestrate a deterministic, sequential PR sweep (read-only by default)'
+            cand explain 'Explain one operation''s effective repository rule, read-only and without any `gh` call: `merge` currently resolves `author_policy` only'
             cand update-base 'Update a pull request''s branch to the latest base without overwriting author work (default is read-only; `--execute` acts only on an authorized own/known-bot head)'
         }
         &'do-harness;help;pr;no-effect'= {
@@ -2666,6 +2685,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;pr;findings'= {
         }
         &'do-harness;help;pr;sweep'= {
+        }
+        &'do-harness;help;pr;explain'= {
         }
         &'do-harness;help;pr;update-base'= {
         }

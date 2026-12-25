@@ -529,6 +529,24 @@ json\:"Machine-readable JSON output"))' \
 '--version[Print version]' \
 && ret=0
 ;;
+(explain)
+_arguments "${_arguments_options[@]}" : \
+'--author-policy=[Who \`pr sweep\` may merge\: \`owned\` (default) or \`owned-or-external-green\`. Overrides \`\[pr\] author_policy\`]:POLICY:((owned\:"Only own/bot/admin-authored pull requests (the default)"
+owned-or-external-green\:"Also an external author'\''s pull request, but only when it is fully green"))' \
+'--format=[Output format]:FORMAT:((text\:"Human-readable text output"
+json\:"Machine-readable JSON output"))' \
+'--root=[Workspace root override (default\: walk up from cwd)]:DIR:_files -/' \
+'--config=[Explicit path to do-harness.toml]:FILE:_files' \
+'--output=[Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)]:FILE:_files' \
+'-q[Suppress PASS/WARN verdict lines and the success footer]' \
+'--quiet[Suppress PASS/WARN verdict lines and the success footer]' \
+'--dry-run[Dry run without side effects]' \
+'-h[Print help (see more with '\''--help'\'')]' \
+'--help[Print help (see more with '\''--help'\'')]' \
+'-V[Print version]' \
+'--version[Print version]' \
+&& ret=0
+;;
 (update-base)
 _arguments "${_arguments_options[@]}" : \
 '--format=[Output format]:FORMAT:((text\:"Human-readable text output"
@@ -592,6 +610,10 @@ _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
 (sweep)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(explain)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
@@ -3545,6 +3567,10 @@ _arguments "${_arguments_options[@]}" : \
 _arguments "${_arguments_options[@]}" : \
 && ret=0
 ;;
+(explain)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
 (update-base)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -5026,6 +5052,7 @@ _do-harness__subcmd__help__subcmd__pr_commands() {
 'disposition:Record a structured disposition for a review, thread, comment, or finding' \
 'findings:Collect and classify findings (annotations, code scanning, artifacts) and track issues' \
 'sweep:Orchestrate a deterministic, sequential PR sweep (read-only by default)' \
+'explain:Explain one operation'\''s effective repository rule, read-only and without any \`gh\` call\: \`merge\` currently resolves \`author_policy\` only' \
 'update-base:Update a pull request'\''s branch to the latest base without overwriting author work (default is read-only; \`--execute\` acts only on an authorized own/known-bot head)' \
     )
     _describe -t commands 'do-harness help pr commands' commands "$@"
@@ -5044,6 +5071,11 @@ _do-harness__subcmd__help__subcmd__pr__subcmd__checks_commands() {
 _do-harness__subcmd__help__subcmd__pr__subcmd__disposition_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness help pr disposition commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__help__subcmd__pr__subcmd__explain_commands] )) ||
+_do-harness__subcmd__help__subcmd__pr__subcmd__explain_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness help pr explain commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__help__subcmd__pr__subcmd__findings_commands] )) ||
 _do-harness__subcmd__help__subcmd__pr__subcmd__findings_commands() {
@@ -5796,6 +5828,7 @@ _do-harness__subcmd__pr_commands() {
 'disposition:Record a structured disposition for a review, thread, comment, or finding' \
 'findings:Collect and classify findings (annotations, code scanning, artifacts) and track issues' \
 'sweep:Orchestrate a deterministic, sequential PR sweep (read-only by default)' \
+'explain:Explain one operation'\''s effective repository rule, read-only and without any \`gh\` call\: \`merge\` currently resolves \`author_policy\` only' \
 'update-base:Update a pull request'\''s branch to the latest base without overwriting author work (default is read-only; \`--execute\` acts only on an authorized own/known-bot head)' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -5816,6 +5849,11 @@ _do-harness__subcmd__pr__subcmd__disposition_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness pr disposition commands' commands "$@"
 }
+(( $+functions[_do-harness__subcmd__pr__subcmd__explain_commands] )) ||
+_do-harness__subcmd__pr__subcmd__explain_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness pr explain commands' commands "$@"
+}
 (( $+functions[_do-harness__subcmd__pr__subcmd__findings_commands] )) ||
 _do-harness__subcmd__pr__subcmd__findings_commands() {
     local commands; commands=()
@@ -5833,6 +5871,7 @@ _do-harness__subcmd__pr__subcmd__help_commands() {
 'disposition:Record a structured disposition for a review, thread, comment, or finding' \
 'findings:Collect and classify findings (annotations, code scanning, artifacts) and track issues' \
 'sweep:Orchestrate a deterministic, sequential PR sweep (read-only by default)' \
+'explain:Explain one operation'\''s effective repository rule, read-only and without any \`gh\` call\: \`merge\` currently resolves \`author_policy\` only' \
 'update-base:Update a pull request'\''s branch to the latest base without overwriting author work (default is read-only; \`--execute\` acts only on an authorized own/known-bot head)' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -5852,6 +5891,11 @@ _do-harness__subcmd__pr__subcmd__help__subcmd__checks_commands() {
 _do-harness__subcmd__pr__subcmd__help__subcmd__disposition_commands() {
     local commands; commands=()
     _describe -t commands 'do-harness pr help disposition commands' commands "$@"
+}
+(( $+functions[_do-harness__subcmd__pr__subcmd__help__subcmd__explain_commands] )) ||
+_do-harness__subcmd__pr__subcmd__help__subcmd__explain_commands() {
+    local commands; commands=()
+    _describe -t commands 'do-harness pr help explain commands' commands "$@"
 }
 (( $+functions[_do-harness__subcmd__pr__subcmd__help__subcmd__findings_commands] )) ||
 _do-harness__subcmd__pr__subcmd__help__subcmd__findings_commands() {

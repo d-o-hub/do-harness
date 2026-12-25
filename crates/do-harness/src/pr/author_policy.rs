@@ -32,6 +32,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::pr::sweep::step::Owner;
 
+/// The configuration file the `[pr]` table lives in.
+pub const CONFIG_FILE: &str = "do-harness.toml";
+
 /// The `[pr]` table of `do-harness.toml`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -82,21 +85,110 @@ impl AuthorPolicy {
     }
 }
 
-/// The policy the requested [`AuthorPolicy`] resolves to.
+/// Where the effective [`AuthorPolicy`] came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PolicySource {
+    /// The `--author-policy` flag of this invocation.
+    Flag,
+    /// The `[pr] author_policy` key of `do-harness.toml`.
+    Repository,
+    /// The compiled-in default, because neither the flag nor the file set it.
+    Default,
+}
+
+impl PolicySource {
+    /// The stable token recorded in a report.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Flag => "flag",
+            Self::Repository => "repository",
+            Self::Default => "default",
+        }
+    }
+}
+
+/// The effective policy and the source that established it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resolved {
+    /// The policy every merge gate must apply.
+    pub policy: AuthorPolicy,
+    /// Which input established it, so a report can say *why* it wins.
+    pub source: PolicySource,
+}
+
+/// The policy the requested [`AuthorPolicy`] resolves to, and its source.
 ///
 /// Precedence is flag, then repository configuration, then the compiled-in
 /// default, so an invocation can narrow or widen what the repository declared
-/// without editing a file — and a repository can set the default once.
+/// without editing a file — and a repository can set the default once. This is
+/// the one resolution: `pr sweep` executes it and `pr explain` reports it, so a
+/// explanation cannot describe a rule the sweep does not apply.
 ///
 /// # Errors
 ///
 /// Returns an error when `do-harness.toml` exists but cannot be read or parsed;
 /// a malformed value is never silently replaced by the default.
-pub fn resolve(root: &Path, flag: Option<AuthorPolicy>) -> Result<AuthorPolicy> {
+pub fn resolve_with_source(root: &Path, flag: Option<AuthorPolicy>) -> Result<Resolved> {
     if let Some(policy) = flag {
-        return Ok(policy);
+        return Ok(Resolved {
+            policy,
+            source: PolicySource::Flag,
+        });
     }
-    Ok(crate::config::load_sync(root)?.pr.author_policy)
+    let config = crate::config::load_sync(root)?;
+    let source = if declared_token(root).is_some() {
+        PolicySource::Repository
+    } else {
+        PolicySource::Default
+    };
+    Ok(Resolved {
+        policy: config.pr.author_policy,
+        source,
+    })
+}
+
+/// The declared policy, validated, or `None` when the file declares none.
+///
+/// Validation here never depends on a flag, so an explanation can report a
+/// repository setting a flag would skip — the case a bare early return cannot
+/// describe. Execution keeps the flag-first precedence from #519, where a broken
+/// file must not block a deliberately narrow invocation.
+///
+/// # Errors
+///
+/// As [`resolve_with_source`].
+pub fn declared_policy(root: &Path) -> Result<Option<AuthorPolicy>> {
+    if declared_token(root).is_none() {
+        return Ok(None);
+    }
+    Ok(Some(crate::config::load_sync(root)?.pr.author_policy))
+}
+
+/// The `[pr] author_policy` token the configuration file declares, if any.
+///
+/// Read from the raw document because the typed load cannot distinguish
+/// "declared as the default" from "absent", and a report that cannot tell those
+/// apart would attribute a default to the repository. This only ever *names* a
+/// value; [`declared_policy`] is what decides whether it is valid.
+pub fn declared_token(root: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(root.join(CONFIG_FILE)).ok()?;
+    let document: toml::Value = toml::from_str(&text).ok()?;
+    document
+        .get("pr")?
+        .get("author_policy")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// The policy the requested [`AuthorPolicy`] resolves to.
+///
+/// # Errors
+///
+/// As [`resolve_with_source`].
+pub fn resolve(root: &Path, flag: Option<AuthorPolicy>) -> Result<AuthorPolicy> {
+    Ok(resolve_with_source(root, flag)?.policy)
 }
 
 #[cfg(test)]

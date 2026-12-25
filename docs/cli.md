@@ -2960,7 +2960,7 @@ branch it found), and `2` for a git, remote, or config failure. JSON reports
 <!-- BEGIN GENERATED: cli-contract pr -->
 `do-harness pr [OPTIONS] <COMMAND>`
 
-Subcommands: `no-effect`, `review`, `ready`, `approve-runs`, `checks`, `waivers`, `disposition`, `findings`, `sweep`, `update-base`.
+Subcommands: `no-effect`, `review`, `ready`, `approve-runs`, `checks`, `waivers`, `disposition`, `findings`, `sweep`, `explain`, `update-base`.
 <!-- END GENERATED: cli-contract pr -->
 Deterministic PR analysis: every subcommand works in any git repository without harness initialization. Pick the subcommand that answers your question. Everything here is read-only with respect to the pull request — no subcommand writes a comment, a label, or a merge — and reaches GitHub only through `gh`. The one local exception is `pr no-effect`, which prefetches the commits its proof needs (see below); `--no-fetch` turns that off.
 
@@ -3450,6 +3450,38 @@ Creation only ever materializes *untracked* findings: a finding that already
 carries a tracker link — a Code Scanning alert URL, for example — or a recorded
 disposition is reported as tracked and never duplicated as a second issue, so a
 baseline finding an alert already owns does not become a second backlog item.
+
+### `pr explain`
+<!-- BEGIN GENERATED: cli-contract pr explain -->
+`do-harness pr explain [OPTIONS]`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--author-policy <POLICY>` | no | — | `owned`, `owned-or-external-green` | Who `pr sweep` may merge: `owned` (default) or `owned-or-external-green`. Overrides `[pr] author_policy` |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract pr explain -->
+Explain one pull-request operation's effective repository rule, read-only and
+offline. It never calls `gh`, never enters the sweep inventory, and never
+creates `.do-harness/` state, so `--dry-run` and a plain invocation do the same
+work.
+
+The pilot covers `merge`: how `author_policy` resolves. The report shows the
+value `do-harness.toml` declares, the compiled-in `owned` default, an
+`--author-policy` override, the effective value, and the source that established
+it — `flag`, `repository`, or `default`. Resolution is the typed
+`author_policy::resolve_with_source` the sweep itself executes, so the
+explanation cannot describe a rule the sweep does not apply.
+
+A malformed declaration is a configuration error, exit `2`, naming the file,
+the `[pr] author_policy` key and the accepted `owned` /
+`owned-or-external-green` tokens — including when a valid `--author-policy` flag
+would win, because an early return cannot explain the repository setting it
+skipped. Execution keeps the flag-first precedence of #519, where a deliberately
+narrow invocation is not blocked by an unrelated broken file.
+
+The boundary is stated rather than implied: `enforcement` is `cli`, and
+`provider_rules` records that branch protection and required approvals are the
+host's authority, which this command does not verify.
 
 ### `pr sweep`
 <!-- BEGIN GENERATED: cli-contract pr sweep -->
