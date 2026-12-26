@@ -55,8 +55,9 @@ pub enum SkillsAction {
         #[arg(long, value_enum, default_value_t = Format::Text)]
         format: Format,
     },
-    /// Check that `docs/skills.md` documents exactly the skills in the tree;
-    /// `--fix` rebuilds the catalog table.
+    /// Check that `docs/skills.md` documents exactly the skills in the tree
+    /// and that relative links in skill entry points resolve; `--fix` rebuilds
+    /// the catalog table.
     Docs {
         /// Rebuild the catalog table from skill frontmatter, keeping stated
         /// purposes and leaving new rows empty for the author to fill.

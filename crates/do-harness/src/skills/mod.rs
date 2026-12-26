@@ -19,6 +19,7 @@ pub mod docs;
 pub mod docs_commands;
 mod docs_fix;
 pub mod drift;
+pub mod entry_links;
 pub mod suggest;
 mod tree;
 

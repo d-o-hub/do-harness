@@ -12,11 +12,7 @@ use std::path::{Path, PathBuf};
 
 use super::inventory::{self, Document, Inventory, InventoryError};
 use super::markdown::{self, MarkdownDocument};
-
-/// Schemes and prefixes that name something outside the checkout.
-const NETWORK_PREFIXES: [&str; 7] = [
-    "http://", "https://", "mailto:", "tel:", "ftp://", "data:", "//",
-];
+use super::target::{decode, is_external, normalize_join, parent, split_target, stays_inside};
 
 /// What a run found.
 #[derive(Debug, Default)]
@@ -120,7 +116,7 @@ impl Checker {
                 if is_external(&link.raw_url) {
                     continue;
                 }
-                let path = link_path(&link.raw_url);
+                let path = split_target(&link.raw_url).0;
                 if path.is_empty() {
                     continue;
                 }
@@ -160,13 +156,7 @@ impl Checker {
         }
         let source_dir = parent(source);
         let target_rel = normalize_join(&source_dir, &path);
-        let root = std::fs::canonicalize(&self.root).unwrap_or_else(|_| self.root.clone());
-        let target = std::fs::canonicalize(self.root.join(&target_rel));
-        let inside = match &target {
-            Ok(target) => target.starts_with(&root),
-            Err(_) => !escapes_root(&target_rel),
-        };
-        if !inside {
+        if !stays_inside(&self.root, &target_rel) {
             self.report.errors.push(format!(
                 "{source}:{}: link target '{path}' escapes the repository root",
                 link.line
@@ -250,78 +240,4 @@ fn repo_owner_name(root: &Path) -> Option<String> {
     let owner = parts.next()?;
     let repo = parts.next()?.trim_end_matches(".git");
     Some(format!("{owner}/{repo}"))
-}
-
-fn is_external(url: &str) -> bool {
-    NETWORK_PREFIXES
-        .iter()
-        .any(|prefix| url.to_lowercase().starts_with(prefix))
-        || url.starts_with('/')
-}
-
-/// Splits a target into a percent-decoded path and fragment, dropping a query.
-fn split_target(url: &str) -> (String, String) {
-    let (before_fragment, fragment) = match url.split_once('#') {
-        Some((path, fragment)) => (path, fragment),
-        None => (url, ""),
-    };
-    let path = before_fragment.split('?').next().unwrap_or_default();
-    (decode(path), decode(fragment))
-}
-
-fn link_path(url: &str) -> String {
-    split_target(url).0
-}
-
-fn decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[index + 1..index + 3]).ok();
-            if let Some(byte) = hex.and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
-                out.push(byte);
-                index += 3;
-                continue;
-            }
-        }
-        out.push(bytes[index]);
-        index += 1;
-    }
-    String::from_utf8(out).unwrap_or_else(|_| value.to_owned())
-}
-
-fn parent(path: &str) -> String {
-    match path.rsplit_once('/') {
-        Some((directory, _)) => directory.to_owned(),
-        None => String::new(),
-    }
-}
-
-/// Lexical join plus `.`/`..` resolution, always with forward slashes.
-fn normalize_join(base: &str, path: &str) -> String {
-    let joined = if base.is_empty() {
-        path.to_owned()
-    } else {
-        format!("{base}/{path}")
-    };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in joined.split('/') {
-        match part {
-            "" | "." => {}
-            // A `..` that has nothing left to consume stays in the result: it
-            // is a real escape, not something to drop silently.
-            ".." if parts.last().is_some_and(|last| *last != "..") => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    parts.join("/")
-}
-
-/// True when a lexically normalized relative path leaves the root.
-fn escapes_root(rel: &str) -> bool {
-    rel == ".." || rel.starts_with("../")
 }
