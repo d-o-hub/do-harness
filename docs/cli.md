@@ -3954,7 +3954,7 @@ isolation.
 <!-- END GENERATED: cli-contract skills docs -->
 Check that the skill guide and the skill tree still describe each other.
 
-`docs/skills.md` is how an adopter finds a skill at all, so three claims are
+`docs/skills.md` is how an adopter finds a skill at all, so four claims are
 re-derived from the tree on every run:
 
 1. the guide documents exactly the skills under `.agents/skills/` — a skill
@@ -3964,10 +3964,18 @@ re-derived from the tree on every run:
    exists, and that section still points at the guide;
 3. an epic plan under `plans/` cites a lessons file by path rather than by an
    ordinal (`harness heuristic 18`), and the `…/references/heuristics.md` file it
-   names exists.
+   names exists;
+4. every relative Markdown link in a `.agents/skills/*/SKILL.md` entry point
+   resolves from that skill directory, and no target leaves the checkout. The
+   maintained-document gate never reads this tree — `docs/contracts.toml`
+   classifies `.agents/skills/**` as fixture so the catalog and its references
+   are not packaged as documentation — so a link that pointed one directory too
+   shallow passed every other gate.
 
 The canonical names come from the same frontmatter-only walk `skills suggest`
-and `skills drift` use, so the gates cannot disagree about what a skill is.
+and `skills drift` use, so the gates cannot disagree about what a skill is, and
+the link rule resolves destinations with the same code `docs links` uses.
+`references/**` bodies stay unread: only the entry point is a link surface.
 
 `--fix` rebuilds the catalog table from those names: a kept row keeps its
 stated purpose, a new row carries an empty purpose cell for the author to fill,
@@ -3975,10 +3983,13 @@ and a stale row is dropped, so one run converges back to green. Purposes are
 judgement; names are mechanical.
 
 The report is `FAIL: <message>` per finding — each one naming the skill, the
-path, or the plan line — and `skills docs OK: …` when the guide and the tree
-agree. Exit `0` for agreement, `1` for findings, and `2` on usage: an
-unreadable guide, an unreadable skill root, or an empty skill tree, which would
-make the comparison vacuous.
+path, the entry-point line, or the plan line — and `skills docs OK: …` when the
+guide and the tree agree. `--format json` reports `skills`, `entry_points`,
+`findings`, `findings_count`, and `fixed` (plus `commands` when `--commands` is
+passed); `entry_points` is the count the link rule actually read, so a run that
+graded nothing is visible rather than implicit. Exit `0` for agreement, `1` for
+findings, and `2` on usage: an unreadable guide, an unreadable skill root, or an
+empty skill tree, which would make the comparison vacuous.
 
 #### `skills refresh-validator`
 <!-- BEGIN GENERATED: cli-contract skills refresh-validator -->

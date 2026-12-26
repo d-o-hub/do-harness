@@ -77,7 +77,7 @@ reviews.
 - Provenance, pairing, paraphrase reservation, and report format: see
   [references/fixture-policy.md](references/fixture-policy.md).
 - Drift output shape: `do-harness eval --drift --format json` and
-  [docs/cli.md](../../docs/cli.md).
+  [docs/cli.md](../../../docs/cli.md).
 
 ## Gotchas
 

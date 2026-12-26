@@ -570,7 +570,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand --version 'Print version'
             cand suggest 'Rank skills by relevance to a query using metadata only'
             cand drift 'Check manifest-managed shared skills against their pinned digests'
-            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
+            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table'
             cand refresh-validator 'Replace only the installed skill-creator structure validator'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -634,7 +634,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;skills;help'= {
             cand suggest 'Rank skills by relevance to a query using metadata only'
             cand drift 'Check manifest-managed shared skills against their pinned digests'
-            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
+            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table'
             cand refresh-validator 'Replace only the installed skill-creator structure validator'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -2794,7 +2794,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;skills'= {
             cand suggest 'Rank skills by relevance to a query using metadata only'
             cand drift 'Check manifest-managed shared skills against their pinned digests'
-            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table'
+            cand docs 'Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table'
             cand refresh-validator 'Replace only the installed skill-creator structure validator'
         }
         &'do-harness;help;skills;suggest'= {

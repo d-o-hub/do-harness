@@ -613,7 +613,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
             [CompletionResult]::new('suggest', 'suggest', [CompletionResultType]::ParameterValue, 'Rank skills by relevance to a query using metadata only')
             [CompletionResult]::new('drift', 'drift', [CompletionResultType]::ParameterValue, 'Check manifest-managed shared skills against their pinned digests')
-            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table')
+            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table')
             [CompletionResult]::new('refresh-validator', 'refresh-validator', [CompletionResultType]::ParameterValue, 'Replace only the installed skill-creator structure validator')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -682,7 +682,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;skills;help' {
             [CompletionResult]::new('suggest', 'suggest', [CompletionResultType]::ParameterValue, 'Rank skills by relevance to a query using metadata only')
             [CompletionResult]::new('drift', 'drift', [CompletionResultType]::ParameterValue, 'Check manifest-managed shared skills against their pinned digests')
-            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table')
+            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table')
             [CompletionResult]::new('refresh-validator', 'refresh-validator', [CompletionResultType]::ParameterValue, 'Replace only the installed skill-creator structure validator')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -3100,7 +3100,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;help;skills' {
             [CompletionResult]::new('suggest', 'suggest', [CompletionResultType]::ParameterValue, 'Rank skills by relevance to a query using metadata only')
             [CompletionResult]::new('drift', 'drift', [CompletionResultType]::ParameterValue, 'Check manifest-managed shared skills against their pinned digests')
-            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table')
+            [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table')
             [CompletionResult]::new('refresh-validator', 'refresh-validator', [CompletionResultType]::ParameterValue, 'Replace only the installed skill-creator structure validator')
             break
         }
