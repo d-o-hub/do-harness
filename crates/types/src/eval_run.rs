@@ -103,27 +103,6 @@ pub struct SkillEvalRun {
     pub walk_secs: Option<f64>,
     /// Unix timestamp when the run was recorded.
     pub ran_at: i64,
-    /// Schema version of the comparison identity recorded with the run, or
-    /// `None` for a run recorded before identities existed (#878).
-    ///
-    /// Defaulted on read so a snapshot written by an older harness still
-    /// deserializes: an absent identity is a fact about the row, not a parse
-    /// error.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identity_version: Option<u32>,
-    /// SHA-256 over the canonical identity JSON: two runs are comparable
-    /// exactly when this digest matches.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identity_digest: Option<String>,
-    /// The canonical identity JSON itself, so a mismatch can name the field
-    /// that changed instead of only reporting that something did.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identity_json: Option<String>,
-    /// SHA-256 over the graded subject's own guidance content (`SKILL.md`
-    /// plus `references/`), kept out of the comparison digest so a skill edit
-    /// stays comparable with the run it changes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subject_digest: Option<String>,
 }
 
 /// Per-dimension breakdown of one [`SkillEvalRun`].

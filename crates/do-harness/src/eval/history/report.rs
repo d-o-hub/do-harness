@@ -94,9 +94,9 @@ impl RunEntry {
             passed: run.passed,
             without_pass_rate: run.without_pass_rate,
             ran_at: run.ran_at,
-            identity_version: run.identity_version,
-            identity_digest: run.identity_digest.clone(),
-            subject_digest: run.subject_digest.clone(),
+            identity_version: view.version(),
+            identity_digest: view.digest().map(str::to_owned),
+            subject_digest: view.subject().map(str::to_owned),
         }
     }
 }

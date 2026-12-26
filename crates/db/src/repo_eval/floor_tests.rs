@@ -120,7 +120,6 @@ async fn eval_mode_roundtrips_and_rejects_unknown_stored_mode() {
             without_pass_rate: Some(0.0),
             skill_words: Some(100),
             walk_secs: Some(2.0),
-            identity: None,
         },
     )
     .await

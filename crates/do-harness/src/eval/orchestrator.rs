@@ -325,7 +325,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     without_passed: d.without_passed.map(i64::from),
                 })
                 .collect();
-            do_harness_db::record_eval_run(
+            do_harness_db::record_eval_run_with_identity(
                 &conn,
                 &do_harness_db::NewSkillEval {
                     skill_name: &name,
@@ -342,8 +342,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     without_pass_rate: report.without_pass_rate,
                     skill_words: Some(report.skill_words),
                     walk_secs: Some(report.walk_secs),
-                    identity: Some(&record),
                 },
+                &record,
                 &dim_rates,
             )
             .await?;

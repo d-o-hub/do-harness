@@ -29,6 +29,34 @@ pub struct NewRunIdentity<'a> {
     pub subject_digest: &'a str,
 }
 
+/// The comparison identity stored with one eval run (#878).
+///
+/// Kept beside [`SkillEvalRun`] rather than on it: that read model is published
+/// on crates.io, and a constructible struct gaining a field breaks every
+/// downstream exhaustive literal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvalRunIdentity {
+    /// Identity schema version the JSON was written under.
+    pub version: u32,
+    /// SHA-256 over `json`: the equality key two runs must share.
+    pub digest: String,
+    /// Canonical identity JSON, so a mismatch can name the changed field.
+    pub json: String,
+    /// SHA-256 over the graded subject's own guidance content.
+    pub subject_digest: Option<String>,
+}
+
+/// One recorded eval run together with the identity stored alongside it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordedRun {
+    /// The run row, in the field set the released read model exposes.
+    pub run: SkillEvalRun,
+    /// Identity recorded with the run; `None` for a run recorded before
+    /// identities existed, which a comparison reports instead of treating as
+    /// equal.
+    pub identity: Option<EvalRunIdentity>,
+}
+
 /// Insert parameters for a new skill-eval run.
 #[derive(Debug, Clone)]
 pub struct NewSkillEvalRun<'a> {
@@ -50,9 +78,6 @@ pub struct NewSkillEvalRun<'a> {
     pub skill_words: Option<i64>,
     /// Execution-cost proxy: walkthrough or agent wall time in seconds.
     pub walk_secs: Option<f64>,
-    /// Declared comparison inputs; `None` records a run whose conditions are
-    /// unknown, which a comparison reports instead of treating as equal.
-    pub identity: Option<&'a NewRunIdentity<'a>>,
 }
 
 /// Insert parameters for one dimension row of a skill-eval run.
@@ -70,14 +95,41 @@ pub struct NewSkillEvalDimRate<'a> {
 
 /// Appends a skill-eval run to the history table and returns its id.
 ///
+/// Records no comparison identity: a run whose declared inputs are unknown is
+/// inserted with the identity columns empty, and a later comparison reports
+/// that rather than treating it as equal to anything.
+///
 /// # Errors
 ///
 /// Returns an error when the insert statement fails.
 pub async fn insert_skill_eval_run(conn: &Connection, run: &NewSkillEvalRun<'_>) -> Result<i64> {
-    let identity_version = run.identity.map(|identity| i64::from(identity.version));
-    let identity_digest = run.identity.map(|identity| identity.digest);
-    let identity_json = run.identity.map(|identity| identity.json);
-    let subject_digest = run.identity.map(|identity| identity.subject_digest);
+    insert_run_row(conn, run, None).await
+}
+
+/// Appends a skill-eval run together with the identity recorded for it.
+///
+/// # Errors
+///
+/// Returns an error when the insert statement fails.
+pub async fn insert_skill_eval_run_with_identity(
+    conn: &Connection,
+    run: &NewSkillEvalRun<'_>,
+    identity: &NewRunIdentity<'_>,
+) -> Result<i64> {
+    insert_run_row(conn, run, Some(identity)).await
+}
+
+/// Inserts one `skill_eval_runs` row, with the identity columns left `NULL`
+/// when the caller declared none.
+async fn insert_run_row(
+    conn: &Connection,
+    run: &NewSkillEvalRun<'_>,
+    identity: Option<&NewRunIdentity<'_>>,
+) -> Result<i64> {
+    let identity_version = identity.map(|identity| i64::from(identity.version));
+    let identity_digest = identity.map(|identity| identity.digest);
+    let identity_json = identity.map(|identity| identity.json);
+    let subject_digest = identity.map(|identity| identity.subject_digest);
     let mut rows = conn
         .query(
             "INSERT INTO skill_eval_runs \
@@ -137,8 +189,7 @@ pub async fn list_skill_eval_runs_page(
     let mut rows = conn
         .query(
             "SELECT id, skill_name, mode, graded, passed, pass_rate, without_pass_rate, \
-              skill_words, walk_secs, ran_at, identity_version, identity_digest, \
-              identity_json, subject_digest \
+              skill_words, walk_secs, ran_at \
              FROM skill_eval_runs WHERE skill_name = ?1 ORDER BY id LIMIT ?2 OFFSET ?3",
             params!(skill_name, crate::bind_limit(limit), i64::from(offset)),
         )
@@ -148,6 +199,60 @@ pub async fn list_skill_eval_runs_page(
         runs.push(run_from_row(&row)?);
     }
     Ok(runs)
+}
+
+/// Lists a skill's evaluation runs with the comparison identity recorded for
+/// each, paged the same way as [`list_skill_eval_runs_page`].
+///
+/// # Errors
+///
+/// Returns an error when the query fails or a stored identity is malformed.
+pub async fn list_recorded_runs_page(
+    conn: &Connection,
+    skill_name: &str,
+    limit: Option<u32>,
+    offset: u32,
+) -> Result<Vec<RecordedRun>> {
+    let mut rows = conn
+        .query(
+            "SELECT id, skill_name, mode, graded, passed, pass_rate, without_pass_rate, \
+              skill_words, walk_secs, ran_at, identity_version, identity_digest, \
+              identity_json, subject_digest \
+             FROM skill_eval_runs WHERE skill_name = ?1 ORDER BY id LIMIT ?2 OFFSET ?3",
+            params!(skill_name, crate::bind_limit(limit), i64::from(offset)),
+        )
+        .await?;
+    let mut runs = Vec::new();
+    while let Some(row) = rows.next().await? {
+        runs.push(RecordedRun {
+            run: run_from_row(&row)?,
+            identity: identity_from_row(&row)?,
+        });
+    }
+    Ok(runs)
+}
+
+/// Maps the identity columns of one `skill_eval_runs` row (`identity_version`,
+/// `identity_digest`, `identity_json`, `subject_digest`) to an
+/// [`EvalRunIdentity`].
+///
+/// A row recorded before identities existed has all four columns `null` and
+/// yields `None`. A version that does not fit a `u32` is stored-data corruption,
+/// not a row to skip: silently dropping it would make a broken identity look
+/// like a missing one.
+fn identity_from_row(row: &libsql::Row) -> Result<Option<EvalRunIdentity>> {
+    let Some(version) = row.get::<Option<i64>>(10)? else {
+        return Ok(None);
+    };
+    let version = u32::try_from(version).map_err(|_| {
+        DbError::Invariant(format!("stored identity version {version} is not a u32"))
+    })?;
+    Ok(Some(EvalRunIdentity {
+        version,
+        digest: row.get(11)?,
+        json: row.get(12)?,
+        subject_digest: row.get(13)?,
+    }))
 }
 
 /// Maps one `skill_eval_runs` row (`id`, `skill_name`, `mode`, `graded`,
@@ -171,15 +276,6 @@ fn run_from_row(row: &libsql::Row) -> Result<SkillEvalRun> {
         skill_words: row.get(7)?,
         walk_secs: row.get(8)?,
         ran_at: row.get(9)?,
-        identity_version: match row.get::<Option<i64>>(10)? {
-            Some(version) => Some(u32::try_from(version).map_err(|_| {
-                DbError::Invariant(format!("stored identity version {version} is not a u32"))
-            })?),
-            None => None,
-        },
-        identity_digest: row.get(11)?,
-        identity_json: row.get(12)?,
-        subject_digest: row.get(13)?,
     })
 }
 
@@ -192,8 +288,7 @@ pub async fn latest_eval_run(conn: &Connection, skill_name: &str) -> Result<Opti
     let mut rows = conn
         .query(
             "SELECT id, skill_name, mode, graded, passed, pass_rate, without_pass_rate, \
-              skill_words, walk_secs, ran_at, identity_version, identity_digest, \
-              identity_json, subject_digest \
+              skill_words, walk_secs, ran_at \
              FROM skill_eval_runs WHERE skill_name = ?1 ORDER BY id DESC LIMIT 1",
             params!(skill_name),
         )
@@ -224,6 +319,31 @@ pub async fn record_eval_run(
     let tx = crate::tx::begin_immediate(conn).await?;
     crate::repo_skill_eval::insert_skill_eval(&tx, latest).await?;
     let run_id = insert_skill_eval_run(&tx, run).await?;
+    insert_dim_rates_in_tx(&tx, run_id, dims).await?;
+    tx.commit().await?;
+    Ok(run_id)
+}
+
+/// Persists one eval run's three tables and the comparison identity recorded
+/// with it, all in one transaction.
+///
+/// The identity has to commit with the score it describes: a run whose identity
+/// lands but whose pass rate rolls back (or the reverse) is a row a later
+/// comparison would pair against the wrong conditions.
+///
+/// # Errors
+///
+/// Returns an error when any insert fails; every write rolls back together.
+pub async fn record_eval_run_with_identity(
+    conn: &Connection,
+    latest: &crate::repo_skill_eval::NewSkillEval<'_>,
+    run: &NewSkillEvalRun<'_>,
+    identity: &NewRunIdentity<'_>,
+    dims: &[NewSkillEvalDimRate<'_>],
+) -> Result<i64> {
+    let tx = crate::tx::begin_immediate(conn).await?;
+    crate::repo_skill_eval::insert_skill_eval(&tx, latest).await?;
+    let run_id = insert_skill_eval_run_with_identity(&tx, run, identity).await?;
     insert_dim_rates_in_tx(&tx, run_id, dims).await?;
     tx.commit().await?;
     Ok(run_id)

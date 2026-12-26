@@ -2,10 +2,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use do_harness_types::EvalMode;
+use do_harness_db::{EvalRunIdentity, RecordedRun};
+use do_harness_types::{EvalMode, SkillEvalRun};
 
 use super::{Exclusion, Verdict, build_report};
-use do_harness_types::SkillEvalRun;
 
 /// Identity document a comparable run records.
 fn identity_json(model: &str, trials: u64, lift: &str) -> String {
@@ -36,31 +36,31 @@ fn run(
     mode: EvalMode,
     pass_rate: Option<f64>,
     identity: Option<(&str, &str)>,
-) -> SkillEvalRun {
-    let (digest, json) = match identity {
-        Some((digest, json)) => (Some(digest.to_owned()), Some(json.to_owned())),
-        None => (None, None),
-    };
-    SkillEvalRun {
-        id,
-        skill_name: skill.to_owned(),
-        mode,
-        graded: 10,
-        passed: 5,
-        pass_rate,
-        without_pass_rate: Some(0.4),
-        skill_words: Some(100),
-        walk_secs: Some(1.0),
-        ran_at: 1_700_000_000 + id,
-        identity_version: digest.as_ref().map(|_| 1),
-        identity_digest: digest,
-        identity_json: json,
-        subject_digest: Some("subject".to_owned()),
+) -> RecordedRun {
+    RecordedRun {
+        run: SkillEvalRun {
+            id,
+            skill_name: skill.to_owned(),
+            mode,
+            graded: 10,
+            passed: 5,
+            pass_rate,
+            without_pass_rate: Some(0.4),
+            skill_words: Some(100),
+            walk_secs: Some(1.0),
+            ran_at: 1_700_000_000 + id,
+        },
+        identity: identity.map(|(digest, json)| EvalRunIdentity {
+            version: 1,
+            digest: digest.to_owned(),
+            json: json.to_owned(),
+            subject_digest: Some("subject".to_owned()),
+        }),
     }
 }
 
 /// A pair a comparison can use: two runs sharing one identity.
-fn identical_pair(pass_rates: (f64, f64)) -> Vec<SkillEvalRun> {
+fn identical_pair(pass_rates: (f64, f64)) -> Vec<RecordedRun> {
     let json = identity_json("model-a", 1, "measured");
     vec![
         run(
@@ -80,7 +80,7 @@ fn identical_pair(pass_rates: (f64, f64)) -> Vec<SkillEvalRun> {
     ]
 }
 
-fn verdicts(runs: &[SkillEvalRun]) -> Vec<Verdict> {
+fn verdicts(runs: &[RecordedRun]) -> Vec<Verdict> {
     build_report(runs, true)
         .pairs
         .iter()
@@ -88,7 +88,7 @@ fn verdicts(runs: &[SkillEvalRun]) -> Vec<Verdict> {
         .collect()
 }
 
-fn reasons(runs: &[SkillEvalRun]) -> Vec<Exclusion> {
+fn reasons(runs: &[RecordedRun]) -> Vec<Exclusion> {
     build_report(runs, true)
         .excluded
         .iter()
@@ -243,7 +243,7 @@ fn a_duplicated_identity_is_ambiguous_rather_than_averaged() {
 fn a_contaminated_baseline_cannot_produce_a_recommendation() {
     let json = identity_json("model-a", 1, "measured");
     let mut runs = identical_pair((0.5, 0.9));
-    runs[0].without_pass_rate = None;
+    runs[0].run.without_pass_rate = None;
     assert_eq!(reasons(&runs), vec![Exclusion::InsufficientEvidence]);
     let detail = &build_report(&runs, true).excluded[0].detail;
     assert!(detail.contains("no baseline rate"), "{detail}");
@@ -253,8 +253,8 @@ fn a_contaminated_baseline_cannot_produce_a_recommendation() {
 #[test]
 fn a_vacuous_run_cannot_produce_a_recommendation() {
     let mut runs = identical_pair((0.5, 0.9));
-    runs[1].graded = 0;
-    runs[1].pass_rate = None;
+    runs[1].run.graded = 0;
+    runs[1].run.pass_rate = None;
     assert_eq!(reasons(&runs), vec![Exclusion::InsufficientEvidence]);
 }
 
@@ -302,15 +302,15 @@ fn a_single_agent_trial_is_not_a_sample() {
 fn a_newer_identity_schema_is_reported_not_compared() {
     let json = identity_json("model-a", 1, "measured");
     let mut runs = identical_pair((0.5, 0.9));
-    runs[1].identity_version = Some(2);
+    runs[1].identity.as_mut().unwrap().version = 2;
     assert_eq!(reasons(&runs), vec![Exclusion::UnsupportedIdentityVersion]);
-    assert!(runs[0].identity_version.eq(&Some(1)), "{json}");
+    assert_eq!(runs[0].identity.as_ref().unwrap().version, 1, "{json}");
 }
 
 #[test]
 fn the_subject_change_is_reported_without_breaking_the_pair() {
     let mut runs = identical_pair((0.5, 0.9));
-    runs[1].subject_digest = Some("edited".to_owned());
+    runs[1].identity.as_mut().unwrap().subject_digest = Some("edited".to_owned());
     let report = build_report(&runs, true);
     assert_eq!(report.pairs.len(), 1);
     assert!(

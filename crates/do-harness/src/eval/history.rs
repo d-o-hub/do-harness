@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::Result;
+use do_harness_db::{EvalRunIdentity, RecordedRun};
 use do_harness_types::{EvalMode, SkillEvalRun};
 
 use crate::report::Format;
@@ -39,16 +40,33 @@ const MIN_AGENT_TRIALS: u64 = 2;
 /// One recorded run with its identity parsed once.
 struct RunView<'a> {
     run: &'a SkillEvalRun,
+    record: Option<&'a EvalRunIdentity>,
     identity: Option<serde_json::Value>,
 }
 
 impl<'a> RunView<'a> {
-    fn new(run: &'a SkillEvalRun) -> Self {
-        let identity = run
-            .identity_json
-            .as_deref()
-            .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok());
-        Self { run, identity }
+    fn new(recorded: &'a RecordedRun) -> Self {
+        let record = recorded.identity.as_ref();
+        let identity = record
+            .and_then(|identity| serde_json::from_str::<serde_json::Value>(&identity.json).ok());
+        Self {
+            run: &recorded.run,
+            record,
+            identity,
+        }
+    }
+
+    fn digest(&self) -> Option<&str> {
+        self.record.map(|identity| identity.digest.as_str())
+    }
+
+    fn subject(&self) -> Option<&str> {
+        self.record
+            .and_then(|identity| identity.subject_digest.as_deref())
+    }
+
+    fn version(&self) -> Option<u32> {
+        self.record.map(|identity| identity.version)
     }
 
     /// One nested identity value, e.g. `protocol.trials`.
@@ -100,7 +118,7 @@ pub(super) async fn run_history(
     let mut runs = Vec::new();
     for name in &names {
         let mut listed =
-            do_harness_db::list_skill_eval_runs_page(&conn, name, Some(request.limit), 0).await?;
+            do_harness_db::list_recorded_runs_page(&conn, name, Some(request.limit), 0).await?;
         listed.reverse();
         runs.extend(listed);
     }
@@ -110,7 +128,7 @@ pub(super) async fn run_history(
 }
 
 /// Builds the report from the recorded rows, newest run per skill first.
-fn build_report(runs: &[SkillEvalRun], compare: bool) -> HistoryReport {
+fn build_report(runs: &[RecordedRun], compare: bool) -> HistoryReport {
     let views: Vec<RunView<'_>> = runs.iter().map(RunView::new).collect();
     let mut counts = Counts {
         runs: views.len(),
@@ -177,7 +195,8 @@ fn compare_group(
     views: &[RunView<'_>],
 ) -> Option<Outcome> {
     let (skill, mode) = key;
-    let candidate = views[*indices.first()?].run;
+    let candidate_view = &views[*indices.first()?];
+    let candidate = candidate_view.run;
     let exclusion = |reason: Exclusion, detail: String| {
         Some(Outcome::Excluded(Excluded {
             skill: skill.clone(),
@@ -187,14 +206,14 @@ fn compare_group(
             detail,
         }))
     };
-    let Some(digest) = candidate.identity_digest.as_deref() else {
+    let Some(digest) = candidate_view.digest() else {
         return exclusion(
             Exclusion::IdentityMissing,
             format!("run {} predates comparison identities", candidate.id),
         );
     };
-    if candidate
-        .identity_version
+    if candidate_view
+        .version()
         .is_some_and(|version| version != IDENTITY_VERSION)
     {
         return exclusion(
@@ -202,7 +221,7 @@ fn compare_group(
             format!(
                 "run {} carries identity schema {}, this binary compares {IDENTITY_VERSION}",
                 candidate.id,
-                candidate.identity_version.unwrap_or_default()
+                candidate_view.version().unwrap_or_default()
             ),
         );
     }
@@ -212,7 +231,7 @@ fn compare_group(
     let eligible: Vec<usize> = indices[1..]
         .iter()
         .copied()
-        .filter(|index| views[*index].run.identity_digest.as_deref() == Some(digest))
+        .filter(|index| views[*index].digest() == Some(digest))
         .collect();
     if eligible.len() > 1 {
         return exclusion(
@@ -233,7 +252,7 @@ fn compare_group(
         // The nearest earlier run decides the reason: a row recorded before
         // identities existed is missing evidence, a row that carries a
         // different identity measured different conditions.
-        if views[nearest].run.identity_digest.is_none() {
+        if views[nearest].digest().is_none() {
             return exclusion(
                 Exclusion::IdentityMissing,
                 format!(
@@ -270,7 +289,7 @@ fn compare_group(
         delta,
         tolerance,
         verdict: verdict(delta, tolerance),
-        subject_changed: base.run.subject_digest != candidate.subject_digest,
+        subject_changed: base.subject() != candidate_view.subject(),
     }))
 }
 
