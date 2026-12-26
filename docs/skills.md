@@ -119,6 +119,15 @@ the report). Three rules keep it honest:
 Planning runs no trial and writes no state, so it is safe in a pre-flight step;
 the execution it selects stays a separate, explicit invocation.
 
+`do-harness eval --history --compare` is the read-only record view: every run
+keeps a versioned identity of the inputs its pass rate was measured under
+(grader hashes, fixture contract, executor and isolation policy, declared model,
+harness version, trial/lift protocol), and the comparison only pairs runs whose
+identities agree. A changed identity is excluded with the differing fields
+named, so an executor swap is never reported as a skill improvement; the
+skill's own guidance is hashed separately, so editing a skill stays comparable
+with the run it changes. `docs/cli.md` documents the report and the exclusions.
+
 `do-harness overlap` warns when two skills drift past the accepted similarity
 baselines in `plans/invariants.json`. `skills drift` checks manifest-managed
 shared skills against their pinned commit and content digest (see
