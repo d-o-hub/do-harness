@@ -325,8 +325,9 @@ pub enum Command {
     ///   cleanup --orphans [--scan-root PATH] [--rescue PATH]
     ///           [--unmerged-checkouts] [--apply]
     Cleanup(CleanupArgs),
-    /// Release tooling: derive the next version, and compose, validate, and
-    /// seed the `GitHub` Release body.
+    /// Release tooling: derive the next version, compose, validate, and seed
+    /// the `GitHub` Release body, and record or reconcile the publication
+    /// journal.
     Release {
         #[command(subcommand)]
         action: super::ReleaseAction,

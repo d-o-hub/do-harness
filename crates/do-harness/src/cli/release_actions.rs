@@ -2,8 +2,10 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Subcommand, ValueHint};
+use clap::{ArgAction, Args, Subcommand, ValueHint};
 
+use crate::release::journal::{Mode, StageId, StageStatus};
+use crate::release::recovery::DEFAULT_MAX_ATTEMPTS;
 use crate::report::Format;
 
 /// Available `release` actions.
@@ -82,6 +84,29 @@ pub enum ReleaseAction {
         #[command(subcommand)]
         action: NotesAction,
     },
+    /// Record and validate the publication journal: one bounded record per
+    /// stage, scoped to the repository, tag, release commit, run, and attempt.
+    Journal {
+        #[command(subcommand)]
+        action: JournalAction,
+    },
+    /// Reconcile a journal against the remote state a caller observed, read-only.
+    /// It names the first unverified stage and never authorizes a publication.
+    Recovery {
+        /// The journal the run recorded. A path that does not exist means "no
+        /// journal data", which reads as unknown rather than as proof.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        journal: PathBuf,
+        /// The authoritative remote state, as one JSON observation.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        observed: PathBuf,
+        /// Attempt bound a retry proposal may not exceed.
+        #[arg(long, value_name = "N", default_value_t = DEFAULT_MAX_ATTEMPTS)]
+        max_attempts: u32,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
     /// Generate this repository's release workflow from its own characteristics:
     /// the version source, the build targets, and the publish destinations.
     Scaffold {
@@ -107,6 +132,84 @@ pub enum ReleaseAction {
         /// Nothing touches the network or the checkout.
         #[arg(long = "self-test")]
         self_test: bool,
+    },
+}
+
+/// Available `release journal` actions.
+///
+/// The `Record` arm carries every scope and evidence flag a stage can need, so
+/// it is much larger than `Check`; the enum is built once per process and never
+/// held in a collection, which is why the size difference costs nothing.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Subcommand)]
+pub enum JournalAction {
+    /// Record one stage, creating the journal when the file does not exist yet.
+    /// A later record for the same stage replaces the earlier one and never
+    /// downgrades a verified stage; a failure reason is redacted before it is
+    /// written.
+    Record {
+        /// Journal file to create or update.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// The stage this record describes.
+        #[arg(long, value_enum, value_name = "STAGE")]
+        stage: StageId,
+        /// What the run observed about the stage.
+        #[arg(long, value_enum, value_name = "STATUS")]
+        status: StageStatus,
+        /// `owner/repo` the release belongs to. Required when the journal is new;
+        /// a different value than the existing journal carries is refused.
+        #[arg(long, value_name = "OWNER/REPO")]
+        repository: Option<String>,
+        /// Release tag. Required when the journal is new.
+        #[arg(long, value_name = "TAG")]
+        tag: Option<String>,
+        /// Resolved release commit. Required when the journal is new.
+        #[arg(long, value_name = "SHA")]
+        sha: Option<String>,
+        /// Workflow run that recorded the journal.
+        #[arg(long, value_name = "ID")]
+        run: Option<u64>,
+        /// Attempt number within that run (default: 1 for a new journal, the
+        /// recorded attempt for an existing one).
+        #[arg(long, value_name = "N")]
+        attempt: Option<u32>,
+        /// How the run was triggered. Required when the journal is new: a dry run
+        /// is a mode, never a footnote.
+        #[arg(long, value_enum, value_name = "MODE")]
+        mode: Option<Mode>,
+        /// An identity the stage is expected to produce, as `KEY=VALUE`.
+        /// Repeatable, bounded to 12 per stage.
+        #[arg(long, value_name = "KEY=VALUE", action = ArgAction::Append)]
+        expected: Vec<String>,
+        /// A digest the stage produced, as `ARTIFACT=SHA256`.
+        /// Repeatable, bounded to 12 per stage.
+        #[arg(long, value_name = "ARTIFACT=DIGEST", action = ArgAction::Append)]
+        digest: Vec<String>,
+        /// What the stage observed, as `KEY=VALUE`. Repeatable.
+        #[arg(long, value_name = "KEY=VALUE", action = ArgAction::Append)]
+        evidence: Vec<String>,
+        /// Why the stage failed or was skipped; secrets are redacted.
+        #[arg(long, value_name = "TEXT")]
+        reason: Option<String>,
+        /// When the stage started, RFC 3339 UTC.
+        #[arg(long, value_name = "TIMESTAMP")]
+        started_at: Option<String>,
+        /// When the stage ended, RFC 3339 UTC.
+        #[arg(long, value_name = "TIMESTAMP")]
+        finished_at: Option<String>,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
+    /// Validate a journal against the contract and print its summary.
+    Check {
+        /// Journal file to validate.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// Output format: `json` prints the whole journal.
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
     },
 }
 
