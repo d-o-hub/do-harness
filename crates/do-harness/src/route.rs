@@ -284,6 +284,11 @@ pub(crate) async fn route(
                 strict_fixtures: args.strict_fixtures,
                 trials: args.trials,
                 drift: args.drift,
+                history: args.history.then_some(eval::HistoryRequest {
+                    compare: args.compare,
+                    limit: args.limit,
+                }),
+                agent_model: args.agent_model.as_deref(),
                 plan: args.plan.then(|| eval::PlanRequest {
                     base: args.base.as_deref().unwrap_or("HEAD"),
                     head: args.head.as_deref().unwrap_or("HEAD"),

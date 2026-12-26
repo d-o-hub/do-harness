@@ -75,6 +75,7 @@ async fn trends_join_runs_floors_and_dimension_rates() {
             without_pass_rate: None,
             skill_words: None,
             walk_secs: None,
+            identity: None,
         },
         &[NewSkillEvalDimRate {
             dim: "correctness",
@@ -99,6 +100,7 @@ async fn trends_join_runs_floors_and_dimension_rates() {
             without_pass_rate: Some(0.25),
             skill_words: Some(754),
             walk_secs: Some(3.25),
+            identity: None,
         },
         &[
             NewSkillEvalDimRate {
@@ -190,6 +192,7 @@ async fn trends_report_no_lift_without_a_baseline_and_honour_the_filter() {
                 without_pass_rate: None,
                 skill_words: Some(100),
                 walk_secs: Some(1.0),
+                identity: None,
             },
             &[],
             0.5,
@@ -238,6 +241,7 @@ async fn ungraded_runs_and_dimensions_report_none() {
             without_pass_rate: None,
             skill_words: None,
             walk_secs: None,
+            identity: None,
         },
     )
     .await
@@ -301,6 +305,7 @@ async fn derived_rates_are_finite_or_absent() {
                 without_pass_rate: None,
                 skill_words: None,
                 walk_secs: None,
+                identity: None,
             },
             &[NewSkillEvalDimRate {
                 dim: "correctness",

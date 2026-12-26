@@ -18,6 +18,18 @@ pub struct PlanRequest<'a> {
     pub config: Option<&'a Path>,
 }
 
+/// Switches for one `do-harness eval --history` invocation.
+///
+/// History is read-only: it lists recorded runs and, with `compare`, verdicts
+/// the pairs whose comparison identities agree.
+#[derive(Debug, Clone, Copy)]
+pub struct HistoryRequest {
+    /// Pair each skill's latest run with the previous eligible run.
+    pub compare: bool,
+    /// Runs listed per skill.
+    pub limit: u32,
+}
+
 /// Options for one `do-harness eval` invocation.
 ///
 /// Deliberately a flat options bag (like `VerifyOpts`); the boolean fields
@@ -61,4 +73,8 @@ pub struct EvalOpts<'a> {
     pub drift: bool,
     /// Read-only planning: select the evals a revision pair affects, run none.
     pub plan: Option<PlanRequest<'a>>,
+    /// Read-only history: list recorded runs, optionally compared in pairs.
+    pub history: Option<HistoryRequest>,
+    /// Model name the caller declared for agent trials; never inferred.
+    pub agent_model: Option<&'a str>,
 }

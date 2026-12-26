@@ -25,6 +25,8 @@ async fn eval_run_with_lift(dir: &Path, skill: Option<&str>) -> Result<()> {
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await
@@ -51,6 +53,8 @@ async fn eval_run_with_bless(dir: &Path, skill: Option<&str>) -> Result<()> {
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await

@@ -106,4 +106,22 @@ pub struct EvalArgs {
     /// Head revision for `--plan` (default: `HEAD`).
     #[arg(long, value_name = "REV", requires = "plan")]
     pub head: Option<String>,
+    /// Read-only history: list the eval runs the harness recorded, with the
+    /// comparison identity each one was recorded under.
+    #[arg(
+        long,
+        conflicts_with_all = ["bless", "drift", "plan", "agent_cmd"]
+    )]
+    pub history: bool,
+    /// With `--history`, pair each skill's newest run with the newest earlier
+    /// run recorded under the same identity and report the verdict.
+    #[arg(long, requires = "history")]
+    pub compare: bool,
+    /// Runs listed per skill for `--history`.
+    #[arg(long, value_name = "N", requires = "history", default_value_t = 20)]
+    pub limit: u32,
+    /// Model name to record in the run identity for `--agent-cmd` trials. It is
+    /// a declared label only: the harness never infers a model from a command.
+    #[arg(long = "agent-model", value_name = "NAME", requires = "agent_cmd")]
+    pub agent_model: Option<String>,
 }

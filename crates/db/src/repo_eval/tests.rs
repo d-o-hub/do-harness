@@ -38,6 +38,7 @@ async fn record_eval_run_writes_all_three_tables() {
             without_pass_rate: Some(0.5),
             skill_words: Some(120),
             walk_secs: Some(2.0),
+            identity: None,
         },
         &[NewSkillEvalDimRate {
             dim: "correctness",
@@ -79,6 +80,7 @@ async fn eval_runs_append_and_list_in_order() {
             without_pass_rate: None,
             skill_words: None,
             walk_secs: None,
+            identity: None,
         },
     )
     .await
@@ -94,6 +96,7 @@ async fn eval_runs_append_and_list_in_order() {
             without_pass_rate: Some(0.5),
             skill_words: Some(754),
             walk_secs: Some(3.25),
+            identity: None,
         },
     )
     .await
@@ -213,6 +216,7 @@ async fn max_pass_rate_tracks_history() {
             without_pass_rate: None,
             skill_words: None,
             walk_secs: None,
+            identity: None,
         },
     )
     .await
@@ -228,6 +232,7 @@ async fn max_pass_rate_tracks_history() {
             without_pass_rate: None,
             skill_words: None,
             walk_secs: None,
+            identity: None,
         },
     )
     .await
@@ -254,6 +259,7 @@ async fn skill_eval_summary_aggregates_history() {
                 without_pass_rate: None,
                 skill_words: None,
                 walk_secs: None,
+                identity: None,
             },
         )
         .await
@@ -287,6 +293,7 @@ async fn insert_dim_rates_is_atomic_when_called_directly() {
             without_pass_rate: None,
             skill_words: None,
             walk_secs: None,
+            identity: None,
         },
     )
     .await
@@ -319,6 +326,7 @@ async fn lift_columns_and_dim_rates_roundtrip() {
             without_pass_rate: Some(0.4),
             skill_words: Some(754),
             walk_secs: Some(12.5),
+            identity: None,
         },
     )
     .await
@@ -363,4 +371,84 @@ async fn lift_columns_and_dim_rates_roundtrip() {
         dim_rates_for_run(&conn, run_id + 999).await.unwrap().len(),
         0
     );
+}
+
+/// The identity travels with the run it describes and reads back intact (#878).
+#[tokio::test(flavor = "current_thread")]
+async fn identity_round_trips_with_the_run() {
+    let dir = connect();
+    let conn = open(&dir).await;
+    let json = r#"{"schema":1,"agent":{"model":"model-a"}}"#;
+    let record = NewRunIdentity {
+        version: 1,
+        digest: "digest-a",
+        json,
+        subject_digest: "subject-a",
+    };
+
+    let run_id = record_eval_run(
+        &conn,
+        &crate::repo_skill_eval::NewSkillEval {
+            skill_name: "harness",
+            prompt: None,
+            expected_outcome: None,
+            pass_rate: Some(1.0),
+        },
+        &NewSkillEvalRun {
+            skill_name: "harness",
+            mode: EvalMode::Deterministic,
+            graded: 1,
+            passed: 1,
+            pass_rate: Some(1.0),
+            without_pass_rate: None,
+            skill_words: None,
+            walk_secs: None,
+            identity: Some(&record),
+        },
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let runs = list_skill_eval_runs(&conn, "harness").await.unwrap();
+    assert_eq!(runs.len(), 1);
+    let run = &runs[0];
+    assert_eq!(run.id, run_id);
+    assert_eq!(run.identity_version, Some(1));
+    assert_eq!(run.identity_digest.as_deref(), Some("digest-a"));
+    assert_eq!(run.identity_json.as_deref(), Some(json));
+    assert_eq!(run.subject_digest.as_deref(), Some("subject-a"));
+    let latest = latest_eval_run(&conn, "harness").await.unwrap().unwrap();
+    assert_eq!(latest.identity_digest.as_deref(), Some("digest-a"));
+}
+
+/// A row recorded before identities existed stays readable with a `None`
+/// identity, which the comparison reports instead of treating as equal (#878).
+#[tokio::test(flavor = "current_thread")]
+async fn a_legacy_row_reads_back_without_an_identity() {
+    let dir = connect();
+    let conn = open(&dir).await;
+    insert_skill_eval_run(
+        &conn,
+        &NewSkillEvalRun {
+            skill_name: "harness",
+            mode: EvalMode::Deterministic,
+            graded: 2,
+            passed: 1,
+            pass_rate: Some(0.5),
+            without_pass_rate: None,
+            skill_words: None,
+            walk_secs: None,
+            identity: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let runs = list_skill_eval_runs(&conn, "harness").await.unwrap();
+    assert_eq!(runs[0].pass_rate, Some(0.5));
+    assert_eq!(runs[0].identity_version, None);
+    assert_eq!(runs[0].identity_digest, None);
+    assert_eq!(runs[0].identity_json, None);
+    assert_eq!(runs[0].subject_digest, None);
 }

@@ -32,6 +32,8 @@ mod drift;
 mod fixture;
 mod gate;
 mod grading;
+mod history;
+mod identity;
 mod lift;
 mod opts;
 mod orchestrator;
@@ -40,5 +42,5 @@ mod render;
 mod task;
 mod trials;
 
-pub use opts::{EvalOpts, PlanRequest};
+pub use opts::{EvalOpts, HistoryRequest, PlanRequest};
 pub use orchestrator::run_eval;

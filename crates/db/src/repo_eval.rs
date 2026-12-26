@@ -12,6 +12,23 @@ pub use bars::{
     raise_lift_floor, raise_skill_bar, set_lift_floor,
 };
 
+/// Comparison identity recorded with one eval run (#878).
+///
+/// The db layer stores it opaquely: the schema and its canonical form belong to
+/// the eval planner, which is the only producer, and storing JSON text here
+/// keeps the storage crate free of eval policy.
+#[derive(Debug, Clone)]
+pub struct NewRunIdentity<'a> {
+    /// Identity schema version the JSON was written under.
+    pub version: u32,
+    /// SHA-256 over `json`: the equality key two runs must share.
+    pub digest: &'a str,
+    /// Canonical identity JSON, so a mismatch can name the changed field.
+    pub json: &'a str,
+    /// SHA-256 over the graded subject's own guidance content.
+    pub subject_digest: &'a str,
+}
+
 /// Insert parameters for a new skill-eval run.
 #[derive(Debug, Clone)]
 pub struct NewSkillEvalRun<'a> {
@@ -33,6 +50,9 @@ pub struct NewSkillEvalRun<'a> {
     pub skill_words: Option<i64>,
     /// Execution-cost proxy: walkthrough or agent wall time in seconds.
     pub walk_secs: Option<f64>,
+    /// Declared comparison inputs; `None` records a run whose conditions are
+    /// unknown, which a comparison reports instead of treating as equal.
+    pub identity: Option<&'a NewRunIdentity<'a>>,
 }
 
 /// Insert parameters for one dimension row of a skill-eval run.
@@ -54,12 +74,17 @@ pub struct NewSkillEvalDimRate<'a> {
 ///
 /// Returns an error when the insert statement fails.
 pub async fn insert_skill_eval_run(conn: &Connection, run: &NewSkillEvalRun<'_>) -> Result<i64> {
+    let identity_version = run.identity.map(|identity| i64::from(identity.version));
+    let identity_digest = run.identity.map(|identity| identity.digest);
+    let identity_json = run.identity.map(|identity| identity.json);
+    let subject_digest = run.identity.map(|identity| identity.subject_digest);
     let mut rows = conn
         .query(
             "INSERT INTO skill_eval_runs \
              (skill_name, mode, graded, passed, pass_rate, without_pass_rate, \
-              skill_words, walk_secs, ran_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) \
+              skill_words, walk_secs, ran_at, identity_version, identity_digest, \
+              identity_json, subject_digest) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) \
              RETURNING id",
             params!(
                 run.skill_name,
@@ -70,7 +95,11 @@ pub async fn insert_skill_eval_run(conn: &Connection, run: &NewSkillEvalRun<'_>)
                 run.without_pass_rate,
                 run.skill_words,
                 run.walk_secs,
-                unix_now()
+                unix_now(),
+                identity_version,
+                identity_digest,
+                identity_json,
+                subject_digest
             ),
         )
         .await?;
@@ -108,7 +137,8 @@ pub async fn list_skill_eval_runs_page(
     let mut rows = conn
         .query(
             "SELECT id, skill_name, mode, graded, passed, pass_rate, without_pass_rate, \
-              skill_words, walk_secs, ran_at \
+              skill_words, walk_secs, ran_at, identity_version, identity_digest, \
+              identity_json, subject_digest \
              FROM skill_eval_runs WHERE skill_name = ?1 ORDER BY id LIMIT ?2 OFFSET ?3",
             params!(skill_name, crate::bind_limit(limit), i64::from(offset)),
         )
@@ -141,6 +171,15 @@ fn run_from_row(row: &libsql::Row) -> Result<SkillEvalRun> {
         skill_words: row.get(7)?,
         walk_secs: row.get(8)?,
         ran_at: row.get(9)?,
+        identity_version: match row.get::<Option<i64>>(10)? {
+            Some(version) => Some(u32::try_from(version).map_err(|_| {
+                DbError::Invariant(format!("stored identity version {version} is not a u32"))
+            })?),
+            None => None,
+        },
+        identity_digest: row.get(11)?,
+        identity_json: row.get(12)?,
+        subject_digest: row.get(13)?,
     })
 }
 
@@ -153,7 +192,8 @@ pub async fn latest_eval_run(conn: &Connection, skill_name: &str) -> Result<Opti
     let mut rows = conn
         .query(
             "SELECT id, skill_name, mode, graded, passed, pass_rate, without_pass_rate, \
-              skill_words, walk_secs, ran_at \
+              skill_words, walk_secs, ran_at, identity_version, identity_digest, \
+              identity_json, subject_digest \
              FROM skill_eval_runs WHERE skill_name = ?1 ORDER BY id DESC LIMIT 1",
             params!(skill_name),
         )
