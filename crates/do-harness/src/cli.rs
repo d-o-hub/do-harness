@@ -27,7 +27,7 @@ pub use command::Command;
 pub use docs_actions::DocsAction;
 pub use invariants_action::InvariantsAction;
 pub use learn::LearnArgs;
-pub use release_actions::{NotesAction, ReleaseAction};
+pub use release_actions::{JournalAction, NotesAction, ReleaseAction};
 
 /// Unified entrypoint for harness sensors and database maintenance.
 #[derive(Debug, Parser)]

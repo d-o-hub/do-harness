@@ -14,8 +14,10 @@
 
 pub mod derive;
 pub mod eligible;
+pub mod journal;
 pub mod notes;
 mod prepare;
+pub mod recovery;
 pub mod scaffold;
 mod self_test;
 mod version;
@@ -25,10 +27,11 @@ use scaffold::{Options as ScaffoldOptions, Overrides};
 
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
-use crate::cli::{NotesAction, ReleaseAction};
+use crate::cli::{JournalAction, NotesAction, ReleaseAction};
 use crate::config::ReleaseConfig;
+use crate::output;
 use crate::report::Format;
 
 /// Dispatches a `release` action.
@@ -37,6 +40,7 @@ use crate::report::Format;
 ///
 /// Returns the compose/check/seed failure verbatim; the caller classifies it
 /// (exit 1) rather than the command deciding its own exit code.
+#[allow(clippy::too_many_lines)]
 pub fn run(
     root: &Path,
     action: ReleaseAction,
@@ -119,6 +123,13 @@ pub fn run(
             return Ok(());
         }
         ReleaseAction::SelfTest => return self_test::run().map(|_passed| ()),
+        ReleaseAction::Journal { action } => return run_journal(action, dry_run),
+        ReleaseAction::Recovery {
+            journal: journal_path,
+            observed,
+            max_attempts,
+            format,
+        } => return recover(&journal_path, &observed, max_attempts, format),
         ReleaseAction::Notes { action } => action,
     };
     match action {
@@ -238,6 +249,168 @@ pub fn self_test(root: &Path, format: Format) -> Result<()> {
     match format {
         Format::Json => println!("{{\"ok\": true, \"message\": \"{message}\"}}"),
         Format::Text => println!("{message}"),
+    }
+    Ok(())
+}
+
+/// Reconciles a journal against observed remote state and prints the summary.
+///
+/// A `stop` decision is reported to stdout first and then fails the command, so
+/// a pipeline cannot read a contradiction as a green summary.
+fn recover(journal_path: &Path, observed: &Path, max_attempts: u32, format: Format) -> Result<()> {
+    let report = recovery::reconcile_files(journal_path, observed, max_attempts)?;
+    output::out(report.render(format).trim_end());
+    if report.decision == recovery::Decision::Stop {
+        let reason = report.notes.first().cloned().unwrap_or_else(|| {
+            format!(
+                "`{}` is not proved by remote state",
+                report
+                    .first_unverified
+                    .map_or("the release", journal::StageId::as_str)
+            )
+        });
+        bail!("recovery stopped: {reason}");
+    }
+    Ok(())
+}
+
+/// Records or validates a journal, the write half of #881.
+fn run_journal(action: JournalAction, dry_run: bool) -> Result<()> {
+    match action {
+        JournalAction::Check { file, format } => {
+            let journal = journal::Journal::load(&file)?;
+            match format {
+                Format::Json => output::out(
+                    serde_json::to_string_pretty(&journal)
+                        .context("failed to render the journal")?,
+                ),
+                Format::Text => output::out(journal.summary()),
+            }
+            Ok(())
+        }
+        JournalAction::Record {
+            file,
+            stage,
+            status,
+            repository,
+            tag,
+            sha,
+            run,
+            attempt,
+            mode,
+            expected,
+            digest,
+            evidence,
+            reason,
+            started_at,
+            finished_at,
+            format,
+        } => {
+            let mut journal = if file.exists() {
+                let existing = journal::Journal::load(&file)?;
+                ensure_same_scope(
+                    &existing.scope,
+                    repository.as_deref(),
+                    tag.as_deref(),
+                    sha.as_deref(),
+                    run,
+                    attempt,
+                    mode,
+                )?;
+                existing
+            } else {
+                journal::Journal::new(journal::Scope {
+                    repository: require(repository, "--repository")?,
+                    tag: require(tag, "--tag")?,
+                    release_sha: require(sha, "--sha")?,
+                    workflow_run: run,
+                    attempt: attempt.unwrap_or(1),
+                    mode: require(mode, "--mode")?,
+                })?
+            };
+            let moment = journal::now();
+            journal.record(journal::StageRecord {
+                stage,
+                status,
+                started_at: started_at.or_else(|| Some(moment.clone())),
+                finished_at: finished_at.or(Some(moment)),
+                expected: journal::parse_fields(&expected, "expected")?,
+                digests: journal::parse_fields(&digest, "digest")?,
+                evidence: journal::parse_fields(&evidence, "evidence")?,
+                reason: reason.map(|text| journal::redact(&text)),
+            })?;
+            if dry_run {
+                output::out(journal.summary());
+                output::out("dry run: the journal was not written");
+                return Ok(());
+            }
+            journal.save(&file)?;
+            match format {
+                Format::Json => output::out(
+                    serde_json::to_string_pretty(&journal)
+                        .context("failed to render the journal")?,
+                ),
+                Format::Text => output::out(journal.summary()),
+            }
+            Ok(())
+        }
+    }
+}
+
+/// A scope flag a new journal cannot do without.
+fn require<T>(value: Option<T>, flag: &str) -> Result<T> {
+    value.with_context(|| {
+        format!(
+            "a new journal needs {flag}; without it the record cannot say which release attempt \
+             it describes"
+        )
+    })
+}
+
+/// Refuses a record that would rewrite the scope an existing journal describes.
+fn ensure_same_scope(
+    scope: &journal::Scope,
+    repository: Option<&str>,
+    tag: Option<&str>,
+    sha: Option<&str>,
+    run: Option<u64>,
+    attempt: Option<u32>,
+    mode: Option<journal::Mode>,
+) -> Result<()> {
+    let matches = |given: Option<&str>, recorded: &str, flag: &str| -> Result<()> {
+        if let Some(given) = given {
+            ensure!(
+                given == recorded,
+                "the journal describes {flag} `{recorded}`; this record says `{given}` — one \
+                 journal describes one release attempt"
+            );
+        }
+        Ok(())
+    };
+    matches(repository, &scope.repository, "--repository")?;
+    matches(tag, &scope.tag, "--tag")?;
+    matches(sha, &scope.release_sha, "--sha")?;
+    if let Some(run) = run {
+        ensure!(
+            scope.workflow_run == Some(run),
+            "the journal describes workflow run {:?}; this record says {run}",
+            scope.workflow_run
+        );
+    }
+    if let Some(attempt) = attempt {
+        ensure!(
+            scope.attempt == attempt,
+            "the journal describes attempt {}; this record says {attempt}",
+            scope.attempt
+        );
+    }
+    if let Some(mode) = mode {
+        ensure!(
+            scope.mode == mode,
+            "the journal describes mode `{}`; this record says `{}`",
+            scope.mode.as_str(),
+            mode.as_str()
+        );
     }
     Ok(())
 }

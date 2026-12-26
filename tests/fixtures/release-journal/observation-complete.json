@@ -1,0 +1,45 @@
+{
+  "repository": "acme/widget",
+  "tag": "v1.2.3",
+  "tag_target_sha": "0123456789abcdef0123456789abcdef01234567",
+  "crates": [
+    {
+      "name": "widget-core",
+      "version": "1.2.3",
+      "checksum": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    {
+      "name": "widget-cli",
+      "version": "1.2.3",
+      "checksum": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ],
+  "collected_at": "2026-01-05T11:00:00Z",
+  "release": {
+    "immutable": true,
+    "assets": [
+      {
+        "name": "widget-v1.2.3-x86_64-unknown-linux-musl.tar.gz",
+        "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    ]
+  },
+  "npm": [
+    {
+      "name": "widget-linux-x64",
+      "version": "1.2.3"
+    },
+    {
+      "name": "widget-darwin-arm64",
+      "version": "1.2.3"
+    },
+    {
+      "name": "widget",
+      "version": "1.2.3"
+    }
+  ],
+  "receipt": {
+    "context": "release/verified/v1.2.3",
+    "sha": "0123456789abcdef0123456789abcdef01234567"
+  }
+}

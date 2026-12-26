@@ -2506,10 +2506,11 @@ when a structural gap remains, `2` when writing is refused because `CI` is set.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`, `scaffold`.
+Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`, `journal`, `recovery`, `scaffold`.
 <!-- END GENERATED: cli-contract release -->
-Release tooling shipped with the binary: the derivation half (`status`, `next`)
-and the notes half (`notes`), both offline and hermetic. The derivation reads
+Release tooling shipped with the binary: the derivation half (`status`, `next`),
+the notes half (`notes`), and the publication half (`journal`, `recovery`), all
+offline and hermetic. The derivation reads
 git history and the workspace manifest only — the published-tag list arrives as
 `--published`, so a caller that reads it from GitHub owns that network I/O and
 the command stays reproducible. A check that cannot fail is decoration, so
@@ -2856,6 +2857,124 @@ bullet and files breaking changes and contributors apart, `seed` is
 byte-identical and never overwrites, and the negative controls prove a bare
 generated dump, an unsubstituted placeholder, and a missing matrix are each
 rejected with the reason named.
+
+#### `release journal`
+<!-- BEGIN GENERATED: cli-contract release journal -->
+`do-harness release journal [OPTIONS] <COMMAND>`
+
+Subcommands: `record`, `check`.
+<!-- END GENERATED: cli-contract release journal -->
+The publication journal: one versioned record per release attempt, scoped to the
+repository, the tag, the resolved release commit, the workflow run, and the
+attempt. A failed run can leave crates.io, the `GitHub` Release, and npm at
+different stages, and the completion receipt only answers whether the whole
+release finished; the journal is the middle — what was attempted, what was
+observed, and what is still open.
+
+The contract is deliberately strict, because the run that writes it is also the
+run that failed. `schema_version` is `1` and a reader refuses any other value.
+Unknown fields, a journal past 96 KiB, more than one record per stage, stages out
+of publication order, more than 12 `expected`/`digests`/`evidence` entries, a
+value past 200 characters, a malformed commit, tag, repository, or digest, and a
+timestamp that is not RFC 3339 UTC are all refused with the field named. A
+`verified` stage must carry evidence or a digest, and a `failed` or `skipped`
+stage must carry a reason. Publication order is enforced in both directions: a
+verified stage may not follow one that is not verified or skipped, and a verified
+stage is never downgraded by a later record.
+
+The journal is evidence of intent, never of fact, so it never authorizes a
+publication by itself — `release recovery` reconciles it against remote state.
+A `dry-run` mode is part of the scope rather than a footnote, which is what keeps
+a pipeline that published nothing from claiming completion.
+
+#### `release journal record`
+<!-- BEGIN GENERATED: cli-contract release journal record -->
+`do-harness release journal record [OPTIONS] --file <FILE> --stage <STAGE> --status <STATUS>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--file <FILE>` | yes | — | — | Journal file to create or update |
+| `--stage <STAGE>` | yes | — | `preflight`, `build`, `tag-verification`, `crate-publication`, `registry-check`, `release-assets`, `npm-platform`, `npm-meta`, `consumer-check`, `receipt` | The stage this record describes |
+| `--status <STATUS>` | yes | — | `pending`, `verified`, `failed`, `skipped`, `unknown` | What the run observed about the stage |
+| `--repository <OWNER/REPO>` | no | — | — | `owner/repo` the release belongs to. Required when the journal is new; a different value than the existing journal carries is refused |
+| `--tag <TAG>` | no | — | — | Release tag. Required when the journal is new |
+| `--sha <SHA>` | no | — | — | Resolved release commit. Required when the journal is new |
+| `--run <ID>` | no | — | — | Workflow run that recorded the journal |
+| `--attempt <N>` | no | — | — | Attempt number within that run (default: 1 for a new journal, the recorded attempt for an existing one) |
+| `--mode <MODE>` | no | — | `tagged`, `candidate`, `recovery`, `dry-run` | How the run was triggered. Required when the journal is new: a dry run is a mode, never a footnote |
+| `--expected <KEY=VALUE>` (repeatable) | no | — | — | An identity the stage is expected to produce, as `KEY=VALUE`. Repeatable, bounded to 12 per stage |
+| `--digest <ARTIFACT=DIGEST>` (repeatable) | no | — | — | A digest the stage produced, as `ARTIFACT=SHA256`. Repeatable, bounded to 12 per stage |
+| `--evidence <KEY=VALUE>` (repeatable) | no | — | — | What the stage observed, as `KEY=VALUE`. Repeatable |
+| `--reason <TEXT>` | no | — | — | Why the stage failed or was skipped; secrets are redacted |
+| `--started-at <TIMESTAMP>` | no | — | — | When the stage started, RFC 3339 UTC |
+| `--finished-at <TIMESTAMP>` | no | — | — | When the stage ended, RFC 3339 UTC |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release journal record -->
+Record one stage, creating the journal when the file does not exist yet. The
+first record needs `--repository`, `--tag`, `--sha`, and `--mode`; later records
+inherit them from the file, and a flag that disagrees with the recorded scope is
+refused rather than silently rewriting which release attempt the journal
+describes. `--attempt` defaults to `1` for a new journal and to the recorded
+attempt otherwise.
+
+`--expected`, `--digest`, and `--evidence` take repeatable `KEY=VALUE` entries —
+the identities the stage is expected to produce, the digests it produced, and
+what it observed — bounded to 12 per stage. `--reason` is required for a failed
+or skipped stage and is redacted before it is written: a `ghp_`/`npm_`/`Bearer`
+style credential, or an unbroken 32-character-and-longer body, becomes
+`[redacted]`, while the commit or digest the reason names survives. The global
+`--dry-run` prints the merged summary and writes nothing.
+
+#### `release journal check`
+<!-- BEGIN GENERATED: cli-contract release journal check -->
+`do-harness release journal check [OPTIONS] --file <FILE>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--file <FILE>` | yes | — | — | Journal file to validate |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format: `json` prints the whole journal |
+<!-- END GENERATED: cli-contract release journal check -->
+Validate a journal against the whole contract and print its summary: the scope,
+the recorded and verified stage counts, and the first stage in publication order
+that is not verified. It reads one file and touches nothing else, so it is what a
+recovery run starts with when it needs to know whether the artifact it fetched is
+the journal it expected. `--format json` prints the journal itself.
+
+#### `release recovery`
+<!-- BEGIN GENERATED: cli-contract release recovery -->
+`do-harness release recovery [OPTIONS] --journal <FILE> --observed <FILE>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--journal <FILE>` | yes | — | — | The journal the run recorded. A path that does not exist means "no journal data", which reads as unknown rather than as proof |
+| `--observed <FILE>` | yes | — | — | The authoritative remote state, as one JSON observation |
+| `--max-attempts <N>` | no | `3` | — | Attempt bound a retry proposal may not exceed |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release recovery -->
+Reconcile a journal against the remote state a caller observed, read-only, and
+print what a rerun should do. The observation is one JSON file the caller
+collects from the authoritative sources — the tag ref, the `GitHub` Release and
+its assets, the crate registry, the npm registry, and the commit statuses — which
+is why this command never touches the network and a test can compare exact
+fixtures.
+
+Each stage reconciles to `confirmed`, `pending`, `failed`, `conflict`, `unknown`,
+or `skipped`, and the report names `first_unverified`, a `decision`, and whether a
+retry is allowed. The refusals are the point: a tag that points at a commit other
+than the journal's release commit, a registry version that differs from the
+expected one, an asset digest that does not match, a mutable release whose assets
+therefore prove nothing, and a completion receipt bound to another commit each
+stop the recovery with exit `1`. A missing journal is not an error — every stage
+is then unknown — while a malformed one is refused rather than trusted.
+
+`decision` is `complete` only when every stage is proved and the receipt names
+this release commit; `retry` only when the first unverified stage is merely
+invisible and attempts remain under `--max-attempts`, which is the bounded retry
+a registry's delayed visibility needs; `forward-fix` when a stage failed or the
+attempt bound is spent; and `stop` for a contradiction or a stage nothing proves.
+`authorizes_publication` is always `false`: a journal never authorizes a
+publication, and the run that repairs a release still publishes through the
+ordinary pipeline.
 
 #### `release scaffold`
 <!-- BEGIN GENERATED: cli-contract release scaffold -->
