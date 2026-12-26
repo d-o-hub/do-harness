@@ -138,7 +138,7 @@ class CheckpointCoverageTests(unittest.TestCase):
             "feedback": [], "sessions": 1, "wall_remaining": 20.0,
             "verification_seconds": 0.05, "checks": 2, "elapsed_seconds": 0.05,
             "build_ms": None, "usage": usage.to_state(), "reason": "attempt-budget",
-            "first_attempt_pass": False, "regression_seen": False,
+            "first_attempt_pass": False, "regression_seen": False,  # nosec B105
             "unsupported_before_interaction": False,
         }
 
@@ -157,7 +157,7 @@ class CheckpointCoverageTests(unittest.TestCase):
             write_files(root, case.get("files", {}))
             restored = UsageAccumulator()
             restored.record(json.dumps(
-                {"token_cost": 420, "currency_cost": 0.0042, "context_bytes": 1500,
+                {"token_cost": 420, "currency_cost": 0.0042, "context_bytes": 1500,  # nosec B105
                  "model": "stub-resume-model"}).encode())
             save_checkpoint(resume_root, self._restored_state(case, root, restored))
             row = run_resume_case(case, "control", adapter, budgets, [], None, resume_root)
@@ -285,10 +285,10 @@ class SummaryCoverageTests(unittest.TestCase):
         self.assertEqual(summary["cost_per_success"]["usage_status"], "complete")
 
     def test_row_without_coverage_falls_back_to_row_level_status(self):
-        rows = [{"final_success": True, "first_attempt_pass": True,
+        rows = [{"final_success": True, "first_attempt_pass": True,  # nosec B105
                  "regression_seen": False, "attempts": 1, "repair_cycles": 0,
                  "verification_cost": 1, "elapsed_ms": 10, "verification_ms": 5,
-                 "token_cost": 50, "currency_cost": 0.001, "context_bytes": None,
+                 "token_cost": 50, "currency_cost": 0.001, "context_bytes": None,  # nosec B105
                  "build_ms": None}]
         summary = summarize(rows)
         self.assertEqual(summary["token_cost"]["status"], "measured")
