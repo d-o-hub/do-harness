@@ -37,6 +37,8 @@ async fn eval_run_agent(dir: &Path, agent_cmd: &str, timeout_secs: u64) -> Resul
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await
@@ -250,6 +252,8 @@ async fn eval_run_agent_bless(dir: &Path, agent_cmd: &str, timeout_secs: u64) ->
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await

@@ -311,7 +311,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `helpers untrusted-ingest [OPTIONS]` | Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor) |
 | `helpers repo-links [OPTIONS]` | No shipped surface may name this repository where the current one is meant (repo-links sensor) — flags: `--self-test` |
 | `helpers magic-numbers [OPTIONS]` | Numeric literals that carry meaning must be named constants (magic-numbers sensor) — flags: `--limit <N>` |
-| `eval [OPTIONS]` | Validate skill structure and benchmark skill evals — flags: `--skill <SKILL>`, `--bless`, `--list-skills`, `--fail-fast`, `--format <FORMAT>`, `--approver <NAME>`, `--no-lift`, `--agent-cmd <COMMAND>`, `--agent-timeout <SECS>`, `--agent-env <NAME>`, `--agent-executor <COMMAND>`, `--agent-network <REACH>`, `--strict-fixtures`, `--trials <N>`, `--drift`, `--plan`, `--base <REV>`, `--head <REV>` |
+| `eval [OPTIONS]` | Validate skill structure and benchmark skill evals — flags: `--skill <SKILL>`, `--bless`, `--list-skills`, `--fail-fast`, `--format <FORMAT>`, `--approver <NAME>`, `--no-lift`, `--agent-cmd <COMMAND>`, `--agent-timeout <SECS>`, `--agent-env <NAME>`, `--agent-executor <COMMAND>`, `--agent-network <REACH>`, `--strict-fixtures`, `--trials <N>`, `--drift`, `--plan`, `--base <REV>`, `--head <REV>`, `--history`, `--compare`, `--limit <N>`, `--agent-model <NAME>` |
 | `hook install [OPTIONS]` | Write pre-commit and pre-push hooks into `.git/hooks/` — flags: `--force` |
 | `hook uninstall [OPTIONS]` | Remove managed hooks, leaving foreign hook files untouched |
 | `hook status [OPTIONS]` | Show whether the managed hooks and release binary are present — flags: `--format <FORMAT>` |

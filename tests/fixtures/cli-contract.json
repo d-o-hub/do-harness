@@ -4686,6 +4686,72 @@
           "possible_values": [],
           "help": "Head revision for `--plan` (default: `HEAD`)",
           "index": null
+        },
+        {
+          "id": "history",
+          "kind": "option",
+          "short": null,
+          "long": "history",
+          "value_names": [
+            "HISTORY"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Read-only history: list the eval runs the harness recorded, with the comparison identity each one was recorded under",
+          "index": null
+        },
+        {
+          "id": "compare",
+          "kind": "option",
+          "short": null,
+          "long": "compare",
+          "value_names": [
+            "COMPARE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "With `--history`, pair each skill's newest run with the newest earlier run recorded under the same identity and report the verdict",
+          "index": null
+        },
+        {
+          "id": "limit",
+          "kind": "option",
+          "short": null,
+          "long": "limit",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "20"
+          ],
+          "possible_values": [],
+          "help": "Runs listed per skill for `--history`",
+          "index": null
+        },
+        {
+          "id": "agent_model",
+          "kind": "option",
+          "short": null,
+          "long": "agent-model",
+          "value_names": [
+            "NAME"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Model name to record in the run identity for `--agent-cmd` trials. It is a declared label only: the harness never infers a model from a command",
+          "index": null
         }
       ],
       "subcommands": [],

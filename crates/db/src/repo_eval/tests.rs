@@ -364,3 +364,84 @@ async fn lift_columns_and_dim_rates_roundtrip() {
         0
     );
 }
+
+/// The identity recorded with a run round-trips through the row it belongs to
+/// (#878).
+#[tokio::test(flavor = "current_thread")]
+async fn identity_round_trips_with_the_run() {
+    let dir = connect();
+    let conn = open(&dir).await;
+    let json = r#"{"schema":1,"agent":{"model":"model-a"}}"#;
+    let record = NewRunIdentity {
+        version: 1,
+        digest: "digest-a",
+        json,
+        subject_digest: "subject-a",
+    };
+
+    let run_id = record_eval_run_with_identity(
+        &conn,
+        &crate::repo_skill_eval::NewSkillEval {
+            skill_name: "harness",
+            prompt: None,
+            expected_outcome: None,
+            pass_rate: Some(1.0),
+        },
+        &NewSkillEvalRun {
+            skill_name: "harness",
+            mode: EvalMode::Deterministic,
+            graded: 1,
+            passed: 1,
+            pass_rate: Some(1.0),
+            without_pass_rate: None,
+            skill_words: None,
+            walk_secs: None,
+        },
+        &record,
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let runs = list_recorded_runs_page(&conn, "harness", None, 0)
+        .await
+        .unwrap();
+    assert_eq!(runs.len(), 1);
+    let recorded = &runs[0];
+    assert_eq!(recorded.run.id, run_id);
+    assert_eq!(recorded.run.pass_rate, Some(1.0));
+    let identity = recorded.identity.as_ref().unwrap();
+    assert_eq!(identity.version, 1);
+    assert_eq!(identity.digest, "digest-a");
+    assert_eq!(identity.json, json);
+    assert_eq!(identity.subject_digest.as_deref(), Some("subject-a"));
+}
+
+/// A row recorded before identities existed stays readable with a `None`
+/// identity, which the comparison reports instead of treating as equal (#878).
+#[tokio::test(flavor = "current_thread")]
+async fn a_legacy_row_reads_back_without_an_identity() {
+    let dir = connect();
+    let conn = open(&dir).await;
+    insert_skill_eval_run(
+        &conn,
+        &NewSkillEvalRun {
+            skill_name: "harness",
+            mode: EvalMode::Deterministic,
+            graded: 2,
+            passed: 1,
+            pass_rate: Some(0.5),
+            without_pass_rate: None,
+            skill_words: None,
+            walk_secs: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let runs = list_recorded_runs_page(&conn, "harness", None, 0)
+        .await
+        .unwrap();
+    assert_eq!(runs[0].run.pass_rate, Some(0.5));
+    assert_eq!(runs[0].identity, None);
+}

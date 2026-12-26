@@ -1189,6 +1189,10 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--plan` | no | — | — | Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded |
 | `--base <REV>` | no | — | — | Base revision for `--plan`; the comparison point is its merge base with `--head` |
 | `--head <REV>` | no | — | — | Head revision for `--plan` (default: `HEAD`) |
+| `--history` | no | — | — | Read-only history: list the eval runs the harness recorded, with the comparison identity each one was recorded under |
+| `--compare` | no | — | — | With `--history`, pair each skill's newest run with the newest earlier run recorded under the same identity and report the verdict |
+| `--limit <N>` | no | `20` | — | Runs listed per skill for `--history` |
+| `--agent-model <NAME>` | no | — | — | Model name to record in the run identity for `--agent-cmd` trials. It is a declared label only: the harness never infers a model from a command |
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.
 
@@ -1289,6 +1293,29 @@ selection into a green one.
   from, never against later commits on the base branch. `--plan` without
   `--base` is a usage error rather than an implicit `origin/main`.
 - `--head <REV>`: Head revision for `--plan` (default `HEAD`).
+- `--history`: Read-only history of the runs the harness recorded, one entry
+  per run with its pass rate, graded count, subject digest and the comparison
+  identity it was recorded under. It runs no trial and writes nothing; the
+  report is `0` for any history it can read. `--skill` scopes it to one skill
+  and `--limit <N>` (default 20) caps the runs listed per skill.
+- `--compare`: With `--history`, pairs each skill's newest run with the newest
+  earlier run recorded under the *same* identity, and verdicts the change. A
+  pair is only eligible when the two identity digests agree, because a pass rate
+  whose grader, executor, isolation policy, model, harness version or
+  trial/lift protocol differs measures a different thing. Every other outcome
+  is an exclusion with a reason: `identity_missing` (a run predating
+  identities), `no_baseline`, `identity_changed` (the mismatched fields are
+  named), `ambiguous_baseline` (several earlier runs share the identity),
+  `unsupported_identity_version`, and `insufficient_evidence` (nothing graded,
+  a declared lift baseline that never recorded a rate, or fewer than two trials
+  in agent mode). Verdicts are `improvement`, `regression` or `no_change`,
+  decided against the same ±0.05 tolerance the blessed bar ratchet uses. A
+  regression is a finding a reviewer reads: the command still exits `0`, because
+  a comparison is not a gate.
+- `--agent-model <NAME>`: Model name recorded in the run identity for
+  `--agent-cmd` trials. It is a declared label only — the harness never infers a
+  model from a command — and it is part of the identity, so two models are
+  never averaged into one comparison.
 - `--trials <N>`: Number of repeated trials per arm (default 1). Both the
   deterministic walkthrough arm and the `--agent-cmd` arm execute every
   requested trial sequentially in a fresh, isolated sandbox, so one observation
@@ -1436,6 +1463,40 @@ guidance never needs a mapping back to itself.
  "unknowns": [{"reason": "<why>"}],
  "fallback": {"mode": "none|full-suite", "reason": null}}
 ```
+
+**Run history and comparison (`--history`).** Every recorded run carries a
+versioned identity document with the inputs its pass rate was measured under, so
+a comparison can refuse to average two different measurements:
+
+<!-- example: id=eval_history_report classification=parser-check-only reason="Placeholder values show the report keys and verdict vocabulary." -->
+```json
+{"schema": 1, "status": "reported|empty",
+ "counts": {"runs": 2, "pairs": 1, "excluded": 0,
+            "verdicts": {"no_change": 1}, "exclusions": {}},
+ "runs": [{"id": 2, "skill": "<name>", "mode": "deterministic",
+           "pass_rate": 1.0, "graded": 1, "passed": 1,
+           "without_pass_rate": null, "ran_at": 1766000000,
+           "identity_version": 1, "identity_digest": "sha256:<hex>",
+           "subject_digest": "sha256:<hex>"}],
+ "pairs": [{"skill": "<name>", "mode": "deterministic", "baseline_id": 1,
+            "candidate_id": 2, "baseline_pass_rate": 1.0,
+            "candidate_pass_rate": 1.0, "delta": 0.0, "tolerance": 0.05,
+            "verdict": "no_change", "subject_changed": false}],
+ "excluded": [{"skill": "<name>", "mode": "agent", "candidate_id": 3,
+               "reason": "identity_changed",
+               "detail": "agent.model: \"model-a\" -> \"model-b\""}]}
+```
+
+The identity document itself is `{"schema": 1, "mode", "harness": {"version"},
+"grader": {"walkthrough_sha", "specs_sha"}, "fixture": {"version", "source",
+"declared"}, "executor": {"identity", "requested", "effective", "network",
+"credentials", "policy_digest"}, "agent": {"model"}, "protocol": {"trials",
+"lift"}}`, written with sorted keys. It carries no command line, environment
+value or path: the executor is the hash the report already records, credentials
+are names, and the model is a declared label. The graded subject's own guidance
+content is hashed separately as `subject_digest`, so editing a skill stays
+comparable with the run it changes — that delta is the thing a comparison is
+supposed to measure.
 
 `status` is `selected` when the plan bounds the run, `full-suite` when an
 unmapped change widened it, and `incomplete` when an input could not be read;

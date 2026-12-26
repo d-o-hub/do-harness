@@ -41,12 +41,19 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         trials,
         drift,
         plan,
+        history,
+        agent_model,
     } = opts;
     // Planning is the one eval mode that touches neither the database nor a
     // sandbox: it reads the diff and the `[eval-plan]` table and reports the
     // selection, so it runs before any state is created (#883).
     if let Some(request) = &plan {
         return super::plan::run_plan(root, request, format).await;
+    }
+    // History is the second read-only mode: it lists recorded runs and pairs
+    // the comparable ones, without running a trial or writing a row (#878).
+    if let Some(request) = &history {
+        return super::history::run_history(root, skill, request, format).await;
     }
     if trials == 0 {
         bail!(crate::exit::UsageError::msg("--trials must be at least 1"));
@@ -296,6 +303,18 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         }
 
         if let Some(pass_rate) = report.pass_rate {
+            // The identity is recorded with the score it produced: a pass rate
+            // whose grader, executor, policy, model or protocol is unknown is a
+            // number a later comparison cannot use (#878).
+            let identity = super::identity::build(
+                &entry,
+                &hashes,
+                &report,
+                super::identity::model_label(mode, agent_model),
+                if no_lift { "disabled" } else { "measured" },
+            )
+            .await?;
+            let record = identity.record();
             let dim_rates: Vec<do_harness_db::NewSkillEvalDimRate<'_>> = report
                 .dims
                 .iter()
@@ -306,7 +325,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     without_passed: d.without_passed.map(i64::from),
                 })
                 .collect();
-            do_harness_db::record_eval_run(
+            do_harness_db::record_eval_run_with_identity(
                 &conn,
                 &do_harness_db::NewSkillEval {
                     skill_name: &name,
@@ -324,6 +343,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     skill_words: Some(report.skill_words),
                     walk_secs: Some(report.walk_secs),
                 },
+                &record,
                 &dim_rates,
             )
             .await?;
