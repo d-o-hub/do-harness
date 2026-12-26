@@ -23,6 +23,53 @@ budget-bytes = 32768
 # agent ever assembles, so it starts its own.
 exclude = ["crates/do-harness/templates/**"]
 
+# Which skill evals a changed path affects, for `do-harness eval --plan`. A
+# change to the eval runtime regresses the evals that grade eval maintenance
+# even though no SKILL.md moved, and a change to the PR sweep regresses the
+# triage evals the same way; without this table the plan can only widen every
+# code change to the full suite. Skill-directory edits need no entry: a path
+# under `.agents/skills/<name>/` selects `<name>` implicitly.
+[eval-plan]
+version = 1
+
+[[eval-plan.mappings]]
+id = "eval-runtime"
+paths = [
+  "crates/do-harness/src/eval.rs",
+  "crates/do-harness/src/eval/**",
+  "crates/do-harness/src/eval_integrity.rs",
+  "crates/db/src/repo_eval.rs",
+]
+skills = ["eval-maintenance"]
+
+[[eval-plan.mappings]]
+id = "pr-sweep"
+paths = ["crates/do-harness/src/pr/**"]
+skills = ["pr-triage"]
+
+[[eval-plan.mappings]]
+id = "cli-surface"
+paths = [
+  "crates/do-harness/src/cli.rs",
+  "crates/do-harness/src/cli/**",
+  "crates/do-harness/src/commands.rs",
+  "crates/do-harness/src/commands/**",
+  "completions/**",
+  "tests/fixtures/cli-contract.json",
+]
+skills = ["harness"]
+
+[[eval-plan.mappings]]
+id = "harness-route"
+paths = [
+  "crates/do-harness/src/route.rs",
+  "crates/do-harness/src/changes.rs",
+  "crates/do-harness/src/changes/**",
+  "crates/do-harness/src/verify.rs",
+  "crates/do-harness/src/verify/**",
+]
+skills = ["harness"]
+
 [signal-sets]
 # `feedback` is the fast loop, so it names the sensors the generated pre-commit
 # hook runs (`fmt` and `loc`): a set that omitted one of them would be a
