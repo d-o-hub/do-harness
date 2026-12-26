@@ -83,6 +83,7 @@ async fn eval_run(dir: &Path, skill: Option<&str>, bless: bool) -> Result<()> {
             strict_fixtures: false,
             trials: 1,
             drift: false,
+            plan: None,
         },
     )
     .await
@@ -108,6 +109,7 @@ pub(super) async fn eval_run_strict(dir: &Path) -> Result<()> {
             strict_fixtures: true,
             trials: 1,
             drift: false,
+            plan: None,
         },
     )
     .await

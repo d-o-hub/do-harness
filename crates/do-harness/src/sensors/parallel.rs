@@ -285,6 +285,7 @@ mod tests {
             release: crate::config::ReleaseConfig::default(),
             loc: crate::config::LocConfig::default(),
             guides: crate::config::GuidesConfig::default(),
+            eval_plan: crate::config::EvalPlanConfig::default(),
             language: None,
             hooks: HooksConfig {
                 pre_commit: vec![],

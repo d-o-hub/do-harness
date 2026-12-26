@@ -4638,6 +4638,54 @@
           "possible_values": [],
           "help": "Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0",
           "index": null
+        },
+        {
+          "id": "plan",
+          "kind": "option",
+          "short": null,
+          "long": "plan",
+          "value_names": [
+            "PLAN"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded",
+          "index": null
+        },
+        {
+          "id": "base",
+          "kind": "option",
+          "short": null,
+          "long": "base",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Base revision for `--plan`; the comparison point is its merge base with `--head`",
+          "index": null
+        },
+        {
+          "id": "head",
+          "kind": "option",
+          "short": null,
+          "long": "head",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Head revision for `--plan` (default: `HEAD`)",
+          "index": null
         }
       ],
       "subcommands": [],

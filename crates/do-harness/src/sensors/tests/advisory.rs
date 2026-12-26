@@ -20,6 +20,7 @@ fn allow_failure_sensor_does_not_fail_gate_but_surfaces_output() {
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
         guides: crate::config::GuidesConfig::default(),
+        eval_plan: crate::config::EvalPlanConfig::default(),
         language: None,
         hooks: HooksConfig::default(),
         signal_sets: BTreeMap::new(),

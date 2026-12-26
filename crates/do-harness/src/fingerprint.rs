@@ -282,6 +282,7 @@ mod tests {
             release: crate::config::ReleaseConfig::default(),
             loc: crate::config::LocConfig::default(),
             guides: crate::config::GuidesConfig::default(),
+            eval_plan: crate::config::EvalPlanConfig::default(),
             contract_version: None,
             language: None,
             hooks: crate::config::HooksConfig::default(),
