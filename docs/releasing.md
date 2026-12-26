@@ -455,6 +455,14 @@ a journal that leaks one anyway. The journal is uploaded as a workflow artifact
 with `if: always()`, which is what preserves the partial record when a later job
 fails.
 
+The preflight is the one stage `release.yml` writes itself, and it writes it with
+`jq` rather than with the payload's binary. That step runs with `always()`, and
+executing code built from the checked-out release commit after a failed
+verification is a privileged execution of untrusted code — CodeQL reports it as
+cache poisoning, and it is right. The record is a plain value, so the contract is
+enforced where it is read: `release journal check` and `release recovery` both
+refuse a shape that drifted, which is the only place the verdict matters.
+
 #### Recovering a partial release
 
 Recovery is read-only until an operator acts on it, and it never runs from the
