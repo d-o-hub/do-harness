@@ -1186,6 +1186,9 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--strict-fixtures` | no | — | — | Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case) |
 | `--trials <N>` | no | `1` | — | Repeated trials per eval arm, each in a fresh sandbox (default: 1) |
 | `--drift` | no | — | — | Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0 |
+| `--plan` | no | — | — | Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded |
+| `--base <REV>` | no | — | — | Base revision for `--plan`; the comparison point is its merge base with `--head` |
+| `--head <REV>` | no | — | — | Head revision for `--plan` (default: `HEAD`) |
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.
 
@@ -1268,6 +1271,24 @@ selection into a green one.
   it, and the exit code stays `0` so a changed path alone never fails a build.
   With `--format json` the report is `{"skills": [{"skill", "findings":
   [{"code", "case", "detail"}]}]}`; repeated runs are byte-identical.
+- `--plan`: Read-only planning for one revision pair. Resolves `--base` and
+  `--head` to commits, diffs their merge base to the head, and reports which
+  skills' evals the change affects, so a wrapper can run those instead of the
+  whole suite. It runs no trial, opens no state database, writes no evidence,
+  and calls no model; a separate `do-harness eval` invocation executes what the
+  plan selected. Every uncertain input widens coverage instead of narrowing it:
+  an unmapped executable change, a mapping the head table removed, a base
+  revision that cannot be read or parsed, and a shallow checkout that cannot
+  resolve the base all report `fallback: full-suite` with every discovered
+  skill selected. Documentation paths and the plan table's own file are
+  reported as omissions, because neither bounds an eval. The exit code stays
+  `0` — a plan is a query, not a gate — while a malformed table or a mapping
+  that names a skill the repository does not ship is a usage error (`2`).
+- `--base <REV>`: Base revision for `--plan`. The comparison point is its merge
+  base with `--head`, so a branch is reviewed against the commit it forked
+  from, never against later commits on the base branch. `--plan` without
+  `--base` is a usage error rather than an implicit `origin/main`.
+- `--head <REV>`: Head revision for `--plan` (default `HEAD`).
 - `--trials <N>`: Number of repeated trials per arm (default 1). Both the
   deterministic walkthrough arm and the `--agent-cmd` arm execute every
   requested trial sequentially in a fresh, isolated sandbox, so one observation
@@ -1366,6 +1387,62 @@ execute in a `tempfile` filesystem sandbox only. There is no seccomp/netns/
 gVisor isolation; children run with the caller's privileges. Treat skill
 walkthroughs and `--agent-cmd` commands as untrusted code and wrap the whole
 command in an outer sandbox if needed.
+
+**Eval planning (`--plan`).** A mapping table is the repository knowledge the
+plan needs, and it lives in `do-harness.toml` so the plan never guesses it:
+
+<!-- example: id=eval_plan_table classification=parser-check-only reason="Placeholder paths and ids show the table shape; the real entries live in do-harness.toml." -->
+```toml
+[eval-plan]
+version = 1
+
+[[eval-plan.mappings]]
+id = "eval-runtime"
+paths = ["crates/do-harness/src/eval/**"]
+skills = ["eval-maintenance"]
+fixtures = ["eval-cases"]
+depends-on = ["shared-helper"]
+
+[[eval-plan.mappings]]
+id = "shared-helper"
+paths = ["crates/do-harness/src/util.rs"]
+skills = ["harness"]
+```
+
+`paths` are repository-relative globs, `skills` are skill directory names under
+`.agents/skills`, `fixtures` are optional labels reported back to the reviewer,
+and `depends-on` names other mapping ids whose skills a match also implicates —
+that is how one shared helper selects two skills. Validation happens before any
+diff is read: a table without `version`, an unsupported version, a duplicate id,
+an uncompilable glob, a mapping with no path or no skill, a dangling
+`depends-on`, a dependency cycle, or a skill that `.agents/skills` does not
+ship is a usage error naming the offending mapping. A path under
+`.agents/skills/<name>/` selects `<name>` without an entry, so a skill's own
+guidance never needs a mapping back to itself.
+
+`--format json` emits one versioned report:
+
+<!-- example: id=eval_plan_report classification=parser-check-only reason="Placeholder values show the report keys and the three statuses." -->
+```json
+{"schema": 1, "status": "selected|full-suite|incomplete",
+ "base": {"requested": "origin/main", "sha": "<commit>"},
+ "head": {"requested": "HEAD", "sha": "<commit>"},
+ "comparison_point": "merge-base", "merge_base": "<commit>",
+ "changed_paths": ["<path>"], "unmapped": ["<path>"],
+ "selected": [{"skill": "<name>", "reasons": ["<why>"], "paths": ["<path>"],
+               "fixtures": ["<label>"]}],
+ "skipped": [{"skill": "<name>", "reason": "<why>"}],
+ "omissions": [{"path": "<path>", "reason": "<why>"}],
+ "unknowns": [{"reason": "<why>"}],
+ "fallback": {"mode": "none|full-suite", "reason": null}}
+```
+
+`status` is `selected` when the plan bounds the run, `full-suite` when an
+unmapped change widened it, and `incomplete` when an input could not be read;
+in the last two every discovered skill is listed in `selected`, so a consumer
+that reads only that field still runs the whole suite. The report is sorted and
+byte-identical across runs, carries no timestamps, and never contains a command
+the plan executed — nothing in it came from running the diff.
 
 ### `overlap`
 <!-- BEGIN GENERATED: cli-contract overlap -->

@@ -22,6 +22,7 @@ fn severity_config(name: &str, argv: &[&str], severity: SensorSeverity) -> Confi
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
         guides: crate::config::GuidesConfig::default(),
+        eval_plan: crate::config::EvalPlanConfig::default(),
         language: None,
         hooks: HooksConfig::default(),
         signal_sets,

@@ -992,6 +992,8 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l agent-env
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l agent-executor -d 'Verify an external isolation mechanism (a container/VM wrapper) before any trial runs; a template with {cmd} (the agent command) and optional {root} (the sandbox path). A failed probe refuses the run instead of falling back to trusted-local' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l agent-network -d 'Declared network reach of isolated trials: `blocked` (default) or `inherited`; recorded in the report and checked by the probe' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l trials -d 'Repeated trials per eval arm, each in a fresh sandbox (default: 1)' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l base -d 'Base revision for `--plan`; the comparison point is its merge base with `--head`' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l head -d 'Head revision for `--plan` (default: `HEAD`)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l config -d 'Explicit path to do-harness.toml' -r -F
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l output -d 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)' -r -F
@@ -1002,6 +1004,7 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l dry-run -
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l no-lift -d 'Skip the without-skill baseline run (no Skill Lift measured)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l strict-fixtures -d 'Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case)'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l drift -d 'Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0'
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l plan -d 'Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s V -l version -d 'Print version'

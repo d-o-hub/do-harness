@@ -28,6 +28,7 @@ async fn eval_run(dir: &Path, bless: bool, no_lift: bool) -> Result<()> {
             strict_fixtures: false,
             trials: 1,
             drift: false,
+            plan: None,
         },
     )
     .await

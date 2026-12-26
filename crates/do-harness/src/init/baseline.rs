@@ -129,6 +129,7 @@ mod tests {
             release: crate::config::ReleaseConfig::default(),
             loc: crate::config::LocConfig::default(),
             guides: crate::config::GuidesConfig::default(),
+            eval_plan: crate::config::EvalPlanConfig::default(),
             language: Some("generic".to_owned()),
             hooks: crate::config::HooksConfig::default(),
             env: std::collections::BTreeMap::new(),

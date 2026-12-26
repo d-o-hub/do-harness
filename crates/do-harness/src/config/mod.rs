@@ -6,10 +6,12 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+pub mod eval_plan;
 pub mod guides;
 pub mod loc;
 pub mod release;
 
+pub use eval_plan::{EvalPlanConfig, EvalPlanMapping};
 pub use guides::GuidesConfig;
 pub use loc::LocConfig;
 pub use release::ReleaseConfig;
@@ -124,6 +126,19 @@ pub struct Config {
     /// gating on it.
     #[serde(default, skip_serializing_if = "GuidesConfig::is_empty")]
     pub guides: GuidesConfig,
+    /// Eval-planning map (`eval-plan`): which skill evals a changed path
+    /// affects (#883).
+    ///
+    /// Optional and empty by default, so a config written before the table
+    /// existed parses unchanged; `eval --plan` then reports every executable
+    /// change as unscoped and widens to the full suite instead of claiming no
+    /// eval needs to run.
+    #[serde(
+        default,
+        rename = "eval-plan",
+        skip_serializing_if = "EvalPlanConfig::is_empty"
+    )]
+    pub eval_plan: EvalPlanConfig,
 }
 
 /// `skip_serializing_if` predicate for an unconfigured `[release]` table.
@@ -433,6 +448,7 @@ pub fn rust_default() -> Config {
         release: crate::config::ReleaseConfig::default(),
         loc: crate::config::LocConfig::default(),
         guides: crate::config::GuidesConfig::default(),
+        eval_plan: EvalPlanConfig::default(),
     }
 }
 

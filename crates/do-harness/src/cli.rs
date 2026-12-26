@@ -9,6 +9,7 @@ use clap::{Parser, ValueHint};
 mod actions;
 mod command;
 mod docs_actions;
+mod eval_args;
 mod invariants_action;
 mod learn;
 mod loc_help;

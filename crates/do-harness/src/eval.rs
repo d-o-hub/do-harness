@@ -35,9 +35,10 @@ mod grading;
 mod lift;
 mod opts;
 mod orchestrator;
+mod plan;
 mod render;
 mod task;
 mod trials;
 
-pub use opts::EvalOpts;
+pub use opts::{EvalOpts, PlanRequest};
 pub use orchestrator::run_eval;
