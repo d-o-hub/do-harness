@@ -423,6 +423,53 @@ jobs:
             exit 1
           }
           test "$(jq -r '.signal_set' .do-harness/evidence.release.json)" = "release"
+      - name: Record the preflight stage in the release journal
+        # The journal is the partial record a failed release leaves behind
+        # (#881): one bounded stage per publication step, scoped to this run and
+        # attempt. Only the stage this job can prove is recorded here, and it is
+        # recorded on a red preflight too, so a later job's failure never erases
+        # what did happen. A stage that was never reached stays absent, which
+        # `release recovery` reads as unknown rather than as success.
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          REPO: ${{ github.repository }}
+          RELEASE_MODE: ${{ needs.resolve.outputs.mode }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ ! -x ./target/release/do-harness ]; then
+            echo "the CLI was never built, so there is no journal stage to record"
+            exit 0
+          fi
+          if [ -z "$RELEASE_TAG" ] || [ -z "$RELEASE_SHA" ]; then
+            echo "the run resolved no tag or release commit, so the journal has no scope"
+            exit 0
+          fi
+          args=(--file .do-harness/release-journal.json --repository "$REPO" \
+            --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --run "$RUN_ID" \
+            --attempt "$RUN_ATTEMPT" --mode "$RELEASE_MODE" --stage preflight \
+            --format text)
+          if [ "$JOB_STATUS" = "success" ]; then
+            ./target/release/do-harness release journal record "${args[@]}" \
+              --status verified --evidence signal_set=release
+          else
+            ./target/release/do-harness release journal record "${args[@]}" \
+              --status failed --reason "the preflight job concluded ${JOB_STATUS}"
+          fi
+      - name: Upload the release journal
+        # `always()` is the point: the artifact must survive the failure it
+        # describes, and a missing file is a run that never reached a stage.
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-journal
+          path: .do-harness/release-journal.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Report resource state when preflight fails
         # A killed runner reports only exit 143 and a shutdown signal. Record
         # memory, swap, and disk before the log is lost so the next failure
