@@ -409,6 +409,106 @@ failed. `receipt` reads that status; without it, `auto-release`
 keeps the next derivation held and `plans/release-reliability.md` records the
 missing step.
 
+### Publication journal and partial-release recovery
+
+The completion receipt says whether a release finished; it cannot say what a
+failed run already published. A release pipeline can stop with the crates on
+crates.io, no `GitHub` Release, one npm platform package published, and a
+registry that has not caught up yet, and the operator then has to reconstruct
+that from job logs. Parsing logs is fragile across reruns, which is why the run
+records a **publication journal** instead (#881).
+
+The journal is one versioned JSON document per attempt, scoped to the
+repository, the tag, the resolved release commit, the workflow run, and the
+attempt. It records ten stages in publication order — `preflight`, `build`,
+`tag-verification`, `crate-publication`, `registry-check`, `release-assets`,
+`npm-platform`, `npm-meta`, `consumer-check`, `receipt` — each with a status
+(`pending`, `verified`, `failed`, `skipped`, `unknown`), the timestamps, the
+identities and digests the stage was expected to produce, the evidence it
+observed, and a redacted failure reason. The contract is bounded and strict:
+schema version `1`, at most 96 KiB, at most 12 entries per evidence map, values
+of at most 200 characters, RFC 3339 UTC timestamps, one record per stage in
+publication order, evidence behind every `verified` stage, and a reason behind
+every `failed` or `skipped` one. A sanitized example, including a partially
+published run, is
+[tests/fixtures/release-journal/journal-partial.json](../tests/fixtures/release-journal/journal-partial.json).
+
+Recording is per stage, so a job records what it proved and a job that never ran
+leaves its stage absent:
+
+<!-- example: id=releasing_journal_record classification=illustrative reason="Record one publication stage into the release journal" -->
+```bash
+do-harness release journal record --file .do-harness/release-journal.json \
+  --repository "$GITHUB_REPOSITORY" --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" \
+  --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --mode "$RELEASE_MODE" \
+  --stage crate-publication --status verified \
+  --expected widget-core=1.2.3 --expected widget-cli=1.2.3 \
+  --evidence published=2
+```
+
+The first record establishes the scope; every later one inherits it, and a flag
+that disagrees with the recorded scope is refused rather than silently rewriting
+which attempt the file describes. A reason is redacted before it is written — a
+credential prefix or an unbroken long token becomes `[redacted]`, while the
+commit the reason names survives — and `do-harness release journal check` refuses
+a journal that leaks one anyway. The journal is uploaded as a workflow artifact
+with `if: always()`, which is what preserves the partial record when a later job
+fails.
+
+#### Recovering a partial release
+
+Recovery is read-only until an operator acts on it, and it never runs from the
+journal alone:
+
+1. Download the `release-journal` artifact for the failed run. An absent journal
+   is not a failure — every stage then reads as `unknown`, and nothing is
+   retried.
+2. Collect the authoritative remote state into one observation file: the tag's
+   peeled commit, the `GitHub` Release (its immutability flag and every asset
+   digest), the versions each crate registry serves, the versions each npm
+   package serves, and any `release/verified/<tag>` commit status. The pipeline
+   owns that network I/O; the tooling stays offline.
+3. Reconcile:
+
+<!-- example: id=releasing_recovery_reconcile classification=illustrative reason="Reconcile a journal against observed remote state" -->
+```bash
+do-harness release recovery --journal .do-harness/release-journal.json \
+  --observed release-observation.json --format json
+```
+
+The report names each stage's verdict, the `first_unverified` stage, a
+`decision`, and whether a retry is allowed:
+
+| decision | meaning | what to do |
+|---|---|---|
+| `complete` | every stage is proved and the receipt names this release commit | nothing; the release finished |
+| `retry` | the first unverified stage is merely invisible and attempts remain under `--max-attempts` | dispatch the recovery run; it skips what the registries already serve |
+| `forward-fix` | a stage failed, or the attempt bound is spent | land a fix and cut the next patch; never re-run a failing stage hoping for a different result |
+| `stop` | remote state contradicts the journal, or proves nothing | read the named conflict and resolve it by hand |
+
+Reconciliation is what keeps a rerun from writing twice: a crate or npm package
+the registry already serves reconciles to `confirmed` from that evidence even
+when the journal recorded a failure, and a stage the journal never reached reads
+as `unknown` rather than as a success.
+
+The refusals are deliberate and every one stops the recovery with exit `1`:
+
+- a tag that points at a commit other than the journal's release commit — a
+  recovery never moves a tag, and a stale or forged journal cannot pull one;
+- a registry version that differs from the expected one, because a published
+  version is immutable;
+- a release asset whose digest does not match the journal's;
+- a release that is not immutable, whose assets therefore prove nothing;
+- a completion receipt bound to another commit, or a receipt context that is not
+  `release/verified/<tag>`;
+- a `dry-run` journal claiming completion, which a dry run never can.
+
+`authorizes_publication` is always `false`. The journal is evidence of intent,
+never of fact, so a repair still publishes through the ordinary pipeline — the
+same publication order, the same immutable-asset sequence, the same receipt
+contract — and the only thing the tooling authorizes is a bounded retry for a
+stage that is invisible rather than broken.
+
 ### A candidate that `main` has moved past
 
 A candidate release is tagged only while its commit is still the tip of `main`.

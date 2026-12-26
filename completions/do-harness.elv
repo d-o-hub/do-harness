@@ -64,7 +64,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim build output, checkout worktrees, or orphaned checkouts'
-            cand release 'Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body'
+            cand release 'Release tooling: derive the next version, compose, validate, and seed the `GitHub` Release body, and record or reconcile the publication journal'
             cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
             cand invariants 'Guard the architecture decision record (`plans/invariants.json`)'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
@@ -1892,6 +1892,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand journal 'Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt'
+            cand recovery 'Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication'
             cand scaffold 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -2057,6 +2059,90 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         }
         &'do-harness;release;notes;help;help'= {
         }
+        &'do-harness;release;journal'= {
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help'
+            cand --help 'Print help'
+            cand -V 'Print version'
+            cand --version 'Print version'
+            cand record 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written'
+            cand check 'Validate a journal against the contract and print its summary'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;journal;record'= {
+            cand --file 'Journal file to create or update'
+            cand --stage 'The stage this record describes'
+            cand --status 'What the run observed about the stage'
+            cand --repository '`owner/repo` the release belongs to. Required when the journal is new; a different value than the existing journal carries is refused'
+            cand --tag 'Release tag. Required when the journal is new'
+            cand --sha 'Resolved release commit. Required when the journal is new'
+            cand --run 'Workflow run that recorded the journal'
+            cand --attempt 'Attempt number within that run (default: 1 for a new journal, the recorded attempt for an existing one)'
+            cand --mode 'How the run was triggered. Required when the journal is new: a dry run is a mode, never a footnote'
+            cand --expected 'An identity the stage is expected to produce, as `KEY=VALUE`. Repeatable, bounded to 12 per stage'
+            cand --digest 'A digest the stage produced, as `ARTIFACT=SHA256`. Repeatable, bounded to 12 per stage'
+            cand --evidence 'What the stage observed, as `KEY=VALUE`. Repeatable'
+            cand --reason 'Why the stage failed or was skipped; secrets are redacted'
+            cand --started-at 'When the stage started, RFC 3339 UTC'
+            cand --finished-at 'When the stage ended, RFC 3339 UTC'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;journal;check'= {
+            cand --file 'Journal file to validate'
+            cand --format 'Output format: `json` prints the whole journal'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
+        &'do-harness;release;journal;help'= {
+            cand record 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written'
+            cand check 'Validate a journal against the contract and print its summary'
+            cand help 'Print this message or the help of the given subcommand(s)'
+        }
+        &'do-harness;release;journal;help;record'= {
+        }
+        &'do-harness;release;journal;help;check'= {
+        }
+        &'do-harness;release;journal;help;help'= {
+        }
+        &'do-harness;release;recovery'= {
+            cand --journal 'The journal the run recorded. A path that does not exist means "no journal data", which reads as unknown rather than as proof'
+            cand --observed 'The authoritative remote state, as one JSON observation'
+            cand --max-attempts 'Attempt bound a retry proposal may not exceed'
+            cand --format 'Output format'
+            cand --root 'Workspace root override (default: walk up from cwd)'
+            cand --config 'Explicit path to do-harness.toml'
+            cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'
+            cand -q 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --quiet 'Suppress PASS/WARN verdict lines and the success footer'
+            cand --dry-run 'Dry run without side effects'
+            cand -h 'Print help (see more with ''--help'')'
+            cand --help 'Print help (see more with ''--help'')'
+            cand -V 'Print version'
+            cand --version 'Print version'
+        }
         &'do-harness;release;scaffold'= {
             cand --format 'Output format'
             cand --version-source 'The `[release]` kind that holds the version, when detection finds more than one source'
@@ -2082,6 +2168,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand journal 'Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt'
+            cand recovery 'Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication'
             cand scaffold 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations'
             cand help 'Print this message or the help of the given subcommand(s)'
         }
@@ -2108,6 +2196,16 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;release;help;notes;seed'= {
         }
         &'do-harness;release;help;notes;self-test'= {
+        }
+        &'do-harness;release;help;journal'= {
+            cand record 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written'
+            cand check 'Validate a journal against the contract and print its summary'
+        }
+        &'do-harness;release;help;journal;record'= {
+        }
+        &'do-harness;release;help;journal;check'= {
+        }
+        &'do-harness;release;help;recovery'= {
         }
         &'do-harness;release;help;scaffold'= {
         }
@@ -2626,7 +2724,7 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand overlap 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)'
             cand maintenance 'Prune old beats and compact the state database'
             cand cleanup 'Reclaim build output, checkout worktrees, or orphaned checkouts'
-            cand release 'Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body'
+            cand release 'Release tooling: derive the next version, compose, validate, and seed the `GitHub` Release body, and record or reconcile the publication journal'
             cand docs 'Verify the CLI-generated documentation blocks; `--write` rewrites them'
             cand invariants 'Guard the architecture decision record (`plans/invariants.json`)'
             cand compliance 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act'
@@ -2893,6 +2991,8 @@ set edit:completion:arg-completer[do-harness] = {|@words|
             cand prepare 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps'
             cand self-test 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout'
             cand notes 'Compose, validate, and seed the `GitHub` Release body'
+            cand journal 'Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt'
+            cand recovery 'Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication'
             cand scaffold 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations'
         }
         &'do-harness;help;release;status'= {
@@ -2918,6 +3018,16 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;help;release;notes;seed'= {
         }
         &'do-harness;help;release;notes;self-test'= {
+        }
+        &'do-harness;help;release;journal'= {
+            cand record 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written'
+            cand check 'Validate a journal against the contract and print its summary'
+        }
+        &'do-harness;help;release;journal;record'= {
+        }
+        &'do-harness;help;release;journal;check'= {
+        }
+        &'do-harness;help;release;recovery'= {
         }
         &'do-harness;help;release;scaffold'= {
         }

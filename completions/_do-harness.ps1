@@ -67,7 +67,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('overlap', 'overlap', [CompletionResultType]::ParameterValue, 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)')
             [CompletionResult]::new('maintenance', 'maintenance', [CompletionResultType]::ParameterValue, 'Prune old beats and compact the state database')
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim build output, checkout worktrees, or orphaned checkouts')
-            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: derive the next version, compose, validate, and seed the `GitHub` Release body, and record or reconcile the publication journal')
             [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Verify the CLI-generated documentation blocks; `--write` rewrites them')
             [CompletionResult]::new('invariants', 'invariants', [CompletionResultType]::ParameterValue, 'Guard the architecture decision record (`plans/invariants.json`)')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
@@ -2081,6 +2081,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('journal', 'journal', [CompletionResultType]::ParameterValue, 'Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt')
+            [CompletionResult]::new('recovery', 'recovery', [CompletionResultType]::ParameterValue, 'Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication')
             [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -2263,6 +2265,98 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
         'do-harness;release;notes;help;help' {
             break
         }
+        'do-harness;release;journal' {
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('record', 'record', [CompletionResultType]::ParameterValue, 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Validate a journal against the contract and print its summary')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;release;journal;record' {
+            [CompletionResult]::new('--file', '--file', [CompletionResultType]::ParameterName, 'Journal file to create or update')
+            [CompletionResult]::new('--stage', '--stage', [CompletionResultType]::ParameterName, 'The stage this record describes')
+            [CompletionResult]::new('--status', '--status', [CompletionResultType]::ParameterName, 'What the run observed about the stage')
+            [CompletionResult]::new('--repository', '--repository', [CompletionResultType]::ParameterName, '`owner/repo` the release belongs to. Required when the journal is new; a different value than the existing journal carries is refused')
+            [CompletionResult]::new('--tag', '--tag', [CompletionResultType]::ParameterName, 'Release tag. Required when the journal is new')
+            [CompletionResult]::new('--sha', '--sha', [CompletionResultType]::ParameterName, 'Resolved release commit. Required when the journal is new')
+            [CompletionResult]::new('--run', '--run', [CompletionResultType]::ParameterName, 'Workflow run that recorded the journal')
+            [CompletionResult]::new('--attempt', '--attempt', [CompletionResultType]::ParameterName, 'Attempt number within that run (default: 1 for a new journal, the recorded attempt for an existing one)')
+            [CompletionResult]::new('--mode', '--mode', [CompletionResultType]::ParameterName, 'How the run was triggered. Required when the journal is new: a dry run is a mode, never a footnote')
+            [CompletionResult]::new('--expected', '--expected', [CompletionResultType]::ParameterName, 'An identity the stage is expected to produce, as `KEY=VALUE`. Repeatable, bounded to 12 per stage')
+            [CompletionResult]::new('--digest', '--digest', [CompletionResultType]::ParameterName, 'A digest the stage produced, as `ARTIFACT=SHA256`. Repeatable, bounded to 12 per stage')
+            [CompletionResult]::new('--evidence', '--evidence', [CompletionResultType]::ParameterName, 'What the stage observed, as `KEY=VALUE`. Repeatable')
+            [CompletionResult]::new('--reason', '--reason', [CompletionResultType]::ParameterName, 'Why the stage failed or was skipped; secrets are redacted')
+            [CompletionResult]::new('--started-at', '--started-at', [CompletionResultType]::ParameterName, 'When the stage started, RFC 3339 UTC')
+            [CompletionResult]::new('--finished-at', '--finished-at', [CompletionResultType]::ParameterName, 'When the stage ended, RFC 3339 UTC')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;journal;check' {
+            [CompletionResult]::new('--file', '--file', [CompletionResultType]::ParameterName, 'Journal file to validate')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format: `json` prints the whole journal')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
+        'do-harness;release;journal;help' {
+            [CompletionResult]::new('record', 'record', [CompletionResultType]::ParameterValue, 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Validate a journal against the contract and print its summary')
+            [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
+            break
+        }
+        'do-harness;release;journal;help;record' {
+            break
+        }
+        'do-harness;release;journal;help;check' {
+            break
+        }
+        'do-harness;release;journal;help;help' {
+            break
+        }
+        'do-harness;release;recovery' {
+            [CompletionResult]::new('--journal', '--journal', [CompletionResultType]::ParameterName, 'The journal the run recorded. A path that does not exist means "no journal data", which reads as unknown rather than as proof')
+            [CompletionResult]::new('--observed', '--observed', [CompletionResultType]::ParameterName, 'The authoritative remote state, as one JSON observation')
+            [CompletionResult]::new('--max-attempts', '--max-attempts', [CompletionResultType]::ParameterName, 'Attempt bound a retry proposal may not exceed')
+            [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
+            [CompletionResult]::new('--root', '--root', [CompletionResultType]::ParameterName, 'Workspace root override (default: walk up from cwd)')
+            [CompletionResult]::new('--config', '--config', [CompletionResultType]::ParameterName, 'Explicit path to do-harness.toml')
+            [CompletionResult]::new('--output', '--output', [CompletionResultType]::ParameterName, 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)')
+            [CompletionResult]::new('-q', '-q', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--quiet', '--quiet', [CompletionResultType]::ParameterName, 'Suppress PASS/WARN verdict lines and the success footer')
+            [CompletionResult]::new('--dry-run', '--dry-run', [CompletionResultType]::ParameterName, 'Dry run without side effects')
+            [CompletionResult]::new('-h', '-h', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('--help', '--help', [CompletionResultType]::ParameterName, 'Print help (see more with ''--help'')')
+            [CompletionResult]::new('-V', '-V ', [CompletionResultType]::ParameterName, 'Print version')
+            [CompletionResult]::new('--version', '--version', [CompletionResultType]::ParameterName, 'Print version')
+            break
+        }
         'do-harness;release;scaffold' {
             [CompletionResult]::new('--format', '--format', [CompletionResultType]::ParameterName, 'Output format')
             [CompletionResult]::new('--version-source', '--version-source', [CompletionResultType]::ParameterName, 'The `[release]` kind that holds the version, when detection finds more than one source')
@@ -2289,6 +2383,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('journal', 'journal', [CompletionResultType]::ParameterValue, 'Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt')
+            [CompletionResult]::new('recovery', 'recovery', [CompletionResultType]::ParameterValue, 'Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication')
             [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations')
             [CompletionResult]::new('help', 'help', [CompletionResultType]::ParameterValue, 'Print this message or the help of the given subcommand(s)')
             break
@@ -2325,6 +2421,20 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;release;help;notes;self-test' {
+            break
+        }
+        'do-harness;release;help;journal' {
+            [CompletionResult]::new('record', 'record', [CompletionResultType]::ParameterValue, 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Validate a journal against the contract and print its summary')
+            break
+        }
+        'do-harness;release;help;journal;record' {
+            break
+        }
+        'do-harness;release;help;journal;check' {
+            break
+        }
+        'do-harness;release;help;recovery' {
             break
         }
         'do-harness;release;help;scaffold' {
@@ -2898,7 +3008,7 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('overlap', 'overlap', [CompletionResultType]::ParameterValue, 'Rank skill pairs by guidance overlap (Tier-2 distinctiveness advisory)')
             [CompletionResult]::new('maintenance', 'maintenance', [CompletionResultType]::ParameterValue, 'Prune old beats and compact the state database')
             [CompletionResult]::new('cleanup', 'cleanup', [CompletionResultType]::ParameterValue, 'Reclaim build output, checkout worktrees, or orphaned checkouts')
-            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('release', 'release', [CompletionResultType]::ParameterValue, 'Release tooling: derive the next version, compose, validate, and seed the `GitHub` Release body, and record or reconcile the publication journal')
             [CompletionResult]::new('docs', 'docs', [CompletionResultType]::ParameterValue, 'Verify the CLI-generated documentation blocks; `--write` rewrites them')
             [CompletionResult]::new('invariants', 'invariants', [CompletionResultType]::ParameterValue, 'Guard the architecture decision record (`plans/invariants.json`)')
             [CompletionResult]::new('compliance', 'compliance', [CompletionResultType]::ParameterValue, 'Print compliance mapping to OWASP Agentic Top 10, NIST AI RMF, and EU AI Act')
@@ -3259,6 +3369,8 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             [CompletionResult]::new('prepare', 'prepare', [CompletionResultType]::ParameterValue, 'Apply a version to every file the `[release]` table declares: the workspace version, dependency pins, package manifests, install pins, and the declared lockfile and generated-artifact steps')
             [CompletionResult]::new('self-test', 'self-test', [CompletionResultType]::ParameterValue, 'Hermetic can-fail proofs for the derivation, the batch gate, the version guard, and the sweep: run it in any repository to prove the policy this binary ships still answers that history. Nothing touches the network or the checkout')
             [CompletionResult]::new('notes', 'notes', [CompletionResultType]::ParameterValue, 'Compose, validate, and seed the `GitHub` Release body')
+            [CompletionResult]::new('journal', 'journal', [CompletionResultType]::ParameterValue, 'Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt')
+            [CompletionResult]::new('recovery', 'recovery', [CompletionResultType]::ParameterValue, 'Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication')
             [CompletionResult]::new('scaffold', 'scaffold', [CompletionResultType]::ParameterValue, 'Generate this repository''s release workflow from its own characteristics: the version source, the build targets, and the publish destinations')
             break
         }
@@ -3294,6 +3406,20 @@ Register-ArgumentCompleter -Native -CommandName 'do-harness' -ScriptBlock {
             break
         }
         'do-harness;help;release;notes;self-test' {
+            break
+        }
+        'do-harness;help;release;journal' {
+            [CompletionResult]::new('record', 'record', [CompletionResultType]::ParameterValue, 'Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written')
+            [CompletionResult]::new('check', 'check', [CompletionResultType]::ParameterValue, 'Validate a journal against the contract and print its summary')
+            break
+        }
+        'do-harness;help;release;journal;record' {
+            break
+        }
+        'do-harness;help;release;journal;check' {
+            break
+        }
+        'do-harness;help;release;recovery' {
             break
         }
         'do-harness;help;release;scaffold' {
