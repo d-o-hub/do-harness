@@ -1,6 +1,22 @@
 //! Options bag for one `do-harness eval` invocation.
 
+use std::path::Path;
+
 use crate::report::Format;
+
+/// A read-only planning request: which evals one committed change affects.
+///
+/// Both revisions are named, and the comparison is their merge base, so a plan
+/// never depends on where `HEAD` happens to point beyond the flag.
+#[derive(Debug, Clone, Copy)]
+pub struct PlanRequest<'a> {
+    /// Base revision the change is compared against.
+    pub base: &'a str,
+    /// Head revision of the comparison (`HEAD` unless named).
+    pub head: &'a str,
+    /// Explicit `--config` file, when the caller named one.
+    pub config: Option<&'a Path>,
+}
 
 /// Options for one `do-harness eval` invocation.
 ///
@@ -43,4 +59,6 @@ pub struct EvalOpts<'a> {
     pub trials: usize,
     /// Read-only drift diagnostics: report review signals, run nothing.
     pub drift: bool,
+    /// Read-only planning: select the evals a revision pair affects, run none.
+    pub plan: Option<PlanRequest<'a>>,
 }

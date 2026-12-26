@@ -423,6 +423,77 @@ jobs:
             exit 1
           }
           test "$(jq -r '.signal_set' .do-harness/evidence.release.json)" = "release"
+      - name: Record the preflight stage in the release journal
+        # The journal is the partial record a failed release leaves behind
+        # (#881): one bounded stage per publication step, scoped to this run and
+        # attempt. Only the stage this job can prove is recorded here, and it is
+        # recorded on a red preflight too, so a later job's failure never erases
+        # what did happen. A stage that was never reached stays absent, which
+        # `release recovery` reads as unknown rather than as success.
+        #
+        # `jq` writes the record instead of the payload's own binary. This step
+        # runs with `always()`, and executing code built from the checked-out
+        # release commit after a failed verification is a privileged execution
+        # of untrusted code (CodeQL reports it as cache poisoning, and it is
+        # right). The contract stays the CLI's: the record is a plain value that
+        # `release journal check` and `release recovery` validate when it is
+        # read, so a drifted shape fails there rather than being trusted here.
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          REPO: ${{ github.repository }}
+          RELEASE_MODE: ${{ needs.resolve.outputs.mode }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+          RELEASE_SHA: ${{ needs.resolve.outputs.release_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_TAG" ] || [ -z "$RELEASE_SHA" ]; then
+            echo "the run resolved no tag or release commit, so the journal has no scope"
+            exit 0
+          fi
+          journal=.do-harness/release-journal.json
+          mkdir -p .do-harness
+          at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          status=verified
+          reason=""
+          if [ "$JOB_STATUS" != "success" ]; then
+            status=failed
+            reason="the preflight job concluded ${JOB_STATUS}"
+          fi
+          jq --null-input --compact-output \
+            --arg repository "$REPO" --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" \
+            --argjson run "$RUN_ID" --argjson attempt "$RUN_ATTEMPT" \
+            --arg mode "$RELEASE_MODE" --arg status "$status" --arg at "$at" \
+            --arg reason "$reason" \
+            '{
+               schema_version: 1,
+               scope: {
+                 repository: $repository,
+                 tag: $tag,
+                 release_sha: $sha,
+                 workflow_run: $run,
+                 attempt: $attempt,
+                 mode: $mode
+               },
+               stages: [
+                 {stage: "preflight", status: $status, started_at: $at, finished_at: $at}
+                 + (if $status == "verified" then {evidence: {signal_set: "release"}} else {} end)
+                 + (if $reason == "" then {} else {reason: $reason} end)
+               ]
+             }' > "$journal"
+          echo "recorded: $(jq --compact-output '.scope' "$journal")"
+      - name: Upload the release journal
+        # `always()` is the point: the artifact must survive the failure it
+        # describes, and a missing file is a run that never reached a stage.
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-journal
+          path: .do-harness/release-journal.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Report resource state when preflight fails
         # A killed runner reports only exit 143 and a shutdown signal. Record
         # memory, swap, and disk before the log is lost so the next failure

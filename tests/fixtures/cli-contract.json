@@ -2144,7 +2144,7 @@
     },
     {
       "path": "skills docs",
-      "about": "Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table",
+      "about": "Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table",
       "usage": "do-harness skills docs [OPTIONS]",
       "aliases": [],
       "args": [
@@ -4638,6 +4638,54 @@
           "possible_values": [],
           "help": "Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0",
           "index": null
+        },
+        {
+          "id": "plan",
+          "kind": "option",
+          "short": null,
+          "long": "plan",
+          "value_names": [
+            "PLAN"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": false,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded",
+          "index": null
+        },
+        {
+          "id": "base",
+          "kind": "option",
+          "short": null,
+          "long": "base",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Base revision for `--plan`; the comparison point is its merge base with `--head`",
+          "index": null
+        },
+        {
+          "id": "head",
+          "kind": "option",
+          "short": null,
+          "long": "head",
+          "value_names": [
+            "REV"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Head revision for `--plan` (default: `HEAD`)",
+          "index": null
         }
       ],
       "subcommands": [],
@@ -6045,7 +6093,7 @@
     },
     {
       "path": "release",
-      "about": "Release tooling: derive the next version, and compose, validate, and seed the `GitHub` Release body",
+      "about": "Release tooling: derive the next version, compose, validate, and seed the `GitHub` Release body, and record or reconcile the publication journal",
       "usage": "do-harness release [OPTIONS] <COMMAND>",
       "aliases": [],
       "args": [],
@@ -6056,6 +6104,8 @@
         "prepare",
         "self-test",
         "notes",
+        "journal",
+        "recovery",
         "scaffold"
       ],
       "invocable": false
@@ -6567,6 +6617,439 @@
       "usage": "do-harness release notes self-test [OPTIONS]",
       "aliases": [],
       "args": [
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release journal",
+      "about": "Record and validate the publication journal: one bounded record per stage, scoped to the repository, tag, release commit, run, and attempt",
+      "usage": "do-harness release journal [OPTIONS] <COMMAND>",
+      "aliases": [],
+      "args": [],
+      "subcommands": [
+        "record",
+        "check"
+      ],
+      "invocable": false
+    },
+    {
+      "path": "release journal record",
+      "about": "Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written",
+      "usage": "do-harness release journal record [OPTIONS] --file <FILE> --stage <STAGE> --status <STATUS>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "file",
+          "kind": "option",
+          "short": null,
+          "long": "file",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Journal file to create or update",
+          "index": null
+        },
+        {
+          "id": "stage",
+          "kind": "option",
+          "short": null,
+          "long": "stage",
+          "value_names": [
+            "STAGE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [
+            "preflight",
+            "build",
+            "tag-verification",
+            "crate-publication",
+            "registry-check",
+            "release-assets",
+            "npm-platform",
+            "npm-meta",
+            "consumer-check",
+            "receipt"
+          ],
+          "help": "The stage this record describes",
+          "index": null
+        },
+        {
+          "id": "status",
+          "kind": "option",
+          "short": null,
+          "long": "status",
+          "value_names": [
+            "STATUS"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [
+            "pending",
+            "verified",
+            "failed",
+            "skipped",
+            "unknown"
+          ],
+          "help": "What the run observed about the stage",
+          "index": null
+        },
+        {
+          "id": "repository",
+          "kind": "option",
+          "short": null,
+          "long": "repository",
+          "value_names": [
+            "OWNER/REPO"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "`owner/repo` the release belongs to. Required when the journal is new; a different value than the existing journal carries is refused",
+          "index": null
+        },
+        {
+          "id": "tag",
+          "kind": "option",
+          "short": null,
+          "long": "tag",
+          "value_names": [
+            "TAG"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Release tag. Required when the journal is new",
+          "index": null
+        },
+        {
+          "id": "sha",
+          "kind": "option",
+          "short": null,
+          "long": "sha",
+          "value_names": [
+            "SHA"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Resolved release commit. Required when the journal is new",
+          "index": null
+        },
+        {
+          "id": "run",
+          "kind": "option",
+          "short": null,
+          "long": "run",
+          "value_names": [
+            "ID"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Workflow run that recorded the journal",
+          "index": null
+        },
+        {
+          "id": "attempt",
+          "kind": "option",
+          "short": null,
+          "long": "attempt",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Attempt number within that run (default: 1 for a new journal, the recorded attempt for an existing one)",
+          "index": null
+        },
+        {
+          "id": "mode",
+          "kind": "option",
+          "short": null,
+          "long": "mode",
+          "value_names": [
+            "MODE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [
+            "tagged",
+            "candidate",
+            "recovery",
+            "dry-run"
+          ],
+          "help": "How the run was triggered. Required when the journal is new: a dry run is a mode, never a footnote",
+          "index": null
+        },
+        {
+          "id": "expected",
+          "kind": "option",
+          "short": null,
+          "long": "expected",
+          "value_names": [
+            "KEY=VALUE"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "An identity the stage is expected to produce, as `KEY=VALUE`. Repeatable, bounded to 12 per stage",
+          "index": null
+        },
+        {
+          "id": "digest",
+          "kind": "option",
+          "short": null,
+          "long": "digest",
+          "value_names": [
+            "ARTIFACT=DIGEST"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "A digest the stage produced, as `ARTIFACT=SHA256`. Repeatable, bounded to 12 per stage",
+          "index": null
+        },
+        {
+          "id": "evidence",
+          "kind": "option",
+          "short": null,
+          "long": "evidence",
+          "value_names": [
+            "KEY=VALUE"
+          ],
+          "required": false,
+          "repeatable": true,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "What the stage observed, as `KEY=VALUE`. Repeatable",
+          "index": null
+        },
+        {
+          "id": "reason",
+          "kind": "option",
+          "short": null,
+          "long": "reason",
+          "value_names": [
+            "TEXT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Why the stage failed or was skipped; secrets are redacted",
+          "index": null
+        },
+        {
+          "id": "started_at",
+          "kind": "option",
+          "short": null,
+          "long": "started-at",
+          "value_names": [
+            "TIMESTAMP"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "When the stage started, RFC 3339 UTC",
+          "index": null
+        },
+        {
+          "id": "finished_at",
+          "kind": "option",
+          "short": null,
+          "long": "finished-at",
+          "value_names": [
+            "TIMESTAMP"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "When the stage ended, RFC 3339 UTC",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release journal check",
+      "about": "Validate a journal against the contract and print its summary",
+      "usage": "do-harness release journal check [OPTIONS] --file <FILE>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "file",
+          "kind": "option",
+          "short": null,
+          "long": "file",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Journal file to validate",
+          "index": null
+        },
+        {
+          "id": "format",
+          "kind": "option",
+          "short": null,
+          "long": "format",
+          "value_names": [
+            "FORMAT"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "text"
+          ],
+          "possible_values": [
+            "text",
+            "json"
+          ],
+          "help": "Output format: `json` prints the whole journal",
+          "index": null
+        }
+      ],
+      "subcommands": [],
+      "invocable": true
+    },
+    {
+      "path": "release recovery",
+      "about": "Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication",
+      "usage": "do-harness release recovery [OPTIONS] --journal <FILE> --observed <FILE>",
+      "aliases": [],
+      "args": [
+        {
+          "id": "journal",
+          "kind": "option",
+          "short": null,
+          "long": "journal",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "The journal the run recorded. A path that does not exist means \"no journal data\", which reads as unknown rather than as proof",
+          "index": null
+        },
+        {
+          "id": "observed",
+          "kind": "option",
+          "short": null,
+          "long": "observed",
+          "value_names": [
+            "FILE"
+          ],
+          "required": true,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "The authoritative remote state, as one JSON observation",
+          "index": null
+        },
+        {
+          "id": "max_attempts",
+          "kind": "option",
+          "short": null,
+          "long": "max-attempts",
+          "value_names": [
+            "N"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [
+            "3"
+          ],
+          "possible_values": [],
+          "help": "Attempt bound a retry proposal may not exceed",
+          "index": null
+        },
         {
           "id": "format",
           "kind": "option",

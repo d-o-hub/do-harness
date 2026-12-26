@@ -268,7 +268,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `pr update-base [OPTIONS] <PR>` | Update a pull request's branch to the latest base without overwriting author work (default is read-only; `--execute` acts only on an authorized own/known-bot head) — flags: `--execute`, `--format <FORMAT>` |
 | `skills suggest [OPTIONS] --query <TEXT>` | Rank skills by relevance to a query using metadata only — flags: `--query <TEXT>`, `--limit <N>`, `--format <FORMAT>` |
 | `skills drift [OPTIONS]` | Check manifest-managed shared skills against their pinned digests — flags: `--manifest <FILE>`, `--strict`, `--format <FORMAT>` |
-| `skills docs [OPTIONS]` | Check that `docs/skills.md` documents exactly the skills in the tree; `--fix` rebuilds the catalog table — flags: `--fix`, `--commands`, `--format <FORMAT>` |
+| `skills docs [OPTIONS]` | Check that `docs/skills.md` documents exactly the skills in the tree and that relative links in skill entry points resolve; `--fix` rebuilds the catalog table — flags: `--fix`, `--commands`, `--format <FORMAT>` |
 | `skills refresh-validator [OPTIONS]` | Replace only the installed skill-creator structure validator |
 | `init-db [OPTIONS]` | Apply pending database migrations — flags: `--check`, `-y, --yes` |
 | `seed [OPTIONS]` | Seed invariants from plans/invariants.json — flags: `--prune` |
@@ -311,7 +311,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `helpers untrusted-ingest [OPTIONS]` | Prove the attacker-controlled ingest skills hold no dynamic-execution sink (untrusted-ingest sensor) |
 | `helpers repo-links [OPTIONS]` | No shipped surface may name this repository where the current one is meant (repo-links sensor) — flags: `--self-test` |
 | `helpers magic-numbers [OPTIONS]` | Numeric literals that carry meaning must be named constants (magic-numbers sensor) — flags: `--limit <N>` |
-| `eval [OPTIONS]` | Validate skill structure and benchmark skill evals — flags: `--skill <SKILL>`, `--bless`, `--list-skills`, `--fail-fast`, `--format <FORMAT>`, `--approver <NAME>`, `--no-lift`, `--agent-cmd <COMMAND>`, `--agent-timeout <SECS>`, `--agent-env <NAME>`, `--agent-executor <COMMAND>`, `--agent-network <REACH>`, `--strict-fixtures`, `--trials <N>`, `--drift` |
+| `eval [OPTIONS]` | Validate skill structure and benchmark skill evals — flags: `--skill <SKILL>`, `--bless`, `--list-skills`, `--fail-fast`, `--format <FORMAT>`, `--approver <NAME>`, `--no-lift`, `--agent-cmd <COMMAND>`, `--agent-timeout <SECS>`, `--agent-env <NAME>`, `--agent-executor <COMMAND>`, `--agent-network <REACH>`, `--strict-fixtures`, `--trials <N>`, `--drift`, `--plan`, `--base <REV>`, `--head <REV>` |
 | `hook install [OPTIONS]` | Write pre-commit and pre-push hooks into `.git/hooks/` — flags: `--force` |
 | `hook uninstall [OPTIONS]` | Remove managed hooks, leaving foreign hook files untouched |
 | `hook status [OPTIONS]` | Show whether the managed hooks and release binary are present — flags: `--format <FORMAT>` |
@@ -338,6 +338,9 @@ export PATH="$HOME/.local/bin:$PATH"
 | `release notes check [OPTIONS] --tag <TAG> --file <FILE>` | Fail unless the release body carries the sections a reader needs — flags: `--tag <TAG>`, `--file <FILE>`, `--format <FORMAT>` |
 | `release notes seed [OPTIONS] <TAG> [FILE]` | Write the curated-header stub for one release, byte-identical to the template: the repository's `.github/release-notes-template.md` when it exists, otherwise the copy embedded in the binary. An existing file is never overwritten |
 | `release notes self-test [OPTIONS]` | Hermetic can-fail proofs: composition, regrouping, and every refusal — flags: `--format <FORMAT>` |
+| `release journal record [OPTIONS] --file <FILE> --stage <STAGE> --status <STATUS>` | Record one stage, creating the journal when the file does not exist yet. A later record for the same stage replaces the earlier one and never downgrades a verified stage; a failure reason is redacted before it is written — flags: `--file <FILE>`, `--stage <STAGE>`, `--status <STATUS>`, `--repository <OWNER/REPO>`, `--tag <TAG>`, `--sha <SHA>`, `--run <ID>`, `--attempt <N>`, `--mode <MODE>`, `--expected <KEY=VALUE>`, `--digest <ARTIFACT=DIGEST>`, `--evidence <KEY=VALUE>`, `--reason <TEXT>`, `--started-at <TIMESTAMP>`, `--finished-at <TIMESTAMP>`, `--format <FORMAT>` |
+| `release journal check [OPTIONS] --file <FILE>` | Validate a journal against the contract and print its summary — flags: `--file <FILE>`, `--format <FORMAT>` |
+| `release recovery [OPTIONS] --journal <FILE> --observed <FILE>` | Reconcile a journal against the remote state a caller observed, read-only. It names the first unverified stage and never authorizes a publication — flags: `--journal <FILE>`, `--observed <FILE>`, `--max-attempts <N>`, `--format <FORMAT>` |
 | `release scaffold [OPTIONS]` | Generate this repository's release workflow from its own characteristics: the version source, the build targets, and the publish destinations — flags: `--force`, `--format <FORMAT>`, `--version-source <KIND>`, `--target <TRIPLE>`, `--publish <DEST>`, `--self-test` |
 | `docs sync [OPTIONS]` | Compare the generated documentation blocks with the CLI definitions; `--write` rewrites the fixable ones in place — flags: `--check`, `--write` |
 | `docs init [OPTIONS]` | Create the documentation contract an adopting repository does not have: `docs/cli.md` with a marker pair per generated block, the README `cli-commands` region, the rendered `tests/fixtures/cli-contract.json`, and a starter `docs/contracts.toml`. Existing files are never rewritten |

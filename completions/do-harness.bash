@@ -562,6 +562,9 @@ _do__harness() {
             do__harness__subcmd__help__subcmd__release,eligible)
                 cmd="do__harness__subcmd__help__subcmd__release__subcmd__eligible"
                 ;;
+            do__harness__subcmd__help__subcmd__release,journal)
+                cmd="do__harness__subcmd__help__subcmd__release__subcmd__journal"
+                ;;
             do__harness__subcmd__help__subcmd__release,next)
                 cmd="do__harness__subcmd__help__subcmd__release__subcmd__next"
                 ;;
@@ -571,6 +574,9 @@ _do__harness() {
             do__harness__subcmd__help__subcmd__release,prepare)
                 cmd="do__harness__subcmd__help__subcmd__release__subcmd__prepare"
                 ;;
+            do__harness__subcmd__help__subcmd__release,recovery)
+                cmd="do__harness__subcmd__help__subcmd__release__subcmd__recovery"
+                ;;
             do__harness__subcmd__help__subcmd__release,scaffold)
                 cmd="do__harness__subcmd__help__subcmd__release__subcmd__scaffold"
                 ;;
@@ -579,6 +585,12 @@ _do__harness() {
                 ;;
             do__harness__subcmd__help__subcmd__release,status)
                 cmd="do__harness__subcmd__help__subcmd__release__subcmd__status"
+                ;;
+            do__harness__subcmd__help__subcmd__release__subcmd__journal,check)
+                cmd="do__harness__subcmd__help__subcmd__release__subcmd__journal__subcmd__check"
+                ;;
+            do__harness__subcmd__help__subcmd__release__subcmd__journal,record)
+                cmd="do__harness__subcmd__help__subcmd__release__subcmd__journal__subcmd__record"
                 ;;
             do__harness__subcmd__help__subcmd__release__subcmd__notes,check)
                 cmd="do__harness__subcmd__help__subcmd__release__subcmd__notes__subcmd__check"
@@ -910,6 +922,9 @@ _do__harness() {
             do__harness__subcmd__release,help)
                 cmd="do__harness__subcmd__release__subcmd__help"
                 ;;
+            do__harness__subcmd__release,journal)
+                cmd="do__harness__subcmd__release__subcmd__journal"
+                ;;
             do__harness__subcmd__release,next)
                 cmd="do__harness__subcmd__release__subcmd__next"
                 ;;
@@ -918,6 +933,9 @@ _do__harness() {
                 ;;
             do__harness__subcmd__release,prepare)
                 cmd="do__harness__subcmd__release__subcmd__prepare"
+                ;;
+            do__harness__subcmd__release,recovery)
+                cmd="do__harness__subcmd__release__subcmd__recovery"
                 ;;
             do__harness__subcmd__release,scaffold)
                 cmd="do__harness__subcmd__release__subcmd__scaffold"
@@ -934,6 +952,9 @@ _do__harness() {
             do__harness__subcmd__release__subcmd__help,help)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__help"
                 ;;
+            do__harness__subcmd__release__subcmd__help,journal)
+                cmd="do__harness__subcmd__release__subcmd__help__subcmd__journal"
+                ;;
             do__harness__subcmd__release__subcmd__help,next)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__next"
                 ;;
@@ -943,6 +964,9 @@ _do__harness() {
             do__harness__subcmd__release__subcmd__help,prepare)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__prepare"
                 ;;
+            do__harness__subcmd__release__subcmd__help,recovery)
+                cmd="do__harness__subcmd__release__subcmd__help__subcmd__recovery"
+                ;;
             do__harness__subcmd__release__subcmd__help,scaffold)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__scaffold"
                 ;;
@@ -951,6 +975,12 @@ _do__harness() {
                 ;;
             do__harness__subcmd__release__subcmd__help,status)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__status"
+                ;;
+            do__harness__subcmd__release__subcmd__help__subcmd__journal,check)
+                cmd="do__harness__subcmd__release__subcmd__help__subcmd__journal__subcmd__check"
+                ;;
+            do__harness__subcmd__release__subcmd__help__subcmd__journal,record)
+                cmd="do__harness__subcmd__release__subcmd__help__subcmd__journal__subcmd__record"
                 ;;
             do__harness__subcmd__release__subcmd__help__subcmd__notes,check)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__notes__subcmd__check"
@@ -963,6 +993,24 @@ _do__harness() {
                 ;;
             do__harness__subcmd__release__subcmd__help__subcmd__notes,self-test)
                 cmd="do__harness__subcmd__release__subcmd__help__subcmd__notes__subcmd__self__subcmd__test"
+                ;;
+            do__harness__subcmd__release__subcmd__journal,check)
+                cmd="do__harness__subcmd__release__subcmd__journal__subcmd__check"
+                ;;
+            do__harness__subcmd__release__subcmd__journal,help)
+                cmd="do__harness__subcmd__release__subcmd__journal__subcmd__help"
+                ;;
+            do__harness__subcmd__release__subcmd__journal,record)
+                cmd="do__harness__subcmd__release__subcmd__journal__subcmd__record"
+                ;;
+            do__harness__subcmd__release__subcmd__journal__subcmd__help,check)
+                cmd="do__harness__subcmd__release__subcmd__journal__subcmd__help__subcmd__check"
+                ;;
+            do__harness__subcmd__release__subcmd__journal__subcmd__help,help)
+                cmd="do__harness__subcmd__release__subcmd__journal__subcmd__help__subcmd__help"
+                ;;
+            do__harness__subcmd__release__subcmd__journal__subcmd__help,record)
+                cmd="do__harness__subcmd__release__subcmd__journal__subcmd__help__subcmd__record"
                 ;;
             do__harness__subcmd__release__subcmd__notes,check)
                 cmd="do__harness__subcmd__release__subcmd__notes__subcmd__check"
@@ -2986,7 +3034,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__eval)
-            opts="-q -h -V --skill --bless --list-skills --fail-fast --dry-run --format --approver --no-lift --agent-cmd --agent-timeout --agent-env --agent-executor --agent-network --strict-fixtures --trials --drift --root --config --quiet --output --help --version"
+            opts="-q -h -V --skill --bless --list-skills --fail-fast --dry-run --format --approver --no-lift --agent-cmd --agent-timeout --agent-env --agent-executor --agent-network --strict-fixtures --trials --drift --plan --base --head --root --config --quiet --output --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -3025,6 +3073,14 @@ _do__harness() {
                     return 0
                     ;;
                 --trials)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --base)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --head)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
@@ -4646,7 +4702,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__release)
-            opts="status next eligible prepare self-test notes scaffold"
+            opts="status next eligible prepare self-test notes journal recovery scaffold"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -4662,6 +4718,48 @@ _do__harness() {
         do__subcmd__harness__subcmd__help__subcmd__release__subcmd__eligible)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__release__subcmd__journal)
+            opts="record check"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__release__subcmd__journal__subcmd__check)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__release__subcmd__journal__subcmd__record)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
@@ -4758,6 +4856,20 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__help__subcmd__release__subcmd__prepare)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__help__subcmd__release__subcmd__recovery)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -8779,7 +8891,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__release)
-            opts="-q -h -V --root --config --quiet --output --dry-run --help --version status next eligible prepare self-test notes scaffold help"
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version status next eligible prepare self-test notes journal recovery scaffold help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -8885,7 +8997,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__release__subcmd__help)
-            opts="status next eligible prepare self-test notes scaffold help"
+            opts="status next eligible prepare self-test notes journal recovery scaffold help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -8915,6 +9027,48 @@ _do__harness() {
         do__subcmd__harness__subcmd__release__subcmd__help__subcmd__help)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__help__subcmd__journal)
+            opts="record check"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__help__subcmd__journal__subcmd__check)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__help__subcmd__journal__subcmd__record)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
@@ -9024,6 +9178,20 @@ _do__harness() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
+        do__subcmd__harness__subcmd__release__subcmd__help__subcmd__recovery)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
         do__subcmd__harness__subcmd__release__subcmd__help__subcmd__scaffold)
             opts=""
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
@@ -9059,6 +9227,309 @@ _do__harness() {
                 return 0
             fi
             case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal)
+            opts="-q -h -V --root --config --quiet --output --dry-run --help --version record check help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal__subcmd__check)
+            opts="-q -h -V --file --format --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --file)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --format)
+                    COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal__subcmd__help)
+            opts="record check help"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal__subcmd__help__subcmd__check)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal__subcmd__help__subcmd__help)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal__subcmd__help__subcmd__record)
+            opts=""
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 5 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__journal__subcmd__record)
+            opts="-q -h -V --file --stage --status --repository --tag --sha --run --attempt --mode --expected --digest --evidence --reason --started-at --finished-at --format --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 4 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --file)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --stage)
+                    COMPREPLY=($(compgen -W "preflight build tag-verification crate-publication registry-check release-assets npm-platform npm-meta consumer-check receipt" -- "${cur}"))
+                    return 0
+                    ;;
+                --status)
+                    COMPREPLY=($(compgen -W "pending verified failed skipped unknown" -- "${cur}"))
+                    return 0
+                    ;;
+                --repository)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --tag)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --sha)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --run)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --attempt)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --mode)
+                    COMPREPLY=($(compgen -W "tagged candidate recovery dry-run" -- "${cur}"))
+                    return 0
+                    ;;
+                --expected)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --digest)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --evidence)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --reason)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --started-at)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --finished-at)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --format)
+                    COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
                 *)
                     COMPREPLY=()
                     ;;
@@ -9581,6 +10052,95 @@ _do__harness() {
                 return 0
             fi
             case "${prev}" in
+                --format)
+                    COMPREPLY=($(compgen -W "text json" -- "${cur}"))
+                    return 0
+                    ;;
+                --root)
+                    COMPREPLY=()
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o plusdirs
+                    fi
+                    return 0
+                    ;;
+                --config)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --output)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        do__subcmd__harness__subcmd__release__subcmd__recovery)
+            opts="-q -h -V --journal --observed --max-attempts --format --root --config --quiet --output --dry-run --help --version"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 3 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --journal)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --observed)
+                    local oldifs
+                    if [ -n "${IFS+x}" ]; then
+                        oldifs="$IFS"
+                    fi
+                    IFS=$'\n'
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    if [ -n "${oldifs+x}" ]; then
+                        IFS="$oldifs"
+                    fi
+                    if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
+                        compopt -o filenames
+                    fi
+                    return 0
+                    ;;
+                --max-attempts)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
                 --format)
                     COMPREPLY=($(compgen -W "text json" -- "${cur}"))
                     return 0

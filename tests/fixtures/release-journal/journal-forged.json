@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "scope": {
+    "repository": "acme/widget",
+    "tag": "v1.2.3",
+    "release_sha": "89abcdef0123456789abcdef0123456789abcdef",
+    "workflow_run": 42424242,
+    "attempt": 1,
+    "mode": "tagged"
+  },
+  "stages": [
+    {
+      "stage": "preflight",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "signal_set": "release"
+      }
+    },
+    {
+      "stage": "build",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "targets": "5"
+      }
+    },
+    {
+      "stage": "tag-verification",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "tag_target": "0123456789abcdef0123456789abcdef01234567"
+      }
+    },
+    {
+      "stage": "crate-publication",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "expected": {
+        "widget-core": "1.2.3",
+        "widget-cli": "1.2.3"
+      },
+      "digests": {
+        "widget-core": "2222222222222222222222222222222222222222222222222222222222222222",
+        "widget-cli": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "evidence": {
+        "published": "2"
+      }
+    },
+    {
+      "stage": "registry-check",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "expected": {
+        "widget-core": "1.2.3",
+        "widget-cli": "1.2.3"
+      },
+      "evidence": {
+        "checked": "1"
+      }
+    },
+    {
+      "stage": "release-assets",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "expected": {
+        "widget-v1.2.3-x86_64-unknown-linux-musl.tar.gz": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "evidence": {
+        "assets": "5"
+      }
+    },
+    {
+      "stage": "npm-platform",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "expected": {
+        "widget-linux-x64": "1.2.3",
+        "widget-darwin-arm64": "1.2.3"
+      },
+      "evidence": {
+        "checked": "1"
+      }
+    },
+    {
+      "stage": "npm-meta",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "expected": {
+        "widget": "1.2.3"
+      },
+      "evidence": {
+        "checked": "1"
+      }
+    },
+    {
+      "stage": "consumer-check",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "channels": "4"
+      }
+    },
+    {
+      "stage": "receipt",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "context": "release/verified/v1.2.3"
+      }
+    }
+  ]
+}

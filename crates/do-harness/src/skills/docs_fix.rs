@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::docs::{DocsError, SKILLS_DOC, canonical_names};
+use super::docs::{DocsError, SKILLS_DOC, canonical_skills};
 
 /// The heading that opens the catalog table.
 const TABLE_HEADER: &str = "| Skill | Purpose |";
@@ -19,7 +19,10 @@ const TABLE_SEPARATOR: &str = "|-------|---------|";
 
 /// Rebuilds the catalog table from the tree, preserving stated purposes.
 pub(super) fn fix_table(root: &Path) -> Result<bool, DocsError> {
-    let names = canonical_names(root)?;
+    let names: Vec<String> = canonical_skills(root)?
+        .into_iter()
+        .map(|skill| skill.name)
+        .collect();
     let path = root.join(SKILLS_DOC);
     let body = std::fs::read_to_string(&path)
         .map_err(|error| DocsError::Usage(format!("cannot read {SKILLS_DOC}: {error}")))?;

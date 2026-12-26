@@ -71,6 +71,48 @@ fn a_matching_catalogue_passes() {
     matching(dir.path());
     let report = check(dir.path(), false).expect("a matching catalogue is not a usage error");
     assert_eq!(report.skills, 1);
+    assert_eq!(report.entry_points, 1);
+    assert_eq!(messages(&report), Vec::<&str>::new());
+}
+
+/// Writes one skill whose entry point ends with `tail`.
+fn skill_with_tail(root: &Path, name: &str, tail: &str) {
+    let dir = root.join(".agents/skills").join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("SKILL.md"),
+        format!("---\nname: {name}\ndescription: the {name} skill\n---\n\n# {name}\n\n{tail}\n"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_broken_entry_point_link_is_a_finding_naming_source_line_and_target() {
+    let dir = tempfile::tempdir().unwrap();
+    matching(dir.path());
+    skill_with_tail(dir.path(), "harness", "See [the CLI](../../docs/cli.md).");
+    let report = check(dir.path(), false).unwrap();
+    let source = ".agents/skills/harness/SKILL.md";
+    assert!(
+        messages(&report).contains(
+            &format!("{source}:8: broken link target '../../docs/cli.md' (file not found: .agents/docs/cli.md)")
+                .as_str()
+        ),
+        "{:?}",
+        messages(&report)
+    );
+}
+
+#[test]
+fn a_resolving_entry_point_link_is_not_a_finding() {
+    let dir = tempfile::tempdir().unwrap();
+    matching(dir.path());
+    skill_with_tail(
+        dir.path(),
+        "harness",
+        "See [the CLI](../../../docs/cli.md).",
+    );
+    let report = check(dir.path(), false).unwrap();
     assert_eq!(messages(&report), Vec::<&str>::new());
 }
 

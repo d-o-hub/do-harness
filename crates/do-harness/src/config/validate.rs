@@ -27,6 +27,7 @@ impl Config {
         self.validate_release()?;
         self.validate_loc()?;
         self.validate_guides()?;
+        self.eval_plan.validate()?;
         let known: Vec<&str> = self
             .effective_sensors()
             .iter()

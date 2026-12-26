@@ -1,0 +1,57 @@
+{
+  "schema_version": 9,
+  "scope": {
+    "repository": "acme/widget",
+    "tag": "v1.2.3",
+    "release_sha": "0123456789abcdef0123456789abcdef01234567",
+    "workflow_run": 42424242,
+    "attempt": 1,
+    "mode": "tagged"
+  },
+  "stages": [
+    {
+      "stage": "preflight",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "signal_set": "release"
+      }
+    },
+    {
+      "stage": "build",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "targets": "5"
+      }
+    },
+    {
+      "stage": "tag-verification",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "evidence": {
+        "tag_target": "0123456789abcdef0123456789abcdef01234567"
+      }
+    },
+    {
+      "stage": "crate-publication",
+      "status": "verified",
+      "started_at": "2026-01-05T10:00:00Z",
+      "finished_at": "2026-01-05T10:04:00Z",
+      "expected": {
+        "widget-core": "1.2.3",
+        "widget-cli": "1.2.3"
+      },
+      "digests": {
+        "widget-core": "2222222222222222222222222222222222222222222222222222222222222222",
+        "widget-cli": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "evidence": {
+        "published": "2"
+      }
+    }
+  ]
+}

@@ -40,7 +40,14 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         strict_fixtures,
         trials,
         drift,
+        plan,
     } = opts;
+    // Planning is the one eval mode that touches neither the database nor a
+    // sandbox: it reads the diff and the `[eval-plan]` table and reports the
+    // selection, so it runs before any state is created (#883).
+    if let Some(request) = &plan {
+        return super::plan::run_plan(root, request, format).await;
+    }
     if trials == 0 {
         bail!(crate::exit::UsageError::msg("--trials must be at least 1"));
     }

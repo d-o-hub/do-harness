@@ -101,6 +101,24 @@ that no case covers — always as review signals, never as failures, and never
 rewriting or blessing anything. The `eval-maintenance` skill turns that report
 into classifications and reviewed proposals.
 
+`do-harness eval --plan --base origin/main` is the read-only planning half: it
+reports which skills' evals a committed change affects, so a wrapper can run
+those instead of the whole suite. Selection is declared, never inferred, in the
+`[eval-plan]` table of `do-harness.toml` (`docs/cli.md` documents the keys and
+the report). Three rules keep it honest:
+
+- A path under `.agents/skills/<name>/` selects `<name>` implicitly, so editing
+  a skill's own guidance needs no entry.
+- A mapping's `depends-on` names the other mappings it implicates, so one
+  shared helper selects every skill whose evals grade it.
+- Everything the plan cannot bound widens to the full suite instead of
+  narrowing: an unmapped executable change, a mapping the head table removed,
+  an unreadable base revision, and a shallow checkout. Documentation paths and
+  the table's own file are omissions, because neither bounds an eval.
+
+Planning runs no trial and writes no state, so it is safe in a pre-flight step;
+the execution it selects stays a separate, explicit invocation.
+
 `do-harness overlap` warns when two skills drift past the accepted similarity
 baselines in `plans/invariants.json`. `skills drift` checks manifest-managed
 shared skills against their pinned commit and content digest (see
@@ -201,9 +219,14 @@ tamper-evident skill inputs.
 `do-harness skills docs` keeps this page and the `README.md` Skills
 section honest without loading a single skill body: it compares frontmatter
 `name:` lines against the catalog table above, verifies every repo-relative
-path named here exists, and checks the README pointer. After adding,
-renaming, or removing a skill, run it with `--fix` (it rewrites only the
-table rows; new rows arrive with an empty purpose cell for you to fill —
-names are mechanical, purposes are judgment), then run it plain to confirm.
-The `skills-docs` sensor runs the plain check in CI, so drift fails the
-build instead of rotting silently.
+path named here exists, checks the README pointer, and resolves every relative
+Markdown link a skill's `SKILL.md` entry point writes. That last claim is why
+the command is also the gate for skill entry points: `docs/contracts.toml`
+classifies the skill tree as fixture, so the maintained-document link gate
+never reads a skill file, and a link one directory too shallow would otherwise
+pass every check. Only entry points are read; a skill's reference bodies stay
+unread. After adding, renaming, or removing a skill, run it with `--fix` (it
+rewrites only the table rows; new rows arrive with an empty purpose cell for
+you to fill — names are mechanical, purposes are judgment), then run it plain
+to confirm. The `skills-docs` sensor runs the plain check in CI, so drift fails
+the build instead of rotting silently.

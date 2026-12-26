@@ -1186,6 +1186,9 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--strict-fixtures` | no | — | — | Fail skills whose fixture has dataset-quality gaps (thin cases, no negative out-of-scope case) |
 | `--trials <N>` | no | `1` | — | Repeated trials per eval arm, each in a fresh sandbox (default: 1) |
 | `--drift` | no | — | — | Read-only drift diagnostics: report missing/duplicate case IDs, broken fixture and grader references, ungraded assertions, grader identity drift and uncovered mapped paths as review signals; run no trials, rewrite nothing, exit 0 |
+| `--plan` | no | — | — | Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded |
+| `--base <REV>` | no | — | — | Base revision for `--plan`; the comparison point is its merge base with `--head` |
+| `--head <REV>` | no | — | — | Head revision for `--plan` (default: `HEAD`) |
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.
 
@@ -1268,6 +1271,24 @@ selection into a green one.
   it, and the exit code stays `0` so a changed path alone never fails a build.
   With `--format json` the report is `{"skills": [{"skill", "findings":
   [{"code", "case", "detail"}]}]}`; repeated runs are byte-identical.
+- `--plan`: Read-only planning for one revision pair. Resolves `--base` and
+  `--head` to commits, diffs their merge base to the head, and reports which
+  skills' evals the change affects, so a wrapper can run those instead of the
+  whole suite. It runs no trial, opens no state database, writes no evidence,
+  and calls no model; a separate `do-harness eval` invocation executes what the
+  plan selected. Every uncertain input widens coverage instead of narrowing it:
+  an unmapped executable change, a mapping the head table removed, a base
+  revision that cannot be read or parsed, and a shallow checkout that cannot
+  resolve the base all report `fallback: full-suite` with every discovered
+  skill selected. Documentation paths and the plan table's own file are
+  reported as omissions, because neither bounds an eval. The exit code stays
+  `0` — a plan is a query, not a gate — while a malformed table or a mapping
+  that names a skill the repository does not ship is a usage error (`2`).
+- `--base <REV>`: Base revision for `--plan`. The comparison point is its merge
+  base with `--head`, so a branch is reviewed against the commit it forked
+  from, never against later commits on the base branch. `--plan` without
+  `--base` is a usage error rather than an implicit `origin/main`.
+- `--head <REV>`: Head revision for `--plan` (default `HEAD`).
 - `--trials <N>`: Number of repeated trials per arm (default 1). Both the
   deterministic walkthrough arm and the `--agent-cmd` arm execute every
   requested trial sequentially in a fresh, isolated sandbox, so one observation
@@ -1366,6 +1387,62 @@ execute in a `tempfile` filesystem sandbox only. There is no seccomp/netns/
 gVisor isolation; children run with the caller's privileges. Treat skill
 walkthroughs and `--agent-cmd` commands as untrusted code and wrap the whole
 command in an outer sandbox if needed.
+
+**Eval planning (`--plan`).** A mapping table is the repository knowledge the
+plan needs, and it lives in `do-harness.toml` so the plan never guesses it:
+
+<!-- example: id=eval_plan_table classification=parser-check-only reason="Placeholder paths and ids show the table shape; the real entries live in do-harness.toml." -->
+```toml
+[eval-plan]
+version = 1
+
+[[eval-plan.mappings]]
+id = "eval-runtime"
+paths = ["crates/do-harness/src/eval/**"]
+skills = ["eval-maintenance"]
+fixtures = ["eval-cases"]
+depends-on = ["shared-helper"]
+
+[[eval-plan.mappings]]
+id = "shared-helper"
+paths = ["crates/do-harness/src/util.rs"]
+skills = ["harness"]
+```
+
+`paths` are repository-relative globs, `skills` are skill directory names under
+`.agents/skills`, `fixtures` are optional labels reported back to the reviewer,
+and `depends-on` names other mapping ids whose skills a match also implicates —
+that is how one shared helper selects two skills. Validation happens before any
+diff is read: a table without `version`, an unsupported version, a duplicate id,
+an uncompilable glob, a mapping with no path or no skill, a dangling
+`depends-on`, a dependency cycle, or a skill that `.agents/skills` does not
+ship is a usage error naming the offending mapping. A path under
+`.agents/skills/<name>/` selects `<name>` without an entry, so a skill's own
+guidance never needs a mapping back to itself.
+
+`--format json` emits one versioned report:
+
+<!-- example: id=eval_plan_report classification=parser-check-only reason="Placeholder values show the report keys and the three statuses." -->
+```json
+{"schema": 1, "status": "selected|full-suite|incomplete",
+ "base": {"requested": "origin/main", "sha": "<commit>"},
+ "head": {"requested": "HEAD", "sha": "<commit>"},
+ "comparison_point": "merge-base", "merge_base": "<commit>",
+ "changed_paths": ["<path>"], "unmapped": ["<path>"],
+ "selected": [{"skill": "<name>", "reasons": ["<why>"], "paths": ["<path>"],
+               "fixtures": ["<label>"]}],
+ "skipped": [{"skill": "<name>", "reason": "<why>"}],
+ "omissions": [{"path": "<path>", "reason": "<why>"}],
+ "unknowns": [{"reason": "<why>"}],
+ "fallback": {"mode": "none|full-suite", "reason": null}}
+```
+
+`status` is `selected` when the plan bounds the run, `full-suite` when an
+unmapped change widened it, and `incomplete` when an input could not be read;
+in the last two every discovered skill is listed in `selected`, so a consumer
+that reads only that field still runs the whole suite. The report is sorted and
+byte-identical across runs, carries no timestamps, and never contains a command
+the plan executed — nothing in it came from running the diff.
 
 ### `overlap`
 <!-- BEGIN GENERATED: cli-contract overlap -->
@@ -2429,10 +2506,11 @@ when a structural gap remains, `2` when writing is refused because `CI` is set.
 <!-- BEGIN GENERATED: cli-contract release -->
 `do-harness release [OPTIONS] <COMMAND>`
 
-Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`, `scaffold`.
+Subcommands: `status`, `next`, `eligible`, `prepare`, `self-test`, `notes`, `journal`, `recovery`, `scaffold`.
 <!-- END GENERATED: cli-contract release -->
-Release tooling shipped with the binary: the derivation half (`status`, `next`)
-and the notes half (`notes`), both offline and hermetic. The derivation reads
+Release tooling shipped with the binary: the derivation half (`status`, `next`),
+the notes half (`notes`), and the publication half (`journal`, `recovery`), all
+offline and hermetic. The derivation reads
 git history and the workspace manifest only — the published-tag list arrives as
 `--published`, so a caller that reads it from GitHub owns that network I/O and
 the command stays reproducible. A check that cannot fail is decoration, so
@@ -2779,6 +2857,124 @@ bullet and files breaking changes and contributors apart, `seed` is
 byte-identical and never overwrites, and the negative controls prove a bare
 generated dump, an unsubstituted placeholder, and a missing matrix are each
 rejected with the reason named.
+
+#### `release journal`
+<!-- BEGIN GENERATED: cli-contract release journal -->
+`do-harness release journal [OPTIONS] <COMMAND>`
+
+Subcommands: `record`, `check`.
+<!-- END GENERATED: cli-contract release journal -->
+The publication journal: one versioned record per release attempt, scoped to the
+repository, the tag, the resolved release commit, the workflow run, and the
+attempt. A failed run can leave crates.io, the `GitHub` Release, and npm at
+different stages, and the completion receipt only answers whether the whole
+release finished; the journal is the middle — what was attempted, what was
+observed, and what is still open.
+
+The contract is deliberately strict, because the run that writes it is also the
+run that failed. `schema_version` is `1` and a reader refuses any other value.
+Unknown fields, a journal past 96 KiB, more than one record per stage, stages out
+of publication order, more than 12 `expected`/`digests`/`evidence` entries, a
+value past 200 characters, a malformed commit, tag, repository, or digest, and a
+timestamp that is not RFC 3339 UTC are all refused with the field named. A
+`verified` stage must carry evidence or a digest, and a `failed` or `skipped`
+stage must carry a reason. Publication order is enforced in both directions: a
+verified stage may not follow one that is not verified or skipped, and a verified
+stage is never downgraded by a later record.
+
+The journal is evidence of intent, never of fact, so it never authorizes a
+publication by itself — `release recovery` reconciles it against remote state.
+A `dry-run` mode is part of the scope rather than a footnote, which is what keeps
+a pipeline that published nothing from claiming completion.
+
+#### `release journal record`
+<!-- BEGIN GENERATED: cli-contract release journal record -->
+`do-harness release journal record [OPTIONS] --file <FILE> --stage <STAGE> --status <STATUS>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--file <FILE>` | yes | — | — | Journal file to create or update |
+| `--stage <STAGE>` | yes | — | `preflight`, `build`, `tag-verification`, `crate-publication`, `registry-check`, `release-assets`, `npm-platform`, `npm-meta`, `consumer-check`, `receipt` | The stage this record describes |
+| `--status <STATUS>` | yes | — | `pending`, `verified`, `failed`, `skipped`, `unknown` | What the run observed about the stage |
+| `--repository <OWNER/REPO>` | no | — | — | `owner/repo` the release belongs to. Required when the journal is new; a different value than the existing journal carries is refused |
+| `--tag <TAG>` | no | — | — | Release tag. Required when the journal is new |
+| `--sha <SHA>` | no | — | — | Resolved release commit. Required when the journal is new |
+| `--run <ID>` | no | — | — | Workflow run that recorded the journal |
+| `--attempt <N>` | no | — | — | Attempt number within that run (default: 1 for a new journal, the recorded attempt for an existing one) |
+| `--mode <MODE>` | no | — | `tagged`, `candidate`, `recovery`, `dry-run` | How the run was triggered. Required when the journal is new: a dry run is a mode, never a footnote |
+| `--expected <KEY=VALUE>` (repeatable) | no | — | — | An identity the stage is expected to produce, as `KEY=VALUE`. Repeatable, bounded to 12 per stage |
+| `--digest <ARTIFACT=DIGEST>` (repeatable) | no | — | — | A digest the stage produced, as `ARTIFACT=SHA256`. Repeatable, bounded to 12 per stage |
+| `--evidence <KEY=VALUE>` (repeatable) | no | — | — | What the stage observed, as `KEY=VALUE`. Repeatable |
+| `--reason <TEXT>` | no | — | — | Why the stage failed or was skipped; secrets are redacted |
+| `--started-at <TIMESTAMP>` | no | — | — | When the stage started, RFC 3339 UTC |
+| `--finished-at <TIMESTAMP>` | no | — | — | When the stage ended, RFC 3339 UTC |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release journal record -->
+Record one stage, creating the journal when the file does not exist yet. The
+first record needs `--repository`, `--tag`, `--sha`, and `--mode`; later records
+inherit them from the file, and a flag that disagrees with the recorded scope is
+refused rather than silently rewriting which release attempt the journal
+describes. `--attempt` defaults to `1` for a new journal and to the recorded
+attempt otherwise.
+
+`--expected`, `--digest`, and `--evidence` take repeatable `KEY=VALUE` entries —
+the identities the stage is expected to produce, the digests it produced, and
+what it observed — bounded to 12 per stage. `--reason` is required for a failed
+or skipped stage and is redacted before it is written: a `ghp_`/`npm_`/`Bearer`
+style credential, or an unbroken 32-character-and-longer body, becomes
+`[redacted]`, while the commit or digest the reason names survives. The global
+`--dry-run` prints the merged summary and writes nothing.
+
+#### `release journal check`
+<!-- BEGIN GENERATED: cli-contract release journal check -->
+`do-harness release journal check [OPTIONS] --file <FILE>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--file <FILE>` | yes | — | — | Journal file to validate |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format: `json` prints the whole journal |
+<!-- END GENERATED: cli-contract release journal check -->
+Validate a journal against the whole contract and print its summary: the scope,
+the recorded and verified stage counts, and the first stage in publication order
+that is not verified. It reads one file and touches nothing else, so it is what a
+recovery run starts with when it needs to know whether the artifact it fetched is
+the journal it expected. `--format json` prints the journal itself.
+
+#### `release recovery`
+<!-- BEGIN GENERATED: cli-contract release recovery -->
+`do-harness release recovery [OPTIONS] --journal <FILE> --observed <FILE>`
+
+| Argument | Required | Default | Possible values | Description |
+| --- | --- | --- | --- | --- |
+| `--journal <FILE>` | yes | — | — | The journal the run recorded. A path that does not exist means "no journal data", which reads as unknown rather than as proof |
+| `--observed <FILE>` | yes | — | — | The authoritative remote state, as one JSON observation |
+| `--max-attempts <N>` | no | `3` | — | Attempt bound a retry proposal may not exceed |
+| `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
+<!-- END GENERATED: cli-contract release recovery -->
+Reconcile a journal against the remote state a caller observed, read-only, and
+print what a rerun should do. The observation is one JSON file the caller
+collects from the authoritative sources — the tag ref, the `GitHub` Release and
+its assets, the crate registry, the npm registry, and the commit statuses — which
+is why this command never touches the network and a test can compare exact
+fixtures.
+
+Each stage reconciles to `confirmed`, `pending`, `failed`, `conflict`, `unknown`,
+or `skipped`, and the report names `first_unverified`, a `decision`, and whether a
+retry is allowed. The refusals are the point: a tag that points at a commit other
+than the journal's release commit, a registry version that differs from the
+expected one, an asset digest that does not match, a mutable release whose assets
+therefore prove nothing, and a completion receipt bound to another commit each
+stop the recovery with exit `1`. A missing journal is not an error — every stage
+is then unknown — while a malformed one is refused rather than trusted.
+
+`decision` is `complete` only when every stage is proved and the receipt names
+this release commit; `retry` only when the first unverified stage is merely
+invisible and attempts remain under `--max-attempts`, which is the bounded retry
+a registry's delayed visibility needs; `forward-fix` when a stage failed or the
+attempt bound is spent; and `stop` for a contradiction or a stage nothing proves.
+`authorizes_publication` is always `false`: a journal never authorizes a
+publication, and the run that repairs a release still publishes through the
+ordinary pipeline.
 
 #### `release scaffold`
 <!-- BEGIN GENERATED: cli-contract release scaffold -->
@@ -3758,7 +3954,7 @@ isolation.
 <!-- END GENERATED: cli-contract skills docs -->
 Check that the skill guide and the skill tree still describe each other.
 
-`docs/skills.md` is how an adopter finds a skill at all, so three claims are
+`docs/skills.md` is how an adopter finds a skill at all, so four claims are
 re-derived from the tree on every run:
 
 1. the guide documents exactly the skills under `.agents/skills/` — a skill
@@ -3768,10 +3964,18 @@ re-derived from the tree on every run:
    exists, and that section still points at the guide;
 3. an epic plan under `plans/` cites a lessons file by path rather than by an
    ordinal (`harness heuristic 18`), and the `…/references/heuristics.md` file it
-   names exists.
+   names exists;
+4. every relative Markdown link in a `.agents/skills/*/SKILL.md` entry point
+   resolves from that skill directory, and no target leaves the checkout. The
+   maintained-document gate never reads this tree — `docs/contracts.toml`
+   classifies `.agents/skills/**` as fixture so the catalog and its references
+   are not packaged as documentation — so a link that pointed one directory too
+   shallow passed every other gate.
 
 The canonical names come from the same frontmatter-only walk `skills suggest`
-and `skills drift` use, so the gates cannot disagree about what a skill is.
+and `skills drift` use, so the gates cannot disagree about what a skill is, and
+the link rule resolves destinations with the same code `docs links` uses.
+`references/**` bodies stay unread: only the entry point is a link surface.
 
 `--fix` rebuilds the catalog table from those names: a kept row keeps its
 stated purpose, a new row carries an empty purpose cell for the author to fill,
@@ -3779,10 +3983,13 @@ and a stale row is dropped, so one run converges back to green. Purposes are
 judgement; names are mechanical.
 
 The report is `FAIL: <message>` per finding — each one naming the skill, the
-path, or the plan line — and `skills docs OK: …` when the guide and the tree
-agree. Exit `0` for agreement, `1` for findings, and `2` on usage: an
-unreadable guide, an unreadable skill root, or an empty skill tree, which would
-make the comparison vacuous.
+path, the entry-point line, or the plan line — and `skills docs OK: …` when the
+guide and the tree agree. `--format json` reports `skills`, `entry_points`,
+`findings`, `findings_count`, and `fixed` (plus `commands` when `--commands` is
+passed); `entry_points` is the count the link rule actually read, so a run that
+graded nothing is visible rather than implicit. Exit `0` for agreement, `1` for
+findings, and `2` on usage: an unreadable guide, an unreadable skill root, or an
+empty skill tree, which would make the comparison vacuous.
 
 #### `skills refresh-validator`
 <!-- BEGIN GENERATED: cli-contract skills refresh-validator -->

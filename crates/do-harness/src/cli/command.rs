@@ -221,81 +221,7 @@ pub enum Command {
         action: HelpersAction,
     },
     /// Validate skill structure and benchmark skill evals.
-    Eval {
-        /// Restrict evaluation to this skill directory name.
-        #[arg(long, value_name = "SKILL")]
-        skill: Option<String>,
-        /// Bless a fully green run: re-baseline graders and update pass-rate floor.
-        #[arg(
-            long,
-            help = "Re-baseline graders and update pass-rate floor on green run"
-        )]
-        bless: bool,
-        /// List available skills.
-        #[arg(long)]
-        list_skills: bool,
-        /// Halt on first failing evaluation.
-        #[arg(long)]
-        fail_fast: bool,
-        /// Perform dry-run evaluation.
-        #[arg(long)]
-        dry_run: bool,
-        /// Output format.
-        #[arg(long, value_enum, default_value_t = Format::Text)]
-        format: Format,
-        /// Approver identity recorded with `--bless` (defaults to
-        /// `DO_HARNESS_APPROVER` or the git user email).
-        #[arg(long, value_name = "NAME")]
-        approver: Option<String>,
-        /// Skip the without-skill baseline run (no Skill Lift measured).
-        #[arg(long)]
-        no_lift: bool,
-        /// Run once per eval case instead of the deterministic walkthrough.
-        /// cwd is the sandbox root; the prompt is in `$DO_HARNESS_PROMPT` and
-        /// on stdin. Captured output is redacted and bounded; stdout is saved
-        /// to `agent_stdout.txt` for assertions.
-        #[arg(long, value_name = "COMMAND")]
-        agent_cmd: Option<String>,
-        /// Kill an agent run after this many seconds.
-        #[arg(long, value_name = "SECS", default_value_t = 600)]
-        agent_timeout: u64,
-        /// Pass NAME from the caller's environment into agent trials
-        /// (repeatable). Unnamed inherited variables are scrubbed and HOME
-        /// starts fresh per trial.
-        #[arg(long = "agent-env", value_name = "NAME", requires = "agent_cmd")]
-        agent_env: Vec<String>,
-        /// Verify an external isolation mechanism (a container/VM wrapper)
-        /// before any trial runs; a template with {cmd} (the agent command)
-        /// and optional {root} (the sandbox path). A failed probe refuses the
-        /// run instead of falling back to trusted-local.
-        #[arg(
-            long = "agent-executor",
-            value_name = "COMMAND",
-            requires = "agent_cmd"
-        )]
-        agent_executor: Option<String>,
-        /// Declared network reach of isolated trials: `blocked` (default) or
-        /// `inherited`; recorded in the report and checked by the probe.
-        #[arg(
-            long = "agent-network",
-            value_name = "REACH",
-            requires = "agent_executor"
-        )]
-        agent_network: Option<String>,
-        /// Fail skills whose fixture has dataset-quality gaps (thin cases,
-        /// no negative out-of-scope case).
-        #[arg(long)]
-        strict_fixtures: bool,
-        /// Repeated trials per eval arm, each in a fresh sandbox (default: 1).
-        #[arg(long, default_value_t = 1, value_name = "N")]
-        trials: usize,
-        /// Read-only drift diagnostics: report missing/duplicate case IDs,
-        /// broken fixture and grader references, ungraded assertions, grader
-        /// identity drift and uncovered mapped paths as review signals; run
-        /// no trials, rewrite nothing, exit 0.
-        #[arg(long, conflicts_with = "bless")]
-        drift: bool,
-    },
+    Eval(#[command(flatten)] super::eval_args::EvalArgs),
     /// Manage git hooks that run `do-harness verify`.
     Hook {
         #[command(subcommand)]
@@ -399,8 +325,9 @@ pub enum Command {
     ///   cleanup --orphans [--scan-root PATH] [--rescue PATH]
     ///           [--unmerged-checkouts] [--apply]
     Cleanup(CleanupArgs),
-    /// Release tooling: derive the next version, and compose, validate, and
-    /// seed the `GitHub` Release body.
+    /// Release tooling: derive the next version, compose, validate, and seed
+    /// the `GitHub` Release body, and record or reconcile the publication
+    /// journal.
     Release {
         #[command(subcommand)]
         action: super::ReleaseAction,

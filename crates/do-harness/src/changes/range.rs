@@ -53,6 +53,50 @@ pub struct ResolvedRange {
     pub merge_base_sha: String,
 }
 
+/// Revisions an explicit `base..head` comparison resolved to.
+///
+/// `--plan` names both ends, so `HEAD` is not assumed; the merge base stays the
+/// comparison point so a branch is reviewed against what it forked from, never
+/// against commits that landed on the base branch after the fork.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Comparison {
+    /// Commit the requested base resolved to.
+    pub base: String,
+    /// Commit the requested head resolved to.
+    pub head: String,
+    /// The commit both sides forked from: `merge-base(base, head)`.
+    pub merge_base: String,
+}
+
+/// Diffs `merge-base(base, head)..head` for one explicitly named revision pair.
+///
+/// Every failure to resolve a revision, the merge base, or the diff is an
+/// error: a caller that cannot obtain the comparison must report incomplete
+/// evidence rather than treat a missing base as an empty diff.
+///
+/// # Errors
+///
+/// Returns a [`DiscoveryError`] naming the failing git command.
+pub fn compare_range(
+    root: &Path,
+    base: &str,
+    head: &str,
+) -> Result<(Vec<ChangedFile>, Comparison), DiscoveryError> {
+    require_work_tree(root)?;
+    let base_sha = resolve_commit(root, base)?;
+    let head_sha = resolve_commit(root, head)?;
+    let merge_base_sha = merge_base(root, &base_sha, &head_sha)?;
+    let files = diff_range(root, &merge_base_sha, &head_sha)?;
+    Ok((
+        files,
+        Comparison {
+            base: base_sha,
+            head: head_sha,
+            merge_base: merge_base_sha,
+        },
+    ))
+}
+
 /// Change input for one selection, with the revisions that produced it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChangeSelection {
