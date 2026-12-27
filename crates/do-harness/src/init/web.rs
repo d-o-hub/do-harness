@@ -138,6 +138,10 @@ fn scaffold_web_ui_pack(root: &Path, opts: &InitOpts, report: &mut InitReport) -
             "scripts/web-ui/fixtures/locales.html",
             include_str!("../../templates/scripts/web-ui/fixtures/locales.html"),
         ),
+        (
+            "scripts/web-ui/fixtures/focus-columns.html",
+            include_str!("../../templates/scripts/web-ui/fixtures/focus-columns.html"),
+        ),
     ] {
         write_if_absent(root, relative, body, opts.force, opts.dry_run, report)?;
     }

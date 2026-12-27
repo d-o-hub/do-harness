@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>web-ui audit side-column focus fixture</title>
+<style>
+  body { margin: 0; padding: 24px; background: #fff; color: #111;
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { margin: 0 0 16px; font-size: 28px; }
+  .columns { display: flex; gap: 24px; align-items: flex-start; }
+  .column { flex: 1 1 0; min-width: 0; }
+  .spacer { height: 1400px; }
+  .target { display: flex; align-items: center; min-height: 44px; color: #111; }
+</style>
+</head>
+<body>
+  <main>
+    <h1>Side-column focus fixture</h1>
+    <div class="columns">
+      <div class="column">
+        <div class="spacer"></div>
+        <a class="target" href="#left">Left column link</a>
+      </div>
+      <div class="column">
+        <a class="target" href="#right">Right column link</a>
+        <div class="spacer"></div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

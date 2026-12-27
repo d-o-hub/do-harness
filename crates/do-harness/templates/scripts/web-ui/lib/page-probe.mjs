@@ -335,6 +335,8 @@ export function pageProbe(options = {}) {
       ),
     ).slice(0, MAX_TABBABLES);
     const previousFocus = document.activeElement;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
     for (const el of tabbables) {
       // sr-only / clip-pattern elements are hidden-by-design until focused.
       if (el.classList.contains("sr-only")) continue;
@@ -355,11 +357,16 @@ export function pageProbe(options = {}) {
         });
       }
       if (options.checkFocusVisibility === false) continue;
+      el.scrollIntoView({ behavior: "instant", block: "center" });
+      const focusedRect = rectOf(el);
       el.focus({ preventScroll: true });
-      const top = document.elementsFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)[0];
+      const top = document.elementsFromPoint(
+        focusedRect.x + focusedRect.width / 2,
+        focusedRect.y + focusedRect.height / 2,
+      )[0];
       const visibleAfterFocus =
-        rect.y >= 0 &&
-        rect.x >= 0 &&
+        focusedRect.y >= 0 &&
+        focusedRect.x >= 0 &&
         style.visibility !== "hidden" &&
         style.opacity !== "0" &&
         top !== undefined &&
@@ -376,6 +383,7 @@ export function pageProbe(options = {}) {
       }
     }
     if (previousFocus && previousFocus.focus) previousFocus.focus({ preventScroll: true });
+    window.scrollTo({ left: scrollX, top: scrollY, behavior: "instant" });
     return findings;
   }
 

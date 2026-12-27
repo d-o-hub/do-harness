@@ -87,6 +87,7 @@ fn web_ui_templates_match_integrations() {
         "fixtures/app-shell.html",
         "fixtures/scheme.html",
         "fixtures/locales.html",
+        "fixtures/focus-columns.html",
     ] {
         let source = workspace.join("integrations/web-ui").join(relative);
         let template = workspace
