@@ -6,7 +6,7 @@
 //! rate unchanged while a real regression hides underneath.
 //!
 //! The comparison resolves both revisions to commits, creates clean isolated
-//! snapshots via `git worktree`, resolves skills in each snapshot by their
+//! snapshots via `git archive`, resolves skills in each snapshot by their
 //! stable logical identity, and pairs cases by stable case ID. The report shows
 //! pass→fail and fail→pass transitions individually so equal aggregate scores
 //! cannot hide a regression. The caller's working tree is never touched.
@@ -16,11 +16,11 @@
 //! guessing. A confirmed regression is reported even when other pairs are
 //! incomplete.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result};
+use tempfile::TempDir;
 
 use crate::report::Format;
 
@@ -60,18 +60,17 @@ pub(super) async fn run_compare(
     let base_snapshot = create_snapshot(root, &base_sha)?;
     let head_snapshot = create_snapshot(root, &head_sha)?;
     let result = compare_snapshots(
-        &base_snapshot,
+        base_snapshot.path(),
         &base_sha,
-        &head_snapshot,
+        head_snapshot.path(),
         &head_sha,
         root_selection,
         skill,
     )
     .await;
-    // Snapshots are always cleaned up, success or failure. The worktree is
-    // removed through git so the repository's worktree list stays consistent.
-    remove_snapshot(root, &base_snapshot);
-    remove_snapshot(root, &head_snapshot);
+    // Snapshots are always cleaned up, success or failure.
+    let _ = base_snapshot.close();
+    let _ = head_snapshot.close();
     let report = result?;
     print_report(&report, format)
 }
@@ -98,17 +97,13 @@ fn resolve_revision(root: &Path, rev: &str) -> Result<String> {
 /// tree — including any uncommitted changes — is never touched. `git archive`
 /// produces a plain file copy with no worktree registration, so concurrent or
 /// repeated runs never collide with stale git state.
-fn create_snapshot(root: &Path, sha: &str) -> Result<PathBuf> {
-    let unique = format!(
-        "do-harness-eval-compare-{}-{}",
-        &sha[..12],
-        std::process::id()
-    );
-    let tmp = std::env::temp_dir().join(&unique);
-    let _ = std::fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp).with_context(|| format!("cannot create {}", tmp.display()))?;
+fn create_snapshot(root: &Path, sha: &str) -> Result<TempDir> {
+    let tmp = tempfile::Builder::new()
+        .prefix("do-harness-eval-compare-")
+        .tempdir()
+        .context("cannot create snapshot directory")?;
 
-    // `git archive <sha> | tar -x -C <tmp>` produces a clean copy of the tree.
+    // `git archive <sha> | tar -xf - -C <tmp>` produces a clean copy of the tree.
     let archive = Command::new("git")
         .args(["archive", sha])
         .current_dir(root)
@@ -121,7 +116,8 @@ fn create_snapshot(root: &Path, sha: &str) -> Result<PathBuf> {
         )));
     }
     let mut child = Command::new("tar")
-        .args(["-x", "-C", tmp.to_str().unwrap_or_default()])
+        .args(["-xf", "-", "-C"])
+        .arg(tmp.path())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
@@ -143,11 +139,6 @@ fn create_snapshot(root: &Path, sha: &str) -> Result<PathBuf> {
         )));
     }
     Ok(tmp)
-}
-
-/// Removes a snapshot directory and any remaining files.
-fn remove_snapshot(_root: &Path, snapshot: &Path) {
-    let _ = std::fs::remove_dir_all(snapshot);
 }
 
 /// Resolves skills in both snapshots, pairs them by stable identity, and
