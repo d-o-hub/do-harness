@@ -3725,16 +3725,20 @@ work.
 The pilot covers `merge`: how `author_policy` resolves. The report shows the
 value `do-harness.toml` declares, the compiled-in `owned` default, an
 `--author-policy` override, the effective value, and the source that established
-it — `flag`, `repository`, or `default`. Resolution is the typed
-`author_policy::resolve_with_source` the sweep itself executes, so the
-explanation cannot describe a rule the sweep does not apply.
+it — `flag`, `repository`, or `default`. Resolution goes through the typed
+`author_policy::declaration` and `AuthorPolicy` values the sweep itself
+composes, from one snapshot of the file, so the explanation cannot describe a
+rule the sweep does not apply.
 
 A malformed declaration is a configuration error, exit `2`, naming the file,
 the `[pr] author_policy` key and the accepted `owned` /
 `owned-or-external-green` tokens — including when a valid `--author-policy` flag
 would win, because an early return cannot explain the repository setting it
-skipped. Execution keeps the flag-first precedence of #519, where a deliberately
-narrow invocation is not blocked by an unrelated broken file.
+skipped. The same holds for a declaration the command cannot obtain at all:
+bytes that are not valid UTF-8, malformed TOML, and a non-string value are
+diagnostics rather than an absent declaration. Execution keeps the flag-first
+precedence of #519, where a deliberately narrow invocation is not blocked by an
+unrelated broken file.
 
 The boundary is stated rather than implied: `enforcement` is `cli`, and
 `provider_rules` records that branch protection and required approvals are the
