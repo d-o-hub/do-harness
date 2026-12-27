@@ -610,7 +610,8 @@ fn collect_files(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(S
                 .strip_prefix(root)
                 .unwrap_or(&path)
                 .to_string_lossy()
-                .to_string();
+                // Callers match on `/`-separated prefixes, on Windows too.
+                .replace(std::path::MAIN_SEPARATOR, "/");
             out.push((rel, bytes));
         }
     }
