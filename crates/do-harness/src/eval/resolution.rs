@@ -143,10 +143,11 @@ fn resolve_skills_inner(
                     origin: SkillOrigin::Nested,
                 });
             }
-        } else if resolved.is_empty() && !lenient {
+        } else if resolved.is_empty() && !lenient && only.is_none() {
             // Only fail when no root skill was found either — a repository that
             // has a root product skill but no .agents/skills is valid under
-            // root selection.
+            // root selection. A named `--skill` lookup reports the missing
+            // skill below, matching the historical error for an unknown name.
             return Err(usage_error(format!(
                 "cannot read skill directory '{}': no such directory",
                 skills_root.display()
@@ -175,8 +176,13 @@ fn resolve_skills_inner(
     if let Some(name) = only {
         resolved.retain(|skill| skill.name == name || skill.dir_name.as_deref() == Some(name));
         if resolved.is_empty() {
+            let scope = if selection == RootSelection::NestedOnly {
+                ".agents/skills"
+            } else {
+                ".agents/skills or at the repository root"
+            };
             return Err(usage_error(format!(
-                "skill '{name}' not found: no resolved skill carries that stable identity"
+                "skill '{name}' not found under {scope}"
             )));
         }
     }
