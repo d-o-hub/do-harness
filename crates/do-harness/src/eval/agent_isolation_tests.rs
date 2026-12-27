@@ -303,6 +303,8 @@ async fn an_unsupported_executor_launches_zero_trials() {
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await
@@ -342,6 +344,8 @@ async fn a_verified_executor_runs_the_trial_under_its_isolation() {
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await

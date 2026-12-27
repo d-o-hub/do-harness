@@ -150,4 +150,9 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "task_coordination",
         sql: include_str!("../migrations/0025_task_coordination.sql"),
     },
+    Migration {
+        version: 26,
+        name: "eval_run_identity",
+        sql: include_str!("../migrations/0026_eval_run_identity.sql"),
+    },
 ];

@@ -29,6 +29,8 @@ async fn eval_run(dir: &Path, bless: bool, no_lift: bool) -> Result<()> {
             trials: 1,
             drift: false,
             plan: None,
+            history: None,
+            agent_model: None,
         },
     )
     .await

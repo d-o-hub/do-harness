@@ -3034,7 +3034,7 @@ _do__harness() {
             return 0
             ;;
         do__subcmd__harness__subcmd__eval)
-            opts="-q -h -V --skill --bless --list-skills --fail-fast --dry-run --format --approver --no-lift --agent-cmd --agent-timeout --agent-env --agent-executor --agent-network --strict-fixtures --trials --drift --plan --base --head --root --config --quiet --output --help --version"
+            opts="-q -h -V --skill --bless --list-skills --fail-fast --dry-run --format --approver --no-lift --agent-cmd --agent-timeout --agent-env --agent-executor --agent-network --strict-fixtures --trials --drift --plan --base --head --history --compare --limit --agent-model --root --config --quiet --output --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -3081,6 +3081,14 @@ _do__harness() {
                     return 0
                     ;;
                 --head)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --limit)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --agent-model)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
