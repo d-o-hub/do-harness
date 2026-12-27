@@ -291,6 +291,17 @@ pub(crate) async fn route(
                     compare: args.compare,
                     limit: args.limit,
                 }),
+                compare: args.compare_revisions.then(|| eval::CompareRequest {
+                    base: args.compare_base.as_deref().unwrap_or("HEAD"),
+                    head: args.compare_head.as_deref().unwrap_or("HEAD"),
+                }),
+                root_selection: if args.root_skill_only {
+                    eval::RootSelection::RootOnly
+                } else if args.root_skill {
+                    eval::RootSelection::IncludeRoot
+                } else {
+                    eval::RootSelection::NestedOnly
+                },
                 agent_model: args.agent_model.as_deref(),
                 plan: args.plan.then(|| eval::PlanRequest {
                     base: args.base.as_deref().unwrap_or("HEAD"),
