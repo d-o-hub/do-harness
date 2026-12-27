@@ -25,6 +25,11 @@ fn git(root: &Path, args: &[&str]) {
     let status = Command::new("git")
         .args(args)
         .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
         .status()
         .expect("git");
     assert!(status.success(), "git {args:?} failed");
@@ -264,39 +269,36 @@ fn compare_does_not_touch_working_tree() {
 
 #[test]
 fn compare_cleans_up_snapshots() {
-    // Clean up any leftovers from previous runs first.
-    let tmp = std::env::temp_dir();
-    if let Ok(entries) = fs::read_dir(&tmp) {
-        for entry in entries.flatten() {
-            if entry
-                .file_name()
-                .to_str()
-                .is_some_and(|n| n.starts_with("do-harness-eval-compare-"))
-            {
-                let _ = fs::remove_dir_all(entry.path());
-            }
-        }
-    }
-
     let temp = tempfile::tempdir().expect("tempdir");
     let root = temp.path().join("repo");
     setup_repo_with_skill(&root, "test-skill", 1);
 
-    let (code, _stdout, stderr) = run_cmd(harness(&root).args([
-        "eval",
-        "--compare-revisions",
-        "--compare-base",
-        "HEAD",
-        "--compare-head",
-        "HEAD",
-        "--format",
-        "json",
-    ]));
+    // Give the harness its own temp directory so cleanup can be checked
+    // without scanning the shared system temp directory.
+    let scratch = temp.path().join("scratch");
+    fs::create_dir_all(&scratch).expect("scratch dir");
+
+    let (code, _stdout, stderr) = run_cmd(
+        harness(&root)
+            .env("TMPDIR", &scratch)
+            .env("TEMP", &scratch)
+            .env("TMP", &scratch)
+            .args([
+                "eval",
+                "--compare-revisions",
+                "--compare-base",
+                "HEAD",
+                "--compare-head",
+                "HEAD",
+                "--format",
+                "json",
+            ]),
+    );
     assert_eq!(code, Some(0), "{stderr}");
 
     // No leftover snapshot directories from this run.
-    let leftovers: Vec<_> = fs::read_dir(&tmp)
-        .expect("temp dir")
+    let leftovers: Vec<_> = fs::read_dir(&scratch)
+        .expect("scratch dir")
         .flatten()
         .filter(|e| {
             e.file_name()
