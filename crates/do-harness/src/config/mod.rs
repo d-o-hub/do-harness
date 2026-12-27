@@ -365,23 +365,10 @@ pub(crate) fn parse_at(root: &Path, text: &str) -> Result<Config> {
     Ok(cfg)
 }
 
-/// Loads the workspace configuration without entering a runtime.
-///
-/// `pr` subcommands are dispatched *inside* the async runtime, so a nested
-/// `block_on` there would panic. They only need the declaration tables, never a
-/// sensor definition, so the file is parsed synchronously and the result is
-/// identical to [`load`] for every key they read.
-///
-/// # Errors
-///
-/// Returns an error when `do-harness.toml` exists but cannot be read or parsed.
-pub fn load_sync(root: &Path) -> Result<Config> {
-    let path = root.join("do-harness.toml");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(rust_default());
-    };
-    parse_at(root, &text).with_context(|| format!("invalid config file {}", path.display()))
-}
+mod sync;
+
+pub use sync::load_sync;
+pub(crate) use sync::{parse as parse_sync, read as read_sync};
 
 /// Loads configuration plus the raw file bytes for policy fingerprinting.
 ///

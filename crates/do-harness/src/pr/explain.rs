@@ -8,15 +8,20 @@
 //!
 //! Three properties make the explanation trustworthy:
 //!
-//! * it resolves through [`author_policy::resolve_with_source`], the same typed
-//!   function `pr sweep` executes, so the report cannot describe a rule the
-//!   sweep does not apply;
+//! * it resolves through [`author_policy::declaration`] and
+//!   [`author_policy::Resolved::from_flag`], the two typed pieces
+//!   [`author_policy::resolve_with_source`] composes for `pr sweep`, so the
+//!   report cannot describe a rule the sweep does not apply. It reads the file
+//!   once and resolves from that snapshot, because a declaration read twice is
+//!   not one declaration;
 //! * it is read-only and offline — it never calls `gh`, never enters sweep
 //!   inventory, and never creates the sweep state directory, so a dry run
 //!   explains without side effects;
-//! * a malformed declaration is a configuration error naming the file, the key
-//!   and the accepted values (exit 2), because a policy that widens what
-//!   automation may merge must never be guessed.
+//! * a declaration it cannot read or parse is a configuration error naming the
+//!   file, the key and the accepted values (exit 2), because a policy that
+//!   widens what automation may merge must never be guessed — and that error is
+//!   raised even when a valid `--author-policy` flag wins, since an early return
+//!   cannot explain the repository setting it skipped.
 //!
 //! What the CLI verifies locally stops here: provider-enforced branch
 //! protection and required approvals are the host's authority, and this command
@@ -77,16 +82,17 @@ pub struct Explanation {
 /// token the typed configuration does not accept; the message names the file,
 /// the key and the accepted values.
 pub fn explain(root: &Path, flag: Option<AuthorPolicy>) -> Result<Explanation, CliError> {
-    let token = author_policy::declared_token(root);
-    let declared = author_policy::declared_policy(root)
-        .map_err(|error| CliError::Usage(diagnose(root, error, token.as_deref())))?
-        .map(|policy| policy.as_str().to_owned());
-    let resolved = author_policy::resolve_with_source(root, flag)
-        .map_err(|error| CliError::Usage(diagnose(root, error, token.as_deref())))?;
+    let declaration = author_policy::declaration(root).map_err(|error| {
+        let token = author_policy::declared_token(root);
+        CliError::Usage(diagnose(root, error, token.as_deref()))
+    })?;
+    let resolved = declaration.resolved(flag);
     Ok(Explanation {
         operation: OPERATION,
         rule: RULE,
-        declared,
+        declared: declaration
+            .declared
+            .then(|| declaration.policy.as_str().to_owned()),
         default: DEFAULT_POLICY,
         override_value: flag.map(|policy| policy.as_str().to_owned()),
         effective: resolved.policy.as_str().to_owned(),

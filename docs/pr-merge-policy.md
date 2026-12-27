@@ -135,6 +135,25 @@ The policy that authorised a run is recorded as `author_policy` in the sweep
 report, so an audit can tell which rule permitted a merge rather than inferring
 it from configuration that may have changed since.
 
+### A declaration that cannot be read is an error, never the default
+
+`do-harness.toml` is optional: a repository with no file gets the built-in pack
+and the compiled-in `owned` policy. That is the **only** fallback. Every other
+way of failing to obtain the declaration — bytes that are not valid UTF-8, a
+directory named `do-harness.toml`, a permission error, malformed TOML, or a
+non-string `author_policy` — is a configuration error (exit `2`) that names the
+file. `pr sweep` resolves the policy before its first `gh` call, so no
+inventory, sweep state, or branch update happens under a rule the repository
+never resolved.
+
+`pr explain` validates the declaration *even when a valid `--author-policy` flag
+wins*, and reports from one snapshot of the file. Execution keeps the flag-first
+precedence of #519: an explicit flag is returned before the file is read, so a
+broken declaration cannot block a deliberately narrow invocation. The difference
+is deliberate rather than an inconsistency — the flag states what *this
+invocation* may do, while the file states what *the repository* decided, which
+is exactly what a diagnostic has to be able to report.
+
 ### Upgrade order: the flag before the key
 
 `Config` carries `#[serde(deny_unknown_fields)]`, so a `do-harness.toml` holding

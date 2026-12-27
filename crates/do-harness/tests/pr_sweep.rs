@@ -412,3 +412,56 @@ fn every_blocker_refuses_without_a_merge() {
     assert_eq!(report["prs"][0]["reasons"][0]["code"], "conflict");
     assert_eq!(mutations(root), [] as [std::string::String; 0]);
 }
+
+/// A configuration the CLI cannot read is a usage error before the inventory
+/// (#891).
+///
+/// The sweep resolves the author policy first, so a file that is not UTF-8 or a
+/// directory named `do-harness.toml` must stop the run with exit `2`, a
+/// diagnostic naming the file, and zero `gh` invocations — including in a dry
+/// run, which still inventories. The recording stub proves the last part: it
+/// writes nothing when nothing calls it.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_configuration_halts_before_the_inventory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    support::git(root, &["init", "-q"]);
+    let stub = tempfile::tempdir().unwrap();
+    let record = stub.path().join("gh-calls.log");
+    let gh = stub.path().join("gh");
+    std::fs::write(
+        &gh,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\nexit 0\n",
+            record.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    for control in ["not-utf8", "directory"] {
+        let path = root.join("do-harness.toml");
+        let _ = std::fs::remove_dir_all(&path);
+        let _ = std::fs::remove_file(&path);
+        if control == "directory" {
+            std::fs::create_dir(&path).unwrap();
+        } else {
+            std::fs::write(&path, [0xff_u8, 0xfe]).unwrap();
+        }
+        let args = ["pr", "sweep", "--all", "--format", "json"];
+        let (code, stdout, stderr) = run_sweep(root, stub.path(), &args);
+        assert_eq!(code, Some(2), "{control}: {stdout} {stderr}");
+        assert!(stderr.contains("do-harness.toml"), "{control}: {stderr}");
+        assert!(
+            !record.exists(),
+            "{control}: the sweep reached gh before resolving the policy"
+        );
+        assert!(
+            !root.join(".do-harness").exists(),
+            "{control}: the sweep created state before resolving the policy"
+        );
+    }
+}

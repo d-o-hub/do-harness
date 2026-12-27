@@ -180,3 +180,52 @@ fn the_json_shape_is_the_documented_one() {
             .contains("not evaluated")
     );
 }
+
+/// Malformed TOML is a diagnostic, not an absent declaration (#891).
+///
+/// The old path read the raw token best-effort: a parse failure returned `None`
+/// and, because a valid flag resolves before the typed load, the report showed
+/// `declared: not declared` for a file it never understood.
+#[test]
+fn malformed_toml_is_a_diagnostic_even_with_a_valid_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    config(dir.path(), "[pr\nauthor_policy = \"owned\"\n");
+    for flag in [None, Some(AuthorPolicy::Owned)] {
+        let message = rejected(dir.path(), flag);
+        assert!(message.contains("do-harness.toml"), "{message}");
+    }
+}
+
+/// A non-string value is the same class: declared, and therefore not silent.
+#[test]
+fn a_non_string_value_is_a_diagnostic_even_with_a_valid_flag() {
+    let dir = tempfile::tempdir().unwrap();
+    config(dir.path(), "[pr]\nauthor_policy = 5\n");
+    for flag in [None, Some(AuthorPolicy::OwnedOrExternalGreen)] {
+        let message = rejected(dir.path(), flag);
+        assert!(message.contains("do-harness.toml"), "{message}");
+        assert!(message.contains("author_policy"), "{message}");
+    }
+}
+
+/// A file whose bytes are not UTF-8 is a reading failure, not a default.
+#[test]
+fn an_unreadable_file_is_a_diagnostic_naming_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("do-harness.toml"), [0xff_u8, 0xfe]).unwrap();
+    for flag in [None, Some(AuthorPolicy::Owned)] {
+        let message = rejected(dir.path(), flag);
+        assert!(message.contains("failed to read config file"), "{message}");
+        assert!(message.contains("do-harness.toml"), "{message}");
+    }
+}
+
+/// A `[pr]` table without the key declares nothing, so the source is `default`.
+#[test]
+fn a_pr_table_without_the_key_reports_the_default_source() {
+    let dir = tempfile::tempdir().unwrap();
+    config(dir.path(), "[pr]\n");
+    let explanation = explained(dir.path(), None);
+    assert_eq!(explanation.declared, None);
+    assert_eq!(explanation.effective_source, "default");
+}
