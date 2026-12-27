@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use std::process::{Command, Output};
 
+use super::super::config_gen::{RELEASE_PIN_GLOBS, generate_rust_config};
 use super::super::*;
 use super::opts;
 
@@ -213,10 +214,10 @@ async fn init_rust_writes_release_runbook_and_preflight() {
     .unwrap();
 
     let again = init_workspace(root, &options).await.unwrap();
-    assert!(again.skipped.contains(&"plans/RELEASING.md".to_owned()));
+    assert!(again.conflicts.contains(&"plans/RELEASING.md".to_owned()));
     assert!(
         again
-            .skipped
+            .conflicts
             .contains(&"scripts/check-release-preflight.sh".to_owned())
     );
     assert_eq!(

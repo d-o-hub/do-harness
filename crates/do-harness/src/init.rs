@@ -11,16 +11,17 @@
 //! developers in `.agents/skills/`. It does not prove that the adopting application
 //! actually routes prompts or data through the referenced runtime control.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 
 pub mod baseline;
+pub(crate) mod config_gen;
 mod context_sanitization;
 pub mod detect;
 pub mod diagnostic;
+mod gitignore;
 pub mod go;
 pub mod go_manifest;
 pub mod inspect;
@@ -81,15 +82,22 @@ pub struct InitOpts {
     pub minimal: bool,
     /// Skip creating/modifying `.gitignore`.
     pub no_gitignore: bool,
+    /// Compute the plan without writing files or seeding the database.
+    pub dry_run: bool,
 }
 
-/// Files written or skipped during an init run.
+/// Files written, skipped, or conflicted during an init run.
 #[derive(Debug, Default, serde::Serialize)]
 pub struct InitReport {
+    /// Whether this run was a dry run (plan only, no side effects).
+    pub dry_run: bool,
     /// Relative paths written.
     pub written: Vec<String>,
-    /// Relative paths that already existed and were left untouched.
+    /// Relative paths that already existed with identical content and were left untouched.
     pub skipped: Vec<String>,
+    /// Relative paths that already existed with different content; reported so the
+    /// adopter can review the divergence before deciding on `--force`.
+    pub conflicts: Vec<String>,
     /// Invariants upserted into the state database.
     pub seeded: usize,
     /// Number of skills scaffolded (SKILL.md written).
@@ -148,6 +156,7 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
     };
     let detection = detect::inspect(root, opts.language, existing_language.as_deref());
     let mut report = InitReport {
+        dry_run: opts.dry_run,
         language: detection.language,
         detected: detection.findings,
         candidates: detection.candidates,
@@ -158,12 +167,20 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
     validate_existing_invariants(root, opts)?;
 
     let agents_contract = AGENTS_TEMPLATE.replace("{{VERSION}}", env!("CARGO_PKG_VERSION"));
-    write_if_absent(root, "AGENTS.md", &agents_contract, opts.force, &mut report)?;
+    write_if_absent(
+        root,
+        "AGENTS.md",
+        &agents_contract,
+        opts.force,
+        opts.dry_run,
+        &mut report,
+    )?;
     write_if_absent(
         root,
         "USE_RESTRICTIONS.md",
         USE_RESTRICTIONS_TEMPLATE,
         opts.force,
+        opts.dry_run,
         &mut report,
     )?;
     let mut config = match report.language {
@@ -178,7 +195,7 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
                     spec.argv = vec!["bash".to_owned(), "scripts/check-test.sh".to_owned()];
                 }
             }
-            generate_rust_config(&sensors)?
+            config_gen::generate_rust_config(&sensors)?
         }
         Language::Node => {
             let sensors = &detection.specs;
@@ -199,7 +216,14 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
     // policy. It is commented out, so it changes no sensor and adds none to
     // any signal set; it documents the opt-in for an adopter who wants it.
     context_sanitization::append_config_hint(&mut config);
-    write_if_absent(root, "do-harness.toml", &config, opts.force, &mut report)?;
+    write_if_absent(
+        root,
+        "do-harness.toml",
+        &config,
+        opts.force,
+        opts.dry_run,
+        &mut report,
+    )?;
     let invariants = match report.language {
         Language::Rust => INVARIANTS_RUST,
         Language::Generic | Language::Web | Language::Node | Language::Python | Language::Go => {
@@ -211,6 +235,7 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
         "plans/invariants.json",
         invariants,
         opts.force,
+        opts.dry_run,
         &mut report,
     )?;
     scaffold_shared_scripts(root, opts, &mut report)?;
@@ -228,9 +253,10 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
             "plans/RELEASING.md",
             RELEASING_RUNBOOK,
             opts.force,
+            opts.dry_run,
             &mut report,
         )?;
-        scaffold_crate(root, &mut report)?;
+        scaffold_crate(root, opts, &mut report)?;
     }
     if report.language == Language::Python {
         scaffold_python_scripts(root, opts, &mut report)?;
@@ -245,21 +271,25 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
         skills::scaffold_skills(root, opts, &mut report)?;
     }
     if !opts.no_gitignore {
-        detect::append_gitignore(
+        gitignore::append_gitignore(
             root,
             report.language,
+            opts.dry_run,
             &mut report.written,
             &mut report.skipped,
         )?;
     }
-    // The metrics-event tree the scaffolded harness skill writes into; it is
-    // ignored local state, so the directory is created rather than reported as
-    // a scaffolded file.
-    fs::create_dir_all(root.join(".agents/events"))
-        .with_context(|| format!("failed to create {}", root.join(".agents/events").display()))?;
+    if !opts.dry_run {
+        // The metrics-event tree the scaffolded harness skill writes into; it is
+        // ignored local state, so the directory is created rather than reported as
+        // a scaffolded file.
+        fs::create_dir_all(root.join(".agents/events")).with_context(|| {
+            format!("failed to create {}", root.join(".agents/events").display())
+        })?;
 
-    if !opts.no_seed {
-        report.seeded = seed_invariants(root, false).await?;
+        if !opts.no_seed {
+            report.seeded = seed_invariants(root, false).await?;
+        }
     }
     Ok(report)
 }
@@ -271,140 +301,9 @@ pub async fn init_workspace(root: &Path, opts: &InitOpts) -> Result<InitReport> 
 /// Returns an error when the config cannot be loaded or executed.
 pub async fn run_baseline(root: &Path, report: &mut InitReport) -> Result<()> {
     let (cfg, _) = crate::config::load_raw(root, None).await?;
-    let omitted = omitted_core_sensors(&report.candidates);
+    let omitted = config_gen::omitted_core_sensors(&report.candidates);
     report.baseline = Some(baseline::run(&cfg, root, &omitted)?);
     Ok(())
-}
-
-/// Core sensors AGENTS.md section 6 names as the feedback loop. A pack that
-/// omits one of them cannot report a clean green baseline: the omitted sensor
-/// never ran, so the pass is not full evidence (section 4, "No Vacuous Gates").
-const CORE_SENSORS: &[&str] = &["fmt", "check", "clippy", "test"];
-
-/// Core sensors the generated pack left out, in pack order.
-fn omitted_core_sensors(candidates: &[detect::Candidate]) -> Vec<String> {
-    CORE_SENSORS
-        .iter()
-        .filter(|name| {
-            candidates
-                .iter()
-                .any(|candidate| candidate.name == **name && !candidate.included)
-        })
-        .map(|name| (*name).to_owned())
-        .collect()
-}
-
-/// Version pins the release preflight compares; also the generated sensor's
-/// applicability scope, so editing a pin re-runs it in a `--changed` run.
-const RELEASE_PIN_GLOBS: &[&str] = &["VERSION", "Cargo.toml", "**/Cargo.toml", "**/package.json"];
-
-/// The `release-preflight` sensor for the generated config.
-///
-/// It is generated here rather than shipped in `config::rust_pack()` because
-/// `init` writes the script it calls: the sensor only exists where that file
-/// does. It runs the preflight's offline half (version pins agree) so
-/// `feedback`/`verification` need no network; the release-time comparison
-/// against published releases stays in `plans/RELEASING.md`, because the
-/// committed version legitimately equals the last release between releases
-/// and a sensor failing on that would gate every ordinary run.
-fn release_preflight_spec() -> crate::config::SensorSpec {
-    crate::config::SensorSpec {
-        kind: None,
-        fix: None,
-        name: "release-preflight".to_owned(),
-        argv: vec![
-            "bash".to_owned(),
-            "scripts/check-release-preflight.sh".to_owned(),
-        ],
-        retry: None,
-        timeout_justification: None,
-        max_output_bytes: None,
-        environment_allowlist: None,
-        redact_env: Vec::new(),
-        timeout: None,
-        severity: None,
-        allow_failure: false,
-        transient_exit_codes: Vec::new(),
-        when_changed: RELEASE_PIN_GLOBS
-            .iter()
-            .map(|glob| (*glob).to_owned())
-            .collect(),
-        artifacts: Vec::new(),
-        environment_inputs: Vec::new(),
-        coverage_inputs: Vec::new(),
-        inputs: Vec::new(),
-    }
-}
-
-/// Renders the Rust `do-harness.toml` for the included sensors.
-///
-/// Signal sets are derived from the pack: feedback is the fast subset,
-/// verification covers every ordinary sensor except `coverage`, `main` is the
-/// strict post-merge ordinary gate, and release covers every included sensor
-/// (`release-preflight` included — it is offline).
-/// Hooks are filtered to included sensors too, so a missing tool cannot make a
-/// hook fail.
-fn generate_rust_config(sensors: &[crate::config::SensorSpec]) -> Result<String> {
-    let mut sensors = sensors.to_vec();
-    // Only where the pack proved a shell: the other script-backed sensors are
-    // omitted without one, and the preflight script is shell too.
-    if sensors
-        .iter()
-        .any(|spec| spec.argv.first().is_some_and(|arg| arg == "bash"))
-    {
-        sensors.push(release_preflight_spec());
-    }
-    let names: Vec<&str> = sensors.iter().map(|spec| spec.name.as_str()).collect();
-    let mut signal_sets: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    // `loc` is in the fast loop because the generated pre-commit hook runs it:
-    // a set that omitted it would be a different check than the commit it
-    // stands for.
-    let feedback = ["fmt", "check", "clippy", "loc"]
-        .iter()
-        .filter(|name| names.contains(name))
-        .map(ToString::to_string)
-        .collect();
-    let verification: Vec<String> = names
-        .iter()
-        .filter(|name| **name != "coverage")
-        .map(ToString::to_string)
-        .collect();
-    let full = names.iter().map(ToString::to_string).collect::<Vec<_>>();
-    signal_sets.insert("feedback".to_owned(), feedback);
-    signal_sets.insert("main".to_owned(), verification.clone());
-    signal_sets.insert("verification".to_owned(), verification);
-    signal_sets.insert("release".to_owned(), full);
-    let pre_commit = ["fmt", "loc"]
-        .iter()
-        .filter(|name| names.contains(name))
-        .map(ToString::to_string)
-        .collect();
-    let cfg = crate::config::Config {
-        schema_version: crate::config::CONFIG_SCHEMA_VERSION,
-        contract_version: Some(crate::config::INITIAL_CONTRACT_VERSION.to_owned()),
-        language: Some("rust".to_owned()),
-        hooks: crate::config::HooksConfig {
-            pre_commit,
-            pre_push: Vec::new(),
-            protected_branches: crate::config::default_protected_branches(),
-        },
-        signal_sets,
-        env: std::collections::BTreeMap::new(),
-        sensors,
-        jobs: None,
-        repairs: Vec::new(),
-        pr: crate::pr::author_policy::PrConfig::default(),
-        generated_paths: Vec::new(),
-        release: crate::config::ReleaseConfig::default(),
-        loc: crate::config::LocConfig::default(),
-        guides: crate::config::GuidesConfig::default(),
-        eval_plan: crate::config::EvalPlanConfig::default(),
-    };
-    let body = toml::to_string(&cfg).context("failed to render generated config")?;
-    Ok(format!(
-        "# do-harness.toml — generated by `do-harness init` from detected tooling.\n\
-         # Edit freely; `do-harness explain --set verification --changed` shows what applies.\n{body}"
-    ))
 }
 
 /// Validates a pre-existing `plans/invariants.json` BEFORE touching the

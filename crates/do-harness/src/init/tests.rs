@@ -21,6 +21,7 @@ fn opts(language: Option<Language>) -> InitOpts {
         no_seed: false,
         minimal: false,
         no_gitignore: false,
+        dry_run: false,
     }
 }
 
@@ -430,7 +431,7 @@ async fn init_use_restrictions_preexisting_is_kept_without_force() {
         .await
         .unwrap();
 
-    assert!(report.skipped.contains(&"USE_RESTRICTIONS.md".to_owned()));
+    assert!(report.conflicts.contains(&"USE_RESTRICTIONS.md".to_owned()));
     assert!(!report.written.contains(&"USE_RESTRICTIONS.md".to_owned()));
     let policy = fs::read_to_string(dir.path().join("USE_RESTRICTIONS.md")).unwrap();
     assert_eq!(policy, custom_policy);
@@ -450,6 +451,170 @@ async fn init_use_restrictions_preexisting_is_overwritten_with_force() {
     assert!(report.written.contains(&"USE_RESTRICTIONS.md".to_owned()));
     let policy = fs::read_to_string(dir.path().join("USE_RESTRICTIONS.md")).unwrap();
     assert_ne!(policy, custom_policy);
+}
+
+/// A pre-existing file with different content is reported as a conflict, not
+/// silently skipped: the adopter must see the divergence before deciding on
+/// `--force`.
+#[tokio::test(flavor = "current_thread")]
+async fn init_reports_conflict_when_existing_file_differs() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("AGENTS.md"),
+        "# Custom adopter instructions\n",
+    )
+    .unwrap();
+
+    let report = init_workspace(dir.path(), &opts(Some(Language::Rust)))
+        .await
+        .unwrap();
+
+    assert!(
+        report.conflicts.contains(&"AGENTS.md".to_owned()),
+        "divergent AGENTS.md must be a conflict: {:?}",
+        report.conflicts
+    );
+    assert!(
+        !report.skipped.contains(&"AGENTS.md".to_owned()),
+        "divergent AGENTS.md must not be a silent skip"
+    );
+    let content = fs::read_to_string(dir.path().join("AGENTS.md")).unwrap();
+    assert_eq!(
+        content, "# Custom adopter instructions\n",
+        "conflict overwrote user text"
+    );
+}
+
+/// A pre-existing file with identical content is an idempotent skip, not a
+/// conflict: re-running init on its own output changes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn init_identical_content_is_skip_not_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let opts = opts(Some(Language::Rust));
+    init_workspace(dir.path(), &opts).await.unwrap();
+
+    let report = init_workspace(dir.path(), &opts).await.unwrap();
+
+    assert_eq!(
+        report.conflicts,
+        Vec::<String>::new(),
+        "re-run must not conflict"
+    );
+    assert!(report.skipped.contains(&"AGENTS.md".to_owned()));
+    assert!(report.skipped.contains(&"do-harness.toml".to_owned()));
+}
+
+/// Idempotence at the byte level: applying init twice leaves every scaffolded
+/// file byte-identical. The `.do-harness/` state database is excluded — it is
+/// local state, not scaffolded output, and `SQLite` files differ between runs.
+#[tokio::test(flavor = "current_thread")]
+async fn init_is_byte_identical_on_reapply() {
+    let dir = tempfile::tempdir().unwrap();
+    let opts = opts(Some(Language::Rust));
+    init_workspace(dir.path(), &opts).await.unwrap();
+
+    let first: Vec<_> = walk_files(dir.path())
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".do-harness/"))
+        .collect();
+    init_workspace(dir.path(), &opts).await.unwrap();
+    let second: Vec<_> = walk_files(dir.path())
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".do-harness/"))
+        .collect();
+
+    assert_eq!(first, second, "re-applying init changed file bytes");
+}
+
+/// `--dry-run` computes the full plan — written, skipped, conflicts — without
+/// touching the filesystem or seeding the database.
+#[tokio::test(flavor = "current_thread")]
+async fn init_dry_run_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("AGENTS.md"), "# Custom\n").unwrap();
+    let mut dry = opts(Some(Language::Rust));
+    dry.dry_run = true;
+
+    let report = init_workspace(dir.path(), &dry).await.unwrap();
+
+    assert!(
+        report.written.contains(&"do-harness.toml".to_owned()),
+        "plan must list would-write files"
+    );
+    assert!(
+        report.conflicts.contains(&"AGENTS.md".to_owned()),
+        "plan must list conflicts"
+    );
+    assert!(
+        !dir.path().join("do-harness.toml").exists(),
+        "dry-run wrote do-harness.toml"
+    );
+    assert!(
+        !dir.path().join("USE_RESTRICTIONS.md").exists(),
+        "dry-run wrote USE_RESTRICTIONS.md"
+    );
+    assert!(
+        !dir.path().join(".do-harness/agent_state.db").exists(),
+        "dry-run seeded the database"
+    );
+    assert!(
+        !dir.path().join(".agents/events").exists(),
+        "dry-run created .agents/events"
+    );
+    let content = fs::read_to_string(dir.path().join("AGENTS.md")).unwrap();
+    assert_eq!(content, "# Custom\n", "dry-run overwrote existing file");
+    assert_eq!(report.seeded, 0, "dry-run must not seed invariants");
+}
+
+/// Dry-run on a fresh tree reports every file as would-write and creates
+/// nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn init_dry_run_on_fresh_tree_reports_full_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut dry = opts(Some(Language::Rust));
+    dry.dry_run = true;
+
+    let report = init_workspace(dir.path(), &dry).await.unwrap();
+
+    assert!(report.written.contains(&"AGENTS.md".to_owned()));
+    assert!(report.written.contains(&"do-harness.toml".to_owned()));
+    assert_eq!(report.conflicts, Vec::<String>::new());
+    assert_eq!(report.skipped, Vec::<String>::new());
+    assert!(!dir.path().join("AGENTS.md").exists());
+    assert_eq!(
+        walk_files(dir.path()),
+        Vec::<(String, Vec<u8>)>::new(),
+        "dry-run left files on disk"
+    );
+}
+
+/// Collects relative path + bytes for every file under `root`, sorted by path,
+/// so two runs can be compared for byte-level idempotence.
+fn walk_files(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    collect_files(root, root, &mut out);
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
+fn collect_files(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files(root, &path, out);
+        } else if let Ok(bytes) = fs::read(&path) {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                // Callers match on `/`-separated prefixes, on Windows too.
+                .replace(std::path::MAIN_SEPARATOR, "/");
+            out.push((rel, bytes));
+        }
+    }
 }
 
 fn assert_fast_loop_covers_the_hook(pre_commit: &[String], feedback: &[String]) {

@@ -87,9 +87,9 @@ async fn init_preserves_the_sanitization_helper_and_force_replaces_it() {
         .unwrap();
     assert!(
         report
-            .skipped
+            .conflicts
             .contains(&"scripts/check-context-sanitization.py".to_owned()),
-        "a second init must skip the helper"
+        "a second init must report the divergent helper as a conflict"
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), custom);
 

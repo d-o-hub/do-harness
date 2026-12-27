@@ -48,7 +48,7 @@ pub(super) fn scaffold_web_scripts(
             include_str!("../../templates/scripts/i18n-audit.mjs"),
         ),
     ] {
-        write_if_absent(root, relative, body, opts.force, report)?;
+        write_if_absent(root, relative, body, opts.force, opts.dry_run, report)?;
     }
     scaffold_web_ui_pack(root, opts, report)
 }
@@ -139,7 +139,7 @@ fn scaffold_web_ui_pack(root: &Path, opts: &InitOpts, report: &mut InitReport) -
             include_str!("../../templates/scripts/web-ui/fixtures/locales.html"),
         ),
     ] {
-        write_if_absent(root, relative, body, opts.force, report)?;
+        write_if_absent(root, relative, body, opts.force, opts.dry_run, report)?;
     }
     Ok(())
 }

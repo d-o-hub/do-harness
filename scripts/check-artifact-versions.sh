@@ -224,6 +224,7 @@ run_checks() {
         "crates/do-harness/src/migrate.rs" \
         "crates/do-harness/src/doctor/checks.rs" \
         "crates/do-harness/src/init.rs" \
+        "crates/do-harness/src/init/config_gen.rs" \
         "crates/do-harness/templates/do-harness.toml.generic" \
         "crates/do-harness/templates/do-harness.toml.web" || true
 
@@ -234,6 +235,7 @@ run_checks() {
         "crates/do-harness/templates/packs/rust/manifest.toml" \
         "crates/do-harness/templates/crate/**" \
         "crates/do-harness/src/init.rs" \
+        "crates/do-harness/src/init/config_gen.rs" \
         "crates/do-harness/src/helpers/**" \
         "crates/do-harness/templates/scripts/check-commitlint.sh" \
         "crates/do-harness/templates/scripts/check-loc.sh" \

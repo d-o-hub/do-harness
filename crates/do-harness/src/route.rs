@@ -93,13 +93,16 @@ pub(crate) async fn route(
                 no_seed,
                 minimal,
                 no_gitignore,
+                dry_run: cli.dry_run,
             };
             let mut report = init::init_workspace(root, &opts)
                 .await
                 .map_err(CliError::Usage)?;
-            init::run_baseline(root, &mut report)
-                .await
-                .map_err(CliError::Usage)?;
+            if !cli.dry_run {
+                init::run_baseline(root, &mut report)
+                    .await
+                    .map_err(CliError::Usage)?;
+            }
             init::print_report(&report, root, format);
             if report
                 .baseline
