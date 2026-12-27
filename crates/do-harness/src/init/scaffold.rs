@@ -41,7 +41,8 @@ pub(super) fn scaffold_scripts(
             CHECK_RELEASE_PREFLIGHT,
         ),
     ] {
-        if write_if_absent(root, relative, body, opts.force, report)? {
+        if write_if_absent(root, relative, body, opts.force, opts.dry_run, report)? && !opts.dry_run
+        {
             crate::fs_perm::set_owner_exec(&root.join(relative))?;
         }
     }
@@ -59,8 +60,10 @@ pub(super) fn scaffold_python_scripts(
         "scripts/check-python-test.sh",
         CHECK_PYTHON_TEST,
         opts.force,
+        opts.dry_run,
         report,
-    )? {
+    )? && !opts.dry_run
+    {
         crate::fs_perm::set_owner_exec(&root.join("scripts/check-python-test.sh"))?;
     }
     Ok(())
@@ -77,7 +80,8 @@ pub(super) fn scaffold_go_scripts(
         ("scripts/check-go-test.sh", CHECK_GO_TEST),
         ("scripts/check-go-staticcheck.sh", CHECK_GO_STATICCHECK),
     ] {
-        if write_if_absent(root, relative, body, opts.force, report)? {
+        if write_if_absent(root, relative, body, opts.force, opts.dry_run, report)? && !opts.dry_run
+        {
             crate::fs_perm::set_owner_exec(&root.join(relative))?;
         }
     }
@@ -100,7 +104,8 @@ pub(super) fn scaffold_shared_scripts(
         ("scripts/check-tracker-drift.sh", CHECK_TRACKER_DRIFT),
         ("scripts/check-commitlint.sh", CHECK_COMMITLINT),
     ] {
-        if write_if_absent(root, relative, body, opts.force, report)? {
+        if write_if_absent(root, relative, body, opts.force, opts.dry_run, report)? && !opts.dry_run
+        {
             crate::fs_perm::set_owner_exec(&root.join(relative))?;
         }
     }
@@ -108,17 +113,33 @@ pub(super) fn scaffold_shared_scripts(
 }
 
 /// Writes `body` to `root/relative`, skipping existing files unless `force`.
+///
+/// When the file exists with identical content it is recorded as `skipped`
+/// (idempotent no-op); when it exists with different content it is recorded as
+/// a `conflict` so the adopter can review the divergence. In `dry_run` mode
+/// the plan is computed and reported without touching the filesystem.
 pub(super) fn write_if_absent(
     root: &Path,
     relative: &str,
     body: &str,
     force: bool,
+    dry_run: bool,
     report: &mut InitReport,
 ) -> Result<bool> {
     let path = crate::managed_path::within(root, Path::new(relative))?;
     if path.exists() && !force {
-        report.skipped.push(relative.to_owned());
+        let existing =
+            fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
+        if existing == body.as_bytes() {
+            report.skipped.push(relative.to_owned());
+        } else {
+            report.conflicts.push(relative.to_owned());
+        }
         return Ok(false);
+    }
+    if dry_run {
+        report.written.push(relative.to_owned());
+        return Ok(true);
     }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -137,13 +158,27 @@ pub(super) fn write_if_absent(
 /// Existing crates are never touched — not even with `--force` — because
 /// overwriting a real manifest would be destructive; the crate files are
 /// greenfield-only scaffolding.
-pub(super) fn scaffold_crate(root: &Path, report: &mut InitReport) -> Result<()> {
+pub(super) fn scaffold_crate(root: &Path, opts: &InitOpts, report: &mut InitReport) -> Result<()> {
     if root.join("Cargo.toml").exists() {
         report.skipped.push("Cargo.toml".to_owned());
         return Ok(());
     }
-    write_if_absent(root, "Cargo.toml", CRATE_MANIFEST, false, report)?;
-    write_if_absent(root, "src/lib.rs", CRATE_LIB, false, report)?;
-    write_if_absent(root, ".config/nextest.toml", NEXTEST_CONFIG, false, report)?;
+    write_if_absent(
+        root,
+        "Cargo.toml",
+        CRATE_MANIFEST,
+        false,
+        opts.dry_run,
+        report,
+    )?;
+    write_if_absent(root, "src/lib.rs", CRATE_LIB, false, opts.dry_run, report)?;
+    write_if_absent(
+        root,
+        ".config/nextest.toml",
+        NEXTEST_CONFIG,
+        false,
+        opts.dry_run,
+        report,
+    )?;
     Ok(())
 }

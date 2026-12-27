@@ -59,6 +59,7 @@ pub(super) fn scaffold(root: &Path, opts: &InitOpts, report: &mut InitReport) ->
         "scripts/check-context-sanitization.py",
         CHECK_CONTEXT_SANITIZATION,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     write_if_absent(
@@ -66,6 +67,7 @@ pub(super) fn scaffold(root: &Path, opts: &InitOpts, report: &mut InitReport) ->
         "scripts/check-client-conformance.py",
         include_str!("../../templates/scripts/check-client-conformance.py"),
         opts.force,
+        opts.dry_run,
         report,
     )?;
     Ok(())

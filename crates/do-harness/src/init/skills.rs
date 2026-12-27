@@ -59,6 +59,7 @@ const SKILL_CREATOR_GENERATE_YAML: &str =
     include_str!("../../templates/skills/skill-creator/scripts/generate_openai_yaml.py");
 
 /// Writes the portable skill subset (harness + skill-creator).
+#[allow(clippy::too_many_lines)]
 pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitReport) -> Result<()> {
     for spec in SKILLS {
         let skill_dir = format!(".agents/skills/{}", spec.name);
@@ -66,7 +67,14 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         // Count a skill as scaffolded only when its SKILL.md is actually
         // written (fresh, or overwritten via --force) — not when skipped.
         let skill_md_written = opts.force || !root.join(&skill_md).exists();
-        write_if_absent(root, &skill_md, spec.skill_md, opts.force, report)?;
+        write_if_absent(
+            root,
+            &skill_md,
+            spec.skill_md,
+            opts.force,
+            opts.dry_run,
+            report,
+        )?;
         if skill_md_written {
             report.skills += 1;
         }
@@ -75,6 +83,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
             &format!("{skill_dir}/evals/evals.json"),
             spec.evals,
             opts.force,
+            opts.dry_run,
             report,
         )?;
         if let Some(walkthrough) = spec.walkthrough {
@@ -83,8 +92,10 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
                 &format!("{skill_dir}/evals/walkthrough.sh"),
                 walkthrough,
                 opts.force,
+                opts.dry_run,
                 report,
-            )? {
+            )? && !opts.dry_run
+            {
                 crate::fs_perm::set_owner_exec(
                     &root.join(format!("{skill_dir}/evals/walkthrough.sh")),
                 )?;
@@ -96,6 +107,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
                 &format!("{skill_dir}/{rel}"),
                 contents,
                 opts.force,
+                opts.dry_run,
                 report,
             )?;
         }
@@ -106,6 +118,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/SKILL.md",
         SKILL_CREATOR_MD,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     write_if_absent(
@@ -113,6 +126,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/scripts/init_skill.py",
         SKILL_CREATOR_INIT,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     let validator_written = write_if_absent(
@@ -120,6 +134,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/scripts/quick_validate.py",
         SKILL_CREATOR_QUICK_VALIDATE,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     write_if_absent(
@@ -127,6 +142,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/references/openai_yaml.md",
         SKILL_CREATOR_OPENAI_YAML,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     // `SKILL.md` points at both of these, so a consumer without them loses the
@@ -136,6 +152,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/references/anti_ai_slop.md",
         SKILL_CREATOR_ANTI_AI_SLOP,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     write_if_absent(
@@ -143,6 +160,7 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/references/heuristics.md",
         SKILL_CREATOR_HEURISTICS,
         opts.force,
+        opts.dry_run,
         report,
     )?;
     write_if_absent(
@@ -150,9 +168,10 @@ pub(super) fn scaffold_skills(root: &Path, opts: &InitOpts, report: &mut InitRep
         ".agents/skills/skill-creator/scripts/generate_openai_yaml.py",
         SKILL_CREATOR_GENERATE_YAML,
         opts.force,
+        opts.dry_run,
         report,
     )?;
-    if validator_written {
+    if validator_written && !opts.dry_run {
         crate::fs_perm::set_owner_exec(
             &root.join(".agents/skills/skill-creator/scripts/quick_validate.py"),
         )?;

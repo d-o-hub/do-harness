@@ -7,6 +7,7 @@ use std::path::Path;
 ///
 /// Text mode is a bootstrap narrative (detected → candidates → generated →
 /// initial verification); JSON mode serializes the report for tooling.
+#[allow(clippy::too_many_lines)]
 pub fn print_report(report: &InitReport, root: &Path, format: crate::report::Format) {
     use crate::report::Format;
 
@@ -18,7 +19,11 @@ pub fn print_report(report: &InitReport, root: &Path, format: crate::report::For
         return;
     }
 
-    println!("Initialized do-harness workspace in {}", root.display());
+    if report.dry_run {
+        println!("Dry run — plan for {}", root.display());
+    } else {
+        println!("Initialized do-harness workspace in {}", root.display());
+    }
     println!("Detected:");
     if report.detected.is_empty() {
         println!("  (no repository markers)");
@@ -56,12 +61,25 @@ pub fn print_report(report: &InitReport, root: &Path, format: crate::report::For
             println!("    action: {}", diagnostic.action);
         }
     }
-    println!("Generated:");
+    if report.dry_run {
+        println!("Plan (no files written):");
+    } else {
+        println!("Generated:");
+    }
     for path in &report.written {
-        println!("  wrote {path}");
+        if report.dry_run {
+            println!("  would write {path}");
+        } else {
+            println!("  wrote {path}");
+        }
     }
     for path in &report.skipped {
-        println!("  skipped {path} (exists; re-run with --force to overwrite)");
+        println!("  skipped {path} (identical content)");
+    }
+    for path in &report.conflicts {
+        println!(
+            "  conflict {path} (exists with different content; re-run with --force to overwrite)"
+        );
     }
     if report.seeded > 0 {
         println!("  seeded {} invariants", report.seeded);
