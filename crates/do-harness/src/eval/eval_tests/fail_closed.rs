@@ -30,6 +30,8 @@ async fn eval_run(dir: &Path, bless: bool, no_lift: bool) -> Result<()> {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )

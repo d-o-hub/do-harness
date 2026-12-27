@@ -18,6 +18,7 @@ use super::grading::{
     report_from_outcome, skill_words, vacuous_miss,
 };
 use super::render::{finish_line, print_case_failures, report_json};
+use super::resolution::resolve_skills;
 use super::trials::{BaselineTrials, check_skill_trials};
 
 /// Runs the skill-eval benchmark for skills under `.agents/skills`.
@@ -42,6 +43,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         drift,
         plan,
         history,
+        compare,
+        root_selection,
         agent_model,
     } = opts;
     // Planning is the one eval mode that touches neither the database nor a
@@ -54,6 +57,12 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     // the comparable ones, without running a trial or writing a row (#878).
     if let Some(request) = &history {
         return super::history::run_history(root, skill, request, format).await;
+    }
+    // Revision comparison runs frozen cases against isolated snapshots of both
+    // revisions and reports per-case transitions (#884). It never touches the
+    // caller's working tree or the state database.
+    if let Some(request) = &compare {
+        return super::compare::run_compare(root, request, root_selection, skill, format).await;
     }
     if trials == 0 {
         bail!(crate::exit::UsageError::msg("--trials must be at least 1"));
@@ -90,19 +99,18 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             .map_err(crate::exit::UsageError::wrap)?
     };
     let skills_root = root.join(".agents/skills");
+    // Resolution happens once, up front: every downstream consumer (listing,
+    // hashing, grading, baseline keys) uses the same resolved path and stable
+    // logical identity (#895).
+    let resolved = resolve_skills(root, root_selection, skill)?;
+
     if list_skills {
-        let skills = discover_skills(&skills_root)?;
         if format == Format::Json {
-            let names: Vec<_> = skills
-                .iter()
-                .filter_map(|s| s.file_name().and_then(|n| n.to_str()))
-                .collect();
+            let names: Vec<_> = resolved.iter().map(|s| s.name.as_str()).collect();
             println!("{}", serde_json::to_string(&names)?);
         } else {
-            for s in &skills {
-                if let Some(name) = s.file_name().and_then(|n| n.to_str()) {
-                    println!("{name}");
-                }
+            for s in &resolved {
+                println!("{} ({})", s.name, s.origin.as_str());
             }
         }
         return Ok(());
@@ -113,23 +121,9 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         None
     };
 
-    let entries = match skill {
-        Some(name) => {
-            let dir = skills_root.join(name);
-            if !dir.join("SKILL.md").is_file() {
-                return Err(crate::exit::UsageError::msg(format!(
-                    "skill '{name}' not found under .agents/skills"
-                ))
-                .into());
-            }
-            vec![dir]
-        }
-        None => discover_skills(&skills_root)?,
-    };
-
     // A suite that discovered nothing would report success without evaluating a
     // single skill, so it fails before any state is created or baseline written.
-    if entries.is_empty() {
+    if resolved.is_empty() {
         return Err(crate::exit::UsageError::msg(format!(
             "no skills discovered under '{}': a suite of zero skills is not a pass",
             skills_root.display()
@@ -145,7 +139,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     // Drift is read-only diagnostics: it reads fixtures and the blessed
     // baselines but never runs a trial, blesses, or writes anything (#885).
     if drift {
-        return super::drift::run_drift(root, &entries, &conn, format).await;
+        let dirs: Vec<PathBuf> = resolved.iter().map(|s| s.dir.clone()).collect();
+        return super::drift::run_drift(root, &dirs, &conn, format).await;
     }
     let mut invalid = Vec::new();
     let mut reports_json = Vec::new();
@@ -162,17 +157,14 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         executor: isolation.executor.clone(),
     });
 
-    for entry in entries {
-        let name = entry
-            .file_name()
-            .and_then(|name| name.to_str())
-            .with_context(|| format!("invalid skill directory name: {}", entry.display()))?
-            .to_owned();
+    for resolved_skill in &resolved {
+        let entry = &resolved_skill.dir;
+        let name = &resolved_skill.name;
 
-        let hashes = crate::eval_integrity::grader_hashes(&skills_root.join(&name))
+        let hashes = crate::eval_integrity::grader_hashes(entry)
             .await
             .context(format!("failed to hash graders for skill '{name}'"))?;
-        let baseline = do_harness_db::get_grader_baseline(&conn, &name).await?;
+        let baseline = do_harness_db::get_grader_baseline(&conn, name).await?;
         if let Some(baseline) = &baseline {
             if !hashes.matches_baseline(baseline) {
                 if bless {
@@ -206,13 +198,13 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             .join("quick_validate.py");
 
         let mut report = if let Some(spec) = &agent_spec {
-            match gate_and_parse(&entry, &name, &gate_script).await? {
+            match gate_and_parse(entry, name, &gate_script).await? {
                 GateOutcome::Ready { structure, evals } => match input_policy(root, &evals) {
                     Ok(inputs) => {
                         let fixture = Fixture {
                             real_root: root,
-                            skill_dir: &entry,
-                            name: &name,
+                            skill_dir: entry,
+                            name,
                             evals: &evals,
                             inputs: &inputs,
                         };
@@ -220,10 +212,10 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                             outcome, counts, ..
                         } = check_skill_agent(&fixture, spec, false, trials).await?;
                         let mut report = report_from_outcome(
-                            &name,
+                            name,
                             &structure,
                             outcome,
-                            skill_words(&entry),
+                            skill_words(entry),
                             fixture_diagnostics(&evals, AgentMode::Agent),
                         );
                         report.trials = counts;
@@ -231,7 +223,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                             Some(FixtureInputs::new(evals.fixture_version, &inputs));
                         report
                     }
-                    Err(err) => invalid_fixture(&name, &structure, &format!("{err:#}")),
+                    Err(err) => invalid_fixture(name, &structure, &format!("{err:#}")),
                 },
                 GateOutcome::Failed(report)
                 | GateOutcome::NoEvals(report)
@@ -239,7 +231,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             }
         } else {
             let (report, _counts) =
-                check_skill_trials(root, &entry, &name, &gate_script, trials).await?;
+                check_skill_trials(root, entry, name, &gate_script, trials).await?;
             report
         };
 
@@ -265,15 +257,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             LiftState::Missing
         };
         if !no_lift && !report.gate_failed && report.pass_rate.is_some() {
-            super::lift::measure(
-                root,
-                &entry,
-                &name,
-                agent_spec.as_ref(),
-                trials,
-                &mut report,
-            )
-            .await?;
+            super::lift::measure(root, entry, name, agent_spec.as_ref(), trials, &mut report)
+                .await?;
         }
         report.task = Some(super::task::TaskReport::build(
             &report.cases,
@@ -283,10 +268,10 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         finish_line(&mut report, mode);
 
         if format == Format::Json {
-            reports_json.push(report_json(&name, &report, mode));
+            reports_json.push(report_json(name, &report, mode));
         } else {
             println!("{}", report.line);
-            print_case_failures(&name, &report);
+            print_case_failures(name, &report);
         }
 
         if !report.fixture_warnings.is_empty() {
@@ -297,7 +282,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                     super::diag!(format, "{name}: fixture-WARN: {warning}");
                 }
             }
-            if strict_fixtures && !invalid.contains(&name) {
+            if strict_fixtures && !invalid.contains(name) {
                 invalid.push(name.clone());
             }
         }
@@ -307,7 +292,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             // whose grader, executor, policy, model or protocol is unknown is a
             // number a later comparison cannot use (#878).
             let identity = super::identity::build(
-                &entry,
+                entry,
                 &hashes,
                 &report,
                 super::identity::model_label(mode, agent_model),
@@ -328,13 +313,13 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             do_harness_db::record_eval_run_with_identity(
                 &conn,
                 &do_harness_db::NewSkillEval {
-                    skill_name: &name,
+                    skill_name: name,
                     prompt: report.prompt.as_deref(),
                     expected_outcome: report.expected_outcome.as_deref(),
                     pass_rate: Some(pass_rate),
                 },
                 &do_harness_db::NewSkillEvalRun {
-                    skill_name: &name,
+                    skill_name: name,
                     mode,
                     graded: i64::from(report.graded),
                     passed: i64::from(report.passed),
@@ -351,8 +336,8 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
 
         if bless {
             let approver = approver.as_deref().unwrap_or("unknown");
-            bless_skill(&conn, &name, &report, &hashes, approver, format).await?;
-        } else if let Some(floor) = do_harness_db::get_skill_bar(&conn, &name, mode).await? {
+            bless_skill(&conn, name, &report, &hashes, approver, format).await?;
+        } else if let Some(floor) = do_harness_db::get_skill_bar(&conn, name, mode).await? {
             match report.pass_rate {
                 Some(rate) if rate < floor => {
                     super::diag!(
@@ -366,7 +351,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
                         format,
                         "{name}: BAR-MISS: no graded assertions to compare with blessed floor {floor:.2}"
                     );
-                    if !invalid.contains(&name) {
+                    if !invalid.contains(name) {
                         invalid.push(name.clone());
                     }
                 }
@@ -374,10 +359,10 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
             }
         }
         if !bless && !report.gate_failed && !report.fixture.evals_invalid() {
-            if let Some(floor) = do_harness_db::get_lift_floor(&conn, &name, mode).await? {
+            if let Some(floor) = do_harness_db::get_lift_floor(&conn, name, mode).await? {
                 if let Some(miss) = lift_floor_miss(&report, floor) {
                     super::diag!(format, "{name}: LIFT-MISS: {miss}");
-                    if !invalid.contains(&name) {
+                    if !invalid.contains(name) {
                         invalid.push(name.clone());
                     }
                 }
@@ -390,7 +375,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         if !bless && !report.gate_failed && !report.fixture.evals_invalid() {
             if let Some(miss) = vacuous_miss(&report) {
                 super::diag!(format, "{name}: VACUOUS-MISS: {miss}");
-                if !invalid.contains(&name) {
+                if !invalid.contains(name) {
                     invalid.push(name.clone());
                 }
             }
@@ -398,7 +383,7 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
 
         // A fixture that never parsed graded nothing because the input was
         // broken, so it fails the run the same way a failed gate does.
-        if (report.gate_failed || report.fixture.evals_invalid()) && !invalid.contains(&name) {
+        if (report.gate_failed || report.fixture.evals_invalid()) && !invalid.contains(name) {
             invalid.push(name.clone());
         }
 

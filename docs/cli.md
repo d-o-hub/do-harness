@@ -1192,6 +1192,11 @@ Check repository PR merge policy and active server rulesets against `plans/pr-me
 | `--history` | no | — | — | Read-only history: list the eval runs the harness recorded, with the comparison identity each one was recorded under |
 | `--compare` | no | — | — | With `--history`, pair each skill's newest run with the newest earlier run recorded under the same identity and report the verdict |
 | `--limit <N>` | no | `20` | — | Runs listed per skill for `--history` |
+| `--compare-revisions` | no | — | — | Compare two revisions on frozen cases and report per-case regressions. Runs the same case set against clean isolated snapshots of `--compare-base` and `--compare-head`; the caller's working tree is never touched |
+| `--compare-base <REV>` | no | — | — | Base revision for `--compare-revisions` (the "before" side) |
+| `--compare-head <REV>` | no | — | — | Head revision for `--compare-revisions` (default: `HEAD`) |
+| `--root-skill` | no | — | — | Also discover a repository-root `SKILL.md` as a product skill alongside the tooling skills under `.agents/skills`. When a root skill exists and no explicit `--skill` is named, only the product skill is graded |
+| `--root-skill-only` | no | — | — | Select only the repository-root `SKILL.md`, ignoring `.agents/skills` |
 | `--agent-model <NAME>` | no | — | — | Model name to record in the run identity for `--agent-cmd` trials. It is a declared label only: the harness never infers a model from a command |
 <!-- END GENERATED: cli-contract eval -->
 Skill structure validation and evaluation benchmark runner.

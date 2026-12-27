@@ -18,6 +18,38 @@ pub struct PlanRequest<'a> {
     pub config: Option<&'a Path>,
 }
 
+/// How skill discovery treats a repository-root `SKILL.md` (#895).
+///
+/// Default discovery only looks under `.agents/skills`. Root selection is
+/// opt-in so a repository that happens to carry a root `SKILL.md` for other
+/// reasons does not silently change what `eval` grades.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RootSelection {
+    /// Only discover skills under `.agents/skills` (the historical default).
+    #[default]
+    NestedOnly,
+    /// Also discover a root-level `SKILL.md` as a product skill. When present
+    /// and no explicit `--skill` is named, the product skill is selected alone.
+    IncludeRoot,
+    /// Select only the root-level `SKILL.md`, ignoring `.agents/skills`.
+    RootOnly,
+}
+
+/// A revision-comparison request: run the same frozen cases on two revisions
+/// and report per-case regressions (#884).
+///
+/// Both revisions are resolved to commits and evaluated in clean isolated
+/// snapshots; the caller's working tree is never touched. The case set, grader,
+/// and execution policy are frozen from the base revision so the comparison
+/// measures the subject change, not a grader edit.
+#[derive(Debug, Clone, Copy)]
+pub struct CompareRequest<'a> {
+    /// Base revision (the "before" side of the comparison).
+    pub base: &'a str,
+    /// Head revision (the "after" side; `HEAD` unless named).
+    pub head: &'a str,
+}
+
 /// Switches for one `do-harness eval --history` invocation.
 ///
 /// History is read-only: it lists recorded runs and, with `compare`, verdicts
@@ -75,6 +107,11 @@ pub struct EvalOpts<'a> {
     pub plan: Option<PlanRequest<'a>>,
     /// Read-only history: list recorded runs, optionally compared in pairs.
     pub history: Option<HistoryRequest>,
+    /// Revision comparison: run frozen cases on base and head, report per-case
+    /// regressions (#884).
+    pub compare: Option<CompareRequest<'a>>,
+    /// How skill discovery treats a repository-root `SKILL.md` (#895).
+    pub root_selection: RootSelection,
     /// Model name the caller declared for agent trials; never inferred.
     pub agent_model: Option<&'a str>,
 }
