@@ -19,6 +19,12 @@ from .adopter import (MANIFEST, PAIRED_DRAWS, PAIRED_SEED, account_and_pair,
                       decide, manifest_repos, run_resume_case, seed_repo,
                       verify_fixture_manifest)
 from .summary import summarize
+from .usage import (MAX_MODEL_LEN, METRICS, USAGE_CAPS, UsageAccumulator,
+                    arm_models, model_identity, models_comparable,
+                    parse_adapter_usage)
+
+__all__ = ["USAGE_CAPS", "MAX_MODEL_LEN", "parse_adapter_usage", "run_case"]
+
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "benchmarks/workflow-v1.json"
 GRADER = Path(__file__).with_name("grade.py")
@@ -27,10 +33,8 @@ EXIT_ACTION = {"changed": 0, "refused": 10, "escalated": 11, "unsupported": 12}
 ARM_WORKFLOWS = ("control", "treatment", "identity")
 MAX_FILES = 128
 MAX_FILE_BYTES = 1048576
-USAGE_CAPS = {"token_cost": 10**12, "currency_cost": 10**9, "context_bytes": 10**12}
-MAX_MODEL_LEN = 128
-MAX_PROTOCOL_REPEATS = 30
 PROFILE_CAPS = {"wall_seconds": 3600, "max_attempts": 10, "output_bytes": MAX_FILE_BYTES}
+MAX_PROTOCOL_REPEATS = 30
 
 
 def digest(value):
@@ -128,41 +132,6 @@ def load_corpus(path, profile=None):
     return data
 
 
-def parse_adapter_usage(raw_output):
-    """Validate an adapter's JSON usage claim; reject booleans and unbounded
-    numbers fail-closed. Returns ``(usage|None, reason|None)``."""
-    try:
-        obj = json.loads(raw_output)
-    except (ValueError, TypeError):
-        return None, "provider usage unavailable in adapter protocol"
-    if not isinstance(obj, dict):
-        return None, "provider usage unavailable in adapter protocol"
-    numeric = {"token_cost": int, "currency_cost": float, "context_bytes": int}
-    integer_fields = {"token_cost", "context_bytes"}
-    usage = {}
-    for name, cast in numeric.items():
-        if name not in obj:
-            continue
-        value = obj[name]
-        if (isinstance(value, bool) or not isinstance(value, (int, float))
-                or (name in integer_fields and type(value) is not int)
-                or value < 0 or value > USAGE_CAPS[name]
-                or (isinstance(value, float) and not math.isfinite(value))):
-            return None, "invalid adapter usage payload"
-        usage[name] = cast(value) if name != "currency_cost" else float(value)
-    model = obj.get("model")
-    if model is not None:
-        if isinstance(model, bool) or not isinstance(model, str):
-            return None, "invalid adapter usage payload"
-        model = model.strip()
-        if not model or len(model) > MAX_MODEL_LEN:
-            return None, "invalid adapter usage payload"
-        usage["model"] = model
-    if not usage:
-        return None, "provider usage unavailable in adapter protocol"
-    return usage, None
-
-
 def environment(allowed=()):
     # Credentials are opt-in for the agent only, never inherited by graders.
     keys = ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PYTHONHOME", "LANG")
@@ -241,11 +210,7 @@ def run_case(case, workflow, command, budgets, allowed, shared_target=None):
         checks = 1
         reason = "attempt-budget"
         feedback = []
-        case_token_cost = None
-        case_currency_cost = None
-        case_context_bytes = None
-        case_model = None
-        usage_reason = None
+        usage = UsageAccumulator()
         unsupported_before_interaction = False
         build_ms = prior["build_ms"]
         for attempt in range(1, budgets["max_attempts"] + 1):
@@ -261,20 +226,7 @@ def run_case(case, workflow, command, budgets, allowed, shared_target=None):
                            "attempt": attempt, "feedback": feedback}
                 code, raw_output, failure = execute(command, root, json.dumps(request).encode(),
                     environment(allowed), deadline - time.monotonic(), budgets["output_bytes"])
-                if raw_output:
-                    usage, reason_usage = parse_adapter_usage(raw_output)
-                    if usage is not None:
-                        if usage.get("token_cost") is not None:
-                            case_token_cost = (case_token_cost or 0) + usage["token_cost"]
-                        if usage.get("currency_cost") is not None:
-                            case_currency_cost = (case_currency_cost or 0.0) + usage["currency_cost"]
-                        if usage.get("context_bytes") is not None:
-                            case_context_bytes = (case_context_bytes or 0) + usage["context_bytes"]
-                        if case_model is None and usage.get("model"):
-                            case_model = usage["model"]
-                        usage_reason = None
-                    elif usage_reason is None:
-                        usage_reason = reason_usage
+                usage.record(raw_output)
             verification_started = time.monotonic()
             result = grade(case, root, deadline - time.monotonic(),
                            budgets["output_bytes"], shared_target)
@@ -300,16 +252,6 @@ def run_case(case, workflow, command, budgets, allowed, shared_target=None):
                 break
             feedback = [key + "-failed" for key in ("target", "regressions")
                         if result[key] is False]
-        if usage_reason is None and command is None:
-            usage_reason = "unmeasured-fixture"
-        elif usage_reason is None and case_token_cost is None:
-            usage_reason = "provider usage unavailable in adapter protocol"
-        provenance = {
-            "token_cost": "adapter-reported" if case_token_cost is not None else None,
-            "currency_cost": "adapter-reported" if case_currency_cost is not None else None,
-            "context_bytes": "adapter-reported" if case_context_bytes is not None else None,
-            "model": "adapter-reported" if case_model is not None else None,
-        }
         return {"case_id": case["id"], "kind": case["kind"], "first_attempt_pass": first,
                 "final_success": final, "regression_seen": regression, "attempts": attempt,
                 "repair_cycles": max(0, attempt - 1), "verification_cost": checks,
@@ -317,12 +259,21 @@ def run_case(case, workflow, command, budgets, allowed, shared_target=None):
                 "verification_ms": int(verification_seconds * 1000) if command else None,
                 "timing": "measured-wall-clock" if command else "unmeasured-fixture",
                 "escalated_unresolved": not final, "reason": reason,
-                "token_cost": case_token_cost,
-                "currency_cost": round(case_currency_cost, 4) if case_currency_cost is not None else None,
-                "context_bytes": case_context_bytes,
-                "adapter_model": case_model,
-                "usage_reason": usage_reason,
-                "usage_provenance": provenance,
+                "token_cost": usage.totals["token_cost"],
+                "currency_cost": round(usage.totals["currency_cost"], 4)
+                if usage.totals["currency_cost"] is not None else None,
+                "context_bytes": usage.totals["context_bytes"],
+                "adapter_model": usage.models[0] if usage.models else None,
+                "usage_reason": usage.primary_reason(command is None),
+                "usage_provenance": {**{metric: "adapter-reported"
+                                        if usage.totals[metric] is not None else None
+                                        for metric in METRICS},
+                                     "model": "adapter-reported" if usage.models else None},
+                "invocations": usage.invocations,
+                "usage_coverage": usage.coverage(),
+                "usage_reasons": dict(usage.reasons),
+                "adapter_models": list(usage.models),
+                "model_mismatch": len(usage.models) > 1,
                 "build_ms": build_ms,
                 "unsupported_before_interaction": unsupported_before_interaction,
                 "sessions": 1, "resumed": False}
@@ -378,32 +329,37 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
     mode = "external-agent" if baseline else "deterministic-fixture"
     revision_sha = revision.stdout.strip() if revision.returncode == 0 else None
 
-    effective_model = model_version
-    for r_list in rows.values():
-        for r in r_list:
-            if r.get("adapter_model"):
-                effective_model = r["adapter_model"]
-                break
-        if effective_model:
-            break
+    arm_observed = {name: arm_models(rows[name]) for name in arms}
+    comparable = models_comparable(arm_observed, model_version)
+    flat_models = sorted({model for observed in arm_observed.values()
+                          for model in observed})
+    if comparable and flat_models:
+        effective_model = flat_models[0]
+    elif not any(arm_observed.values()):
+        effective_model = model_version
+    else:
+        effective_model = None  # Mismatched identities are incomparable, never first-seen.
 
     workflow_identity = {}
     for name, command in commands.items():
-        arm_model = model_version
-        model_provenance = "operator-supplied" if model_version is not None else "unavailable"
-        for r in rows[name]:
-            if r.get("adapter_model"):
-                arm_model = r["adapter_model"]
-                model_provenance = "adapter-reported"
-                break
         workflow_identity[name] = {
             "client": {"name": "do-harness-workflow-benchmark-runner",
                        "version": data["benchmark_version"]},
             "adapter": {"argv_digest": digest(command) if command else None},
             "harness": {"commit": revision_sha, "python": platform.python_version(),
                         "os": platform.system(), "machine": platform.machine()},
-            "model": {"identity": arm_model, "provenance": model_provenance},
+            "model": model_identity(arm_observed[name], model_version),
         }
+    model_identity_report = {
+        "declared": model_version,
+        "arms": {name: {"observed": arm_observed[name],
+                        "consistent": len(arm_observed[name]) <= 1,
+                        "matches_declared": (model_version is None
+                                             or not arm_observed[name]
+                                             or arm_observed[name][0] == model_version)}
+                 for name in arms},
+        "comparable": comparable,
+    }
 
     grader_file = GRADER_ADOPTER if any(case.get("repo") for case in data["cases"]) else GRADER
     report = {"schema_version": 1, "benchmark_version": data["benchmark_version"],
@@ -423,6 +379,7 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
               "workflow_identities": {name: digest(command) if command else "fixture-" + name + "-v1"
                                       for name, command in commands.items()},
               "workflow_identity": workflow_identity,
+              "model_identity": model_identity_report,
               "comparability": "same corpus, grader, environment, mode and budgets required",
               "interpretation": "descriptive paired sample; no causal or general-performance claim",
               "workflows": {name: {"summary": summarize(values), "cases": values}
@@ -431,6 +388,16 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
         report["protocol"] = data["protocol"]
         accounting, pairs = account_and_pair(rows)
         report["accounting"] = accounting
+        intention_to_treat = {}
+        for arm, arm_rows in rows.items():
+            attempted = accounting[arm]["attempted"]
+            successes = sum(1 for row in arm_rows if row["final_success"])
+            intention_to_treat[arm] = {
+                "attempted": attempted, "successes": successes,
+                "final_success_rate": successes / attempted if attempted else None,
+                "note": ("primary outcome: early-unsupported and activation "
+                         "failures stay failures, never exclusions")}
+        report["intention_to_treat"] = intention_to_treat
         if baseline is not None:
             if pairs:
                 decision = decide(data["protocol"], pairs)
@@ -478,8 +445,12 @@ def main():
     args = parser.parse_args()
     if args.self_test:
         import unittest
-        from . import tests
-        result = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromModule(tests))
+        from . import paired_tests, tests, usage_tests
+        loader = unittest.defaultTestLoader
+        suite = unittest.TestSuite([loader.loadTestsFromModule(tests),
+                                    loader.loadTestsFromModule(usage_tests),
+                                    loader.loadTestsFromModule(paired_tests)])
+        result = unittest.TextTestRunner().run(suite)
         return int(not result.wasSuccessful())
     try:
         report = benchmark(load_corpus(args.corpus, profile=args.profile),

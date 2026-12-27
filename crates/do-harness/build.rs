@@ -87,7 +87,11 @@ fn get_git_dirty() -> bool {
     if let Ok(v) = std::env::var("DO_HARNESS_GIT_DIRTY") {
         return v == "true" || v == "1";
     }
-    let output = Command::new("git").args(["status", "--porcelain"]).output();
+    // A plain `git status` may rewrite `.git/index`, which this script watches:
+    // the next cargo call would then recompile the crate for nothing.
+    let output = Command::new("git")
+        .args(["--no-optional-locks", "status", "--porcelain"])
+        .output();
     match output {
         Ok(out) if out.status.success() => !out.stdout.is_empty(),
         _ => false,

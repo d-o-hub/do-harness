@@ -656,11 +656,16 @@ when-changed = [
 [[sensors]]
 name = "workflow-benchmark"
 argv = ["python3", "scripts/workflow-benchmark.py", "--self-test"]
-# Self-tests now also cover usage-provenance fail-closed validation, budget
-# profile bounds, resume sessions, per-arm identity reproducibility, and the
-# adopter grader failure detection. Measured ~81s on an 8-core
-# box, leaving ~40s under the 120s ceiling. The complete adopter
-# corpus runs in the dedicated `workflow-adopter-benchmark` sensor.
+# Self-tests now also cover per-invocation usage coverage (partial 2/3
+# accounting, genuine zero vs missing, invalid-claim taint, model-only
+# payloads), checkpoint schema rejection and coverage-preserving restart,
+# model-mismatch incomparability, cost-per-success labeling, usage-provenance
+# fail-closed validation, budget profile bounds, resume sessions, per-arm
+# identity reproducibility, and the adopter grader failure detection. Measured
+# ~81s on an 8-core box before the coverage-accounting tests (each adds only
+# stub-adapter subprocesses), leaving headroom under the 120s ceiling. The
+# complete adopter corpus runs in the dedicated `workflow-adopter-benchmark`
+# sensor.
 timeout = 120
 when-changed = ["benchmarks/**", "scripts/workflow-benchmark.py", "scripts/workflow_benchmark/**", "do-harness.toml"]
 
