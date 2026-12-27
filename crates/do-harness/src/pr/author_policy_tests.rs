@@ -6,11 +6,20 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::path::Path;
+
 use clap::ValueEnum;
 
 use crate::pr::sweep::step::Owner;
 
-use super::{AuthorPolicy, PolicySource, PrConfig, declaration, declared_token, resolve};
+use super::{
+    AuthorPolicy, PolicySource, PrConfig, declaration, declared_token, resolve_with_source,
+};
+
+/// The policy-only shape the table below reads best in.
+fn resolve(root: &Path, flag: Option<AuthorPolicy>) -> anyhow::Result<AuthorPolicy> {
+    Ok(resolve_with_source(root, flag)?.policy)
+}
 
 /// The compiled-in default keeps today's behaviour.
 #[test]

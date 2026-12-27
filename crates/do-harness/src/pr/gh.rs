@@ -126,6 +126,13 @@ pub struct PrReadinessView {
     pub labels: Vec<PrLabel>,
     #[serde(rename = "headRepository", default)]
     pub head_repository: Option<PrRepositoryRef>,
+    /// The pull request's own URL, which names the repository it belongs to.
+    ///
+    /// Read from the same `pr view` call as everything else, so a receipt can
+    /// bind the repository identity without a second API round trip and without
+    /// trusting a path the caller supplied (#880).
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// One label on a pull request.
@@ -321,7 +328,7 @@ pub fn readiness_view(root: &Path, number: u64) -> Result<PrReadinessView> {
             "view",
             &number_arg,
             "--json",
-            "number,baseRefName,baseRefOid,headRefName,headRefOid,mergeStateStatus,mergeable,autoMergeRequest,reviewDecision,state,isDraft,labels,headRepository",
+            "number,url,baseRefName,baseRefOid,headRefName,headRefOid,mergeStateStatus,mergeable,autoMergeRequest,reviewDecision,state,isDraft,labels,headRepository",
         ],
         &format!("pr view {number}"),
     )

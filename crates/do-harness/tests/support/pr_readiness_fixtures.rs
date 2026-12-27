@@ -133,6 +133,7 @@ pub fn ensure_ruleset_fixtures(root: &Path) {
 pub fn write_view(root: &Path, pr: u64, overrides: &Value) {
     let mut view = json!({
         "number": pr,
+        "url": format!("https://github.com/acme/widget/pull/{pr}"),
         "baseRefName": "main",
         "baseRefOid": BASE,
         "headRefName": "topic",

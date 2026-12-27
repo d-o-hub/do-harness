@@ -3429,7 +3429,10 @@ a `receipt`. Reason codes are stable: `draft`, `held`, `state_not_open`,
 `conversation_needs_triage`, `policy_drift`, `policy_unavailable`,
 `findings_untracked`, `findings_unverified_baseline`, `api_incomplete`,
 `ancestry_diverged`, `ancestry_unknown`, `snapshot_moved`, `receipt_invalid`,
-`receipt_expired`, `receipt_changed`.
+`receipt_expired`, `receipt_changed`, `receipt_policy_changed`, `policy_changed`.
+A reason produced by a revalidation also carries `next_step`, the command that
+collects a new snapshot: it is never a way to carry the old approval onto a new
+revision.
 
 A top-level comment is classified `app-report` — informational, so it raises no
 `conversation_needs_triage` — only when **both** hold:
@@ -3461,13 +3464,20 @@ merge cannot proceed regardless. Exit `0` only for `MERGE_ALLOWED`, `1` for
 malformed, standalone (not a full report), issued for another PR, or superseded
 by a snapshot that moved.
 
-The receipt is recomputed, never trusted. It records the schema version, PR
-number, UTC epoch `issued_at_unix`/`expires_at_unix`, the collection's
+The receipt is recomputed, never trusted. It records the schema version (3), PR
+number, the canonical `repository` the PR URL names, the `operation` it
+authorizes, UTC epoch `issued_at_unix`/`expires_at_unix`, the collection's
 `generation_seconds` (the lifetime is `max(60, 2 × generation)`, capped at
-600 seconds), a canonical `snapshot_sha256`, base and head ref names and OIDs, PR state,
-draft flag, sorted labels, mergeability, merge state, auto-merge flag, review
-decision, digests of the check set, conversation inventory and findings, the
-policy revision, and the ancestry verdict with the compared OIDs.
+600 seconds), a canonical `snapshot_sha256`, base and head ref names and OIDs, PR
+state, draft flag, sorted labels, mergeability, merge state, auto-merge flag,
+review decision, digests of the check set, conversation inventory and findings,
+the required `policy_identity` and its `policy_source`, the effective
+`author_policy` with the input that established it (`flag`, `repository` or
+`default`), the raw `policy_revision` for an operator comparing a checkout, and
+the ancestry verdict with the compared OIDs. `policy_identity` hashes the typed
+policy *content*, so an advisory edit (a comment, a skill) leaves a valid receipt
+valid while a changed required context, pinned app id, or eligibility rule
+invalidates it (`receipt_policy_changed`).
 
 The report pins the head SHA it evaluated (`headRefOid`) and rechecks it before
 returning: if the head moves during collection the command retries, and fails
