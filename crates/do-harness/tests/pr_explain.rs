@@ -131,3 +131,26 @@ fn a_malformed_repository_policy_exits_two_without_touching_gh() {
         "an explanation never creates sweep state"
     );
 }
+
+#[test]
+fn an_unreadable_declaration_exits_two_without_touching_gh() {
+    let fixture = Fixture::new("[pr]\nauthor_policy = \"owned\"\n");
+    std::fs::write(fixture.dir().join("do-harness.toml"), [0xff_u8, 0xfe]).unwrap();
+    // A valid flag still cannot explain a file the command could not read.
+    for args in [vec![], vec!["--author-policy", "owned-or-external-green"]] {
+        let output = fixture.run(&args);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?} must be a usage error: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("do-harness.toml"), "{stderr}");
+        assert_eq!(
+            fixture.gh_calls(),
+            Vec::<String>::new(),
+            "{args:?} called gh"
+        );
+    }
+}

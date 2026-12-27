@@ -129,52 +129,103 @@ pub struct Resolved {
 /// # Errors
 ///
 /// Returns an error when `do-harness.toml` exists but cannot be read or parsed;
-/// a malformed value is never silently replaced by the default.
+/// a malformed value is never silently replaced by the default. An explicit flag
+/// returns before the file is read, so a broken declaration cannot block a
+/// deliberately narrow invocation (#519); [`declaration`] is what a diagnostic
+/// calls when it must validate the file anyway.
 pub fn resolve_with_source(root: &Path, flag: Option<AuthorPolicy>) -> Result<Resolved> {
     if let Some(policy) = flag {
-        return Ok(Resolved {
-            policy,
-            source: PolicySource::Flag,
-        });
+        return Ok(Resolved::from_flag(policy));
     }
-    let config = crate::config::load_sync(root)?;
-    let source = if declared_token(root).is_some() {
-        PolicySource::Repository
-    } else {
-        PolicySource::Default
-    };
-    Ok(Resolved {
-        policy: config.pr.author_policy,
-        source,
-    })
+    Ok(declaration(root)?.resolved(flag))
 }
 
-/// The declared policy, validated, or `None` when the file declares none.
+impl Resolved {
+    /// The policy an explicit `--author-policy` establishes (#519).
+    #[must_use]
+    pub fn from_flag(policy: AuthorPolicy) -> Self {
+        Self {
+            policy,
+            source: PolicySource::Flag,
+        }
+    }
+}
+
+/// What the `[pr]` table declares, typed, from one snapshot of the file.
 ///
-/// Validation here never depends on a flag, so an explanation can report a
-/// repository setting a flag would skip — the case a bare early return cannot
-/// describe. Execution keeps the flag-first precedence from #519, where a broken
-/// file must not block a deliberately narrow invocation.
+/// The repository declaration and its effective value are one value because a
+/// report that read them separately could describe a file that changed between
+/// the two reads — and the declared token alone cannot distinguish "the file
+/// declares the default" from "the file declares nothing", which is exactly the
+/// difference a default attribution must not get wrong.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Declaration {
+    /// The policy the typed configuration resolves from the file's bytes.
+    pub policy: AuthorPolicy,
+    /// Whether the file names `[pr] author_policy` at all.
+    pub declared: bool,
+}
+
+impl Declaration {
+    /// The effective policy and the source that established it.
+    ///
+    /// Precedence is the flag, then the `[pr] author_policy` the file declares,
+    /// then the compiled-in default (#519). The one match lives here so a report
+    /// and the sweep cannot disagree about which input wins;
+    /// [`resolve_with_source`] returns a flag before the file is read, and this
+    /// function is what decides every case that has to look at the declaration.
+    #[must_use]
+    pub fn resolved(self, flag: Option<AuthorPolicy>) -> Resolved {
+        let Some(policy) = flag else {
+            let source = if self.declared {
+                PolicySource::Repository
+            } else {
+                PolicySource::Default
+            };
+            return Resolved {
+                policy: self.policy,
+                source,
+            };
+        };
+        Resolved::from_flag(policy)
+    }
+}
+
+/// Reads the `[pr]` table exactly once and reports what it declares.
+///
+/// A malformed file is an error here whatever a flag would decide, because an
+/// explanation of the repository's rule must not report "not declared" for a
+/// file it could not parse: a `#[serde(deny_unknown_fields)]` typo, a
+/// non-string value and a reading failure are all facts about the repository,
+/// not absences.
 ///
 /// # Errors
 ///
-/// As [`resolve_with_source`].
-pub fn declared_policy(root: &Path) -> Result<Option<AuthorPolicy>> {
-    if declared_token(root).is_none() {
-        return Ok(None);
-    }
-    Ok(Some(crate::config::load_sync(root)?.pr.author_policy))
+/// Returns an error when `do-harness.toml` exists but cannot be read or parsed.
+pub fn declaration(root: &Path) -> Result<Declaration> {
+    let Some(text) = crate::config::read_sync(root)? else {
+        return Ok(Declaration::default());
+    };
+    let policy = crate::config::parse_sync(root, &text)?.pr.author_policy;
+    Ok(Declaration {
+        policy,
+        declared: raw_token(&text).is_some(),
+    })
 }
 
-/// The `[pr] author_policy` token the configuration file declares, if any.
+/// The `[pr] author_policy` token the file literally holds, for diagnostics only.
 ///
-/// Read from the raw document because the typed load cannot distinguish
-/// "declared as the default" from "absent", and a report that cannot tell those
-/// apart would attribute a default to the repository. This only ever *names* a
-/// value; [`declared_policy`] is what decides whether it is valid.
+/// A reading failure, a parse failure or a non-string value yields `None`, so
+/// this can never establish that a repository declares nothing: [`declaration`]
+/// decides that, and fails closed. This only ever *names* the tokens a
+/// diagnostic quotes back at the operator.
 pub fn declared_token(root: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(root.join(CONFIG_FILE)).ok()?;
-    let document: toml::Value = toml::from_str(&text).ok()?;
+    raw_token(&std::fs::read_to_string(root.join(CONFIG_FILE)).ok()?)
+}
+
+/// The `[pr] author_policy` string in configuration text, if it holds one.
+fn raw_token(text: &str) -> Option<String> {
+    let document: toml::Value = toml::from_str(text).ok()?;
     document
         .get("pr")?
         .get("author_policy")?

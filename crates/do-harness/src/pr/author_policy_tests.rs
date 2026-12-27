@@ -10,7 +10,7 @@ use clap::ValueEnum;
 
 use crate::pr::sweep::step::Owner;
 
-use super::{AuthorPolicy, PrConfig, resolve};
+use super::{AuthorPolicy, PolicySource, PrConfig, declaration, declared_token, resolve};
 
 /// The compiled-in default keeps today's behaviour.
 #[test]
@@ -176,4 +176,113 @@ fn the_pr_table_parses_inside_the_full_config() {
         )
         .is_err()
     );
+}
+
+/// The declaration is read from one snapshot and reports both facts a report
+/// needs: the typed policy and whether the file names the key (#891).
+#[test]
+fn a_declaration_is_read_once_from_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("do-harness.toml"),
+        "[pr]\nauthor_policy = \"owned-or-external-green\"\n",
+    )
+    .unwrap();
+    let read = declaration(dir.path()).unwrap();
+    assert!(read.declared);
+    assert_eq!(read.policy, AuthorPolicy::OwnedOrExternalGreen);
+    let resolved = read.resolved(None);
+    assert_eq!(resolved.policy, AuthorPolicy::OwnedOrExternalGreen);
+    assert_eq!(resolved.source, PolicySource::Repository);
+}
+
+/// A file that exists but declares no policy is `default`, not `repository`.
+#[test]
+fn a_file_without_the_key_declares_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("do-harness.toml"), "language = \"rust\"\n").unwrap();
+    let read = declaration(dir.path()).unwrap();
+    assert!(!read.declared);
+    assert_eq!(read.resolved(None).source, PolicySource::Default);
+}
+
+/// A non-string value is a configuration error, never an absent declaration.
+///
+/// The typed load fails on the integer, so the explanation cannot report "not
+/// declared" for a key the repository did write.
+#[test]
+fn a_non_string_value_is_an_error_not_an_absent_declaration() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("do-harness.toml"),
+        "[pr]\nauthor_policy = 5\n",
+    )
+    .unwrap();
+    let error = declaration(dir.path()).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("do-harness.toml"),
+        "{error:#}"
+    );
+    // Execution keeps #519's flag-first precedence: stated authority is not
+    // blocked by a file it does not consult.
+    assert_eq!(
+        resolve(dir.path(), Some(AuthorPolicy::Owned)).unwrap(),
+        AuthorPolicy::Owned
+    );
+}
+
+/// Malformed text is validated even when a valid flag would win, while the
+/// sweep's own resolution still returns the flag before reading the file.
+#[test]
+fn malformed_text_is_a_declaration_error_but_not_a_flag_error() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("do-harness.toml"),
+        "[pr\nauthor_policy = \"bogus\"\n",
+    )
+    .unwrap();
+    assert!(declaration(dir.path()).is_err());
+    assert_eq!(
+        resolve(dir.path(), Some(AuthorPolicy::OwnedOrExternalGreen)).unwrap(),
+        AuthorPolicy::OwnedOrExternalGreen
+    );
+}
+
+/// An unreadable file fails closed instead of selecting the default.
+///
+/// This is the portable control the issue names: `0xFF` is not valid UTF-8, so
+/// the read itself fails and no policy is guessed.
+#[test]
+fn an_unreadable_file_is_an_error_not_a_default() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("do-harness.toml"), [0xff_u8, 0xfe]).unwrap();
+    let error = declaration(dir.path()).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("failed to read config file"),
+        "{error:#}"
+    );
+    assert!(resolve(dir.path(), None).is_err());
+    assert!(declaration(dir.path()).is_err());
+}
+
+/// A directory named like the file is the same class of reading failure.
+#[test]
+fn a_directory_named_like_the_file_is_not_a_declaration() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("do-harness.toml")).unwrap();
+    assert!(declaration(dir.path()).is_err());
+    assert!(resolve(dir.path(), None).is_err());
+}
+
+/// The diagnostic hint only ever *names* a declared token; it never decides.
+#[test]
+fn the_declared_token_is_a_hint_not_a_decision() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("do-harness.toml"),
+        "[pr]\nauthor_policy = 5\n",
+    )
+    .unwrap();
+    assert_eq!(declared_token(dir.path()), None);
+    assert!(declaration(dir.path()).is_err());
 }
