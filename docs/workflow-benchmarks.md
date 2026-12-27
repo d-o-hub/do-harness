@@ -80,13 +80,47 @@ usage payload`; an unparseable or empty claim yields `provider usage
 unavailable in adapter protocol`. An invalid claim contributes nothing to
 totals.
 
-Partial coverage stays explicit: the summary token status is `measured` only
-when every row has a claim, `partial` when some do, and `unavailable`
-otherwise — missing samples are **not** treated as zero cost. Per-arm
-`workflow_identity` records client name/version, adapter `argv_digest`,
-harness commit/python/os/machine, and model identity plus provenance; it is
-reproducible across identical runs, and arms differ whenever their commands
-differ.
+### Per-invocation coverage
+
+The row totals are **known subtotals**: they sum only the invocation claims
+that validated. Every adapter invocation is counted per metric
+(`token_cost`, `currency_cost`, `context_bytes`) in the row's
+`usage_coverage` map, whose entries carry `observed`, `eligible`, `missing`,
+`invalid`, and a `status` of `complete`, `partial`, `invalid`,
+`unavailable`, or `unmeasured` (fixture mode, no adapter). `invocations`
+counts the eligible adapter executions and `usage_reasons` counts the
+disposition of every non-complete invocation, so the example — claims on
+attempts 1 and 3 with attempt 2 silent — reads `observed: 2, eligible: 3,
+missing: 1, status: "partial"` with a token subtotal of those two claims.
+A later valid claim never clears an earlier missing observation; a genuine
+zero claim is an observation, while missing data stays `null`, never zero;
+an invalid payload taints only the metrics it attempted to claim; and a
+model-only payload is not token coverage. `adapter_models` lists every
+observed model identity and `model_mismatch` flags a row that saw more than
+one, so identity drift is never hidden by the first-seen `adapter_model`.
+
+Summary completeness is coverage of all eligible invocations, never the count
+of non-null case rows: the summary `token_cost.status` is `measured` only
+under complete invocation coverage, and the aggregate `usage_coverage` map
+carries the same per-metric counts. The summary `cost_per_success` charges
+every failed task's spend to the same metric (`includes_failed_tasks`), is
+**undefined** (not zero) when there are no successes, and labels its
+coverage `usage_status`, so an incomplete cost is never presented as
+complete. Full relevant coverage or an explicit estimate label is required
+before any aggregate token/currency saving is claimed.
+
+Per-arm `workflow_identity` records client name/version, adapter
+`argv_digest`, harness commit/python/os/machine, and model identity plus
+provenance; it is reproducible across identical runs, and arms differ
+whenever their commands differ. A model that changes across invocations or
+disagrees with `--model-version` is reported as
+`adapter-reported-mismatch` with identity `null` — never silently resolved
+to the first-seen model — and the additive top-level `model_identity` block
+records each arm's observed identities, consistency, declared match, and
+whether the arms are comparable at all. Reports also carry per-arm
+`intention_to_treat` outcome (attempted, successes, rate): early-unsupported
+and activation failures stay failures in the primary outcome, with the
+predeclared eligible comparison reported separately.
 
 ## Budgets and opt-in profiles
 
@@ -154,8 +188,11 @@ Timeout, excessive output, or exhausted attempts escalate the unresolved case.
 POSIX children run in a process group terminated at cleanup; Windows uses
 `SystemRoot/System32/taskkill.exe /T /F`, falling back to the direct child if
 that utility is unavailable. Interrupted resume cases persist their workspace,
-attempts, feedback, and remaining wall budget across fresh sessions; the
-shared wall budget is never renewed.
+attempts, feedback, remaining wall budget, and per-invocation usage coverage
+across fresh sessions (checkpoint schema version 2); the shared wall budget is
+never renewed, and a checkpoint that is not schema version 2 — or whose usage
+state does not account for every invocation — is rejected instead of
+trusted, so restored coverage is never silently unknown.
 
 ## Recorded experiment (2026-11-21) and recommendation
 

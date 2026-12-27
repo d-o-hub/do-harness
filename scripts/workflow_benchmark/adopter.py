@@ -15,6 +15,8 @@ from pathlib import Path
 import tempfile
 import time
 
+from .usage import METRICS, UsageAccumulator
+
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "benchmarks/fixtures/adopter-v1"
 MANIFEST = FIXTURES / "manifest.json"
@@ -85,6 +87,7 @@ def load_checkpoint(resume_dir, workflow, case_id):
         return None
     state = json.loads(path.read_text())
     if (not isinstance(state, dict)
+            or state.get("schema_version") != 2
             or state.get("workflow") != workflow or state.get("case_id") != case_id
             or type(state.get("attempts")) is not int or state["attempts"] < 0
             or type(state.get("sessions")) is not int or state["sessions"] < 0
@@ -98,21 +101,14 @@ def load_checkpoint(resume_dir, workflow, case_id):
             or not _finite_nonnegative(state.get("elapsed_seconds"))
             or not (state.get("build_ms") is None
                     or type(state["build_ms"]) is int and state["build_ms"] >= 0)
-            or not (state.get("token_cost") is None
-                    or type(state["token_cost"]) is int and state["token_cost"] >= 0)
-            or not (state.get("context_bytes") is None
-                    or type(state["context_bytes"]) is int and state["context_bytes"] >= 0)
-            or not (state.get("currency_cost") is None
-                    or _finite_nonnegative(state["currency_cost"]))
-            or not (state.get("adapter_model") is None
-                    or isinstance(state["adapter_model"], str))
-            or not (state.get("usage_reason") is None
-                    or isinstance(state["usage_reason"], str))
             or not isinstance(state.get("reason"), str)
             or type(state.get("first_attempt_pass")) is not bool
             or type(state.get("regression_seen")) is not bool
             or type(state.get("unsupported_before_interaction")) is not bool):
         raise ValueError("invalid resume checkpoint")
+    # Schema version 2 requires per-invocation usage coverage; a checkpoint
+    # without it cannot prove its totals, so it is rejected, not trusted.
+    UsageAccumulator.from_state(state["usage"])
     return state
 
 
@@ -138,8 +134,7 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
     sessions persist their workspace and cumulative measurements; restoring a
     checkpoint never renews its remaining wall budget.
     """
-    from .runner import (EXIT_ACTION, grade, parse_adapter_usage,
-                         write_files, workspace_digest)
+    from .runner import (EXIT_ACTION, grade, write_files, workspace_digest)
 
     started = time.monotonic()
     resume_root = Path(resume_dir).resolve() if resume_dir is not None else None
@@ -161,7 +156,9 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
         if not prior["regressions"]:
             shutil.rmtree(root, ignore_errors=True)
             raise ValueError("fixture has failing pre-existing checks")
+        usage = UsageAccumulator()
         state = {
+            "schema_version": 2,
             "workflow": workflow, "case_id": case["id"], "root": str(root),
             "initial": initial, "attempts": 0, "feedback": [],
             "sessions": 0,
@@ -169,9 +166,8 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
                                   - (time.monotonic() - started)),
             "verification_seconds": verification_seconds, "checks": 1,
             "elapsed_seconds": 0.0,
-            "build_ms": prior["build_ms"], "token_cost": None,  # nosec B105 - usage metric
-            "currency_cost": None, "context_bytes": None, "adapter_model": None,
-            "usage_reason": None, "reason": "attempt-budget",
+            "build_ms": prior["build_ms"], "usage": usage.to_state(),
+            "reason": "attempt-budget",
             "first_attempt_pass": False, "regression_seen": False,  # nosec B105 - pass = success
             "unsupported_before_interaction": False,
         }
@@ -200,11 +196,7 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
     verification_seconds = state["verification_seconds"]
     elapsed_before = state["elapsed_seconds"]
     build_ms = state["build_ms"]
-    case_token_cost = state["token_cost"]
-    case_currency_cost = state["currency_cost"]
-    case_context_bytes = state["context_bytes"]
-    case_model = state["adapter_model"]
-    usage_reason = state["usage_reason"]
+    usage = UsageAccumulator.from_state(state["usage"])
     unsupported_before_interaction = state["unsupported_before_interaction"]
 
     def remaining():
@@ -227,20 +219,7 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
                            "attempt": attempt, "feedback": feedback}
                 code, raw_output, failure = _execute(command, root, request,
                                                      allowed, remaining(), budgets)
-                if raw_output:
-                    usage, reason_usage = parse_adapter_usage(raw_output)
-                    if usage is not None:
-                        if usage.get("token_cost") is not None:
-                            case_token_cost = (case_token_cost or 0) + usage["token_cost"]
-                        if usage.get("currency_cost") is not None:
-                            case_currency_cost = (case_currency_cost or 0.0) + usage["currency_cost"]
-                        if usage.get("context_bytes") is not None:
-                            case_context_bytes = (case_context_bytes or 0) + usage["context_bytes"]
-                        if case_model is None and usage.get("model"):
-                            case_model = usage["model"]
-                        usage_reason = None
-                    elif usage_reason is None:
-                        usage_reason = reason_usage
+                usage.record(raw_output)
             verification_started = time.monotonic()
             result = grade(case, root, remaining(), budgets["output_bytes"], shared_target)
             verification_seconds += time.monotonic() - verification_started
@@ -272,9 +251,7 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
                 "attempts": attempt, "feedback": feedback, "sessions": sessions,
                 "wall_remaining": wall_left, "verification_seconds": verification_seconds,
                 "checks": checks, "elapsed_seconds": elapsed_before + time.monotonic() - started,
-                "build_ms": build_ms, "token_cost": case_token_cost,
-                "currency_cost": case_currency_cost, "context_bytes": case_context_bytes,
-                "adapter_model": case_model, "usage_reason": usage_reason, "reason": reason,
+                "build_ms": build_ms, "usage": usage.to_state(), "reason": reason,
                 "first_attempt_pass": first, "regression_seen": regression,
                 "unsupported_before_interaction": unsupported_before_interaction,
             })
@@ -290,16 +267,6 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
             drop_checkpoint(resume_root, workflow, case["id"])
         shutil.rmtree(root, ignore_errors=True)
 
-    if usage_reason is None and command is None:
-        usage_reason = "unmeasured-fixture"
-    elif usage_reason is None and case_token_cost is None:
-        usage_reason = "provider usage unavailable in adapter protocol"
-    provenance = {
-        "token_cost": "adapter-reported" if case_token_cost is not None else None,
-        "currency_cost": "adapter-reported" if case_currency_cost is not None else None,
-        "context_bytes": "adapter-reported" if case_context_bytes is not None else None,
-        "model": "adapter-reported" if case_model is not None else None,
-    }
     return {"case_id": case["id"], "kind": case["kind"], "first_attempt_pass": first,
             "final_success": final, "regression_seen": regression, "attempts": attempt,
             "repair_cycles": max(0, attempt - 1), "verification_cost": checks,
@@ -308,10 +275,21 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
             "verification_ms": int(verification_seconds * 1000) if command else None,
             "timing": "measured-wall-clock" if command else "unmeasured-fixture",
             "escalated_unresolved": not final, "reason": reason,
-            "token_cost": case_token_cost,
-            "currency_cost": round(case_currency_cost, 4) if case_currency_cost is not None else None,
-            "context_bytes": case_context_bytes, "adapter_model": case_model,
-            "usage_reason": usage_reason, "usage_provenance": provenance,
+            "token_cost": usage.totals["token_cost"],
+            "currency_cost": round(usage.totals["currency_cost"], 4)
+            if usage.totals["currency_cost"] is not None else None,
+            "context_bytes": usage.totals["context_bytes"],
+            "adapter_model": usage.models[0] if usage.models else None,
+            "usage_reason": usage.primary_reason(command is None),
+            "usage_provenance": {**{metric: "adapter-reported"
+                                    if usage.totals[metric] is not None else None
+                                    for metric in METRICS},
+                                 "model": "adapter-reported" if usage.models else None},
+            "invocations": usage.invocations,
+            "usage_coverage": usage.coverage(),
+            "usage_reasons": dict(usage.reasons),
+            "adapter_models": list(usage.models),
+            "model_mismatch": len(usage.models) > 1,
             "build_ms": build_ms, "unsupported_before_interaction": unsupported_before_interaction,
             "sessions": sessions, "resumed": sessions > 1}
 
