@@ -85,6 +85,8 @@ async fn eval_run(dir: &Path, skill: Option<&str>, bless: bool) -> Result<()> {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )
@@ -113,6 +115,8 @@ pub(super) async fn eval_run_strict(dir: &Path) -> Result<()> {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )
@@ -361,22 +365,26 @@ async fn skill_failing_structure_gate_errors() {
 #[tokio::test(flavor = "current_thread")]
 async fn missing_gate_script_is_not_a_structure_failure() {
     let dir = tempfile::tempdir().unwrap();
-    let skill_dir = dir.path().join(".agents/skills/alpha");
+    // Directory name matches the frontmatter `name` so the stable identity
+    // (#895) and the sandbox path agree.
+    let skill_dir = dir.path().join(".agents/skills/test-skill");
     fs::create_dir_all(skill_dir.join("evals")).unwrap();
     fs::write(skill_dir.join("SKILL.md"), VALID_SKILL_MD).unwrap();
     fs::write(
         skill_dir.join("evals/evals.json"),
-        single_case_json(&["exists:.agents/skills/alpha/alpha.txt"]),
+        single_case_json(&["exists:.agents/skills/test-skill/alpha.txt"]),
     )
     .unwrap();
     fs::write(skill_dir.join("alpha.txt"), "x").unwrap();
 
-    eval_run(dir.path(), Some("alpha"), false).await.unwrap();
+    eval_run(dir.path(), Some("test-skill"), false)
+        .await
+        .unwrap();
 
     let conn = do_harness_db::connect_and_migrate(dir.path())
         .await
         .unwrap();
-    let rows = do_harness_db::list_skill_evals(&conn, "alpha")
+    let rows = do_harness_db::list_skill_evals(&conn, "test-skill")
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
@@ -389,10 +397,7 @@ async fn unknown_skill_filter_errors() {
     let err = eval_run(dir.path(), Some("ghost"), false)
         .await
         .unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("skill 'ghost' not found under .agents/skills")
-    );
+    assert!(err.to_string().contains("skill 'ghost' not found"));
 }
 
 #[tokio::test(flavor = "current_thread")]

@@ -120,6 +120,37 @@ pub struct EvalArgs {
     /// Runs listed per skill for `--history`.
     #[arg(long, value_name = "N", requires = "history", default_value_t = 20)]
     pub limit: u32,
+    /// Compare two revisions on frozen cases and report per-case regressions.
+    /// Runs the same case set against clean isolated snapshots of `--compare-base`
+    /// and `--compare-head`; the caller's working tree is never touched.
+    #[arg(
+        long = "compare-revisions",
+        requires = "compare_base",
+        conflicts_with_all = ["bless", "drift", "plan", "history", "agent_cmd"]
+    )]
+    pub compare_revisions: bool,
+    /// Base revision for `--compare-revisions` (the "before" side).
+    #[arg(
+        long = "compare-base",
+        value_name = "REV",
+        requires = "compare_revisions"
+    )]
+    pub compare_base: Option<String>,
+    /// Head revision for `--compare-revisions` (default: `HEAD`).
+    #[arg(
+        long = "compare-head",
+        value_name = "REV",
+        requires = "compare_revisions"
+    )]
+    pub compare_head: Option<String>,
+    /// Also discover a repository-root `SKILL.md` as a product skill alongside
+    /// the tooling skills under `.agents/skills`. When a root skill exists and
+    /// no explicit `--skill` is named, only the product skill is graded.
+    #[arg(long = "root-skill", conflicts_with_all = ["bless", "drift"])]
+    pub root_skill: bool,
+    /// Select only the repository-root `SKILL.md`, ignoring `.agents/skills`.
+    #[arg(long = "root-skill-only", conflicts_with_all = ["bless", "drift", "root_skill"])]
+    pub root_skill_only: bool,
     /// Model name to record in the run identity for `--agent-cmd` trials. It is
     /// a declared label only: the harness never infers a model from a command.
     #[arg(long = "agent-model", value_name = "NAME", requires = "agent_cmd")]

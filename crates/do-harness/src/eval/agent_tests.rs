@@ -38,6 +38,8 @@ async fn eval_run_agent(dir: &Path, agent_cmd: &str, timeout_secs: u64) -> Resul
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )
@@ -253,6 +255,8 @@ async fn eval_run_agent_bless(dir: &Path, agent_cmd: &str, timeout_secs: u64) ->
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )

@@ -304,6 +304,8 @@ async fn an_unsupported_executor_launches_zero_trials() {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )
@@ -345,6 +347,8 @@ async fn a_verified_executor_runs_the_trial_under_its_isolation() {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )

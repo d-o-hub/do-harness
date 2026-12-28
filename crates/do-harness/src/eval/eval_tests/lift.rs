@@ -26,6 +26,8 @@ async fn eval_run_with_lift(dir: &Path, skill: Option<&str>) -> Result<()> {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )
@@ -54,6 +56,8 @@ async fn eval_run_with_bless(dir: &Path, skill: Option<&str>) -> Result<()> {
             drift: false,
             plan: None,
             history: None,
+            compare: None,
+            root_selection: crate::eval::RootSelection::NestedOnly,
             agent_model: None,
         },
     )

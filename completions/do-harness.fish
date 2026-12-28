@@ -995,6 +995,8 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l trials -d
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l base -d 'Base revision for `--plan`; the comparison point is its merge base with `--head`' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l head -d 'Head revision for `--plan` (default: `HEAD`)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l limit -d 'Runs listed per skill for `--history`' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l compare-base -d 'Base revision for `--compare-revisions` (the "before" side)' -r
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l compare-head -d 'Head revision for `--compare-revisions` (default: `HEAD`)' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l agent-model -d 'Model name to record in the run identity for `--agent-cmd` trials. It is a declared label only: the harness never infers a model from a command' -r
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l root -d 'Workspace root override (default: walk up from cwd)' -r -f -a "(__fish_complete_directories)"
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l config -d 'Explicit path to do-harness.toml' -r -F
@@ -1009,6 +1011,9 @@ complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l drift -d 
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l plan -d 'Plan which evals a committed change affects, read-only: resolve the revisions, match the changed paths against the `[eval-plan]` mappings and report the selected skills. Runs no trial, writes no state, and widens to the full suite whenever the change cannot be bounded'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l history -d 'Read-only history: list the eval runs the harness recorded, with the comparison identity each one was recorded under'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l compare -d 'With `--history`, pair each skill\'s newest run with the newest earlier run recorded under the same identity and report the verdict'
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l compare-revisions -d 'Compare two revisions on frozen cases and report per-case regressions. Runs the same case set against clean isolated snapshots of `--compare-base` and `--compare-head`; the caller\'s working tree is never touched'
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l root-skill -d 'Also discover a repository-root `SKILL.md` as a product skill alongside the tooling skills under `.agents/skills`. When a root skill exists and no explicit `--skill` is named, only the product skill is graded'
+complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -l root-skill-only -d 'Select only the repository-root `SKILL.md`, ignoring `.agents/skills`'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s q -l quiet -d 'Suppress PASS/WARN verdict lines and the success footer'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s h -l help -d 'Print help (see more with \'--help\')'
 complete -c do-harness -n "__fish_do_harness_using_subcommand eval" -s V -l version -d 'Print version'

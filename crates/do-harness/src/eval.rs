@@ -28,6 +28,7 @@ mod agent_isolation;
 mod agent_isolation_probe;
 mod agent_state;
 mod bless;
+mod compare;
 mod drift;
 mod fixture;
 mod gate;
@@ -39,8 +40,9 @@ mod opts;
 mod orchestrator;
 mod plan;
 mod render;
+mod resolution;
 mod task;
 mod trials;
 
-pub use opts::{EvalOpts, HistoryRequest, PlanRequest};
+pub use opts::{CompareRequest, EvalOpts, HistoryRequest, PlanRequest, RootSelection};
 pub use orchestrator::run_eval;
