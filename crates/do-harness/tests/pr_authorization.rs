@@ -38,8 +38,19 @@ fn a_clean_green_pull_request_is_merge_allowed_with_a_receipt() {
     assert_eq!(report["ready"], true);
     assert_eq!(report["authorization"]["decision"], "MERGE_ALLOWED");
     let receipt = &report["authorization"]["receipt"];
-    assert_eq!(receipt["schema_version"], 2);
+    assert_eq!(receipt["schema_version"], 3);
     assert_eq!(receipt["pr"], 4001);
+    assert_eq!(receipt["operation"], "merge");
+    assert_eq!(
+        receipt["author_policy"], "owned",
+        "the compiled-in rule is named in the evidence it authorized"
+    );
+    assert_eq!(receipt["author_policy_source"], "default");
+    assert_eq!(
+        receipt["policy_identity"].as_str().unwrap().len(),
+        64,
+        "the required policy content is identified, not its file bytes"
+    );
     assert_eq!(receipt["head_ref_oid"], HEAD);
     assert_eq!(receipt["ancestry"], "ahead");
     let issued = receipt["issued_at_unix"].as_i64().unwrap();

@@ -16,6 +16,7 @@ pub use super::receipt::{
 };
 
 use super::model::{CheckSummary, ConversationSummary, FindingsSummary, MergeState};
+use super::scope::EvidenceScope;
 use crate::pr::ancestry::{AncestryDecision, AncestryProof};
 
 /// Everything the authorization needs, already collected and classified.
@@ -32,8 +33,14 @@ pub struct SnapshotInputs<'a> {
     pub conversations: &'a ConversationSummary,
     /// Findings summary.
     pub findings: &'a FindingsSummary,
+    /// The operation and CLI eligibility rule this snapshot is evidence for.
+    pub scope: &'a EvidenceScope,
     /// Merge policy revision, or `None` when the policy is absent/drifted.
     pub policy_revision: Option<String>,
+    /// Digest of the required policy content, or `None` when the policy could
+    /// not decide. Bound into the receipt so a changed required include stops a
+    /// write while an advisory edit does not (#880).
+    pub policy_identity: Option<String>,
     /// Whether the merge policy matched the server ruleset.
     pub policy_ok: bool,
     /// Whether the policy could be evaluated at all.
