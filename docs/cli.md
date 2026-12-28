@@ -1141,7 +1141,7 @@ Remove an orphan task row that has no workflow events. A task with history is re
 
 Subcommands: `pr-policy`.
 <!-- END GENERATED: cli-contract doctor -->
-Diagnostic health checks covering binary resolution, git hook status, database migration skew, and the path-looking arguments in each effective sensor's `argv`.
+Diagnostic health checks covering binary resolution, git hook status, database migration skew, the path-looking arguments in each effective sensor's `argv`, and the adoption surfaces an existing repository relies on.
 
 - `--format <Format>`: Output format (`text` or `json`).
 - `--strict`: Elevate warnings (target/ binary, missing hooks) to failures.
@@ -1149,6 +1149,13 @@ Diagnostic health checks covering binary resolution, git hook status, database m
   a failure under `--strict`. `verify` refuses to run such a sensor and reports
   it as a failure instead of recording a pass, because the command itself can
   still exit 0 over an unmeasured tree.
+- An effective sensor pack that resolved to zero sensors fails the doctor in
+  both modes, not just `--strict`: `verify` would exit 0 without running a
+  command, which is a vacuous pass rather than evidence. The JSON report
+  carries `adoption.sensor_pack_empty`.
+- Every skill directory under `.agents/skills` must carry a `SKILL.md`, and
+  every `references/` file a scaffolded skill names must exist; a lost
+  reference is reported as a failure (`adoption.skill_failures` in JSON).
 - Exit codes follow the shared rule: a failure that stops the doctor before any
   check runs — no git repository to inspect — is a usage/discovery problem
   (`2`), matching `hook status` for the same failure. A check that runs and

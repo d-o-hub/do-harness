@@ -306,7 +306,13 @@ fn delegate_hooks_to_pre_commit(root: &Path) {
 
 /// A sensor-free config, so strict mode reports only the hook checks.
 fn quiet_config(root: &Path) {
-    fs::write(root.join("do-harness.toml"), "language = \"generic\"\n").unwrap();
+    // One real sensor, so the fixture's subject (hook delegation) is not the
+    // empty-pack adoption failure an intentional zero-sensor config now is.
+    fs::write(
+        root.join("do-harness.toml"),
+        "schema-version = 1\nlanguage = \"generic\"\n\n[[sensors]]\nname = \"noop\"\nargv = [\"true\"]\n",
+    )
+    .unwrap();
 }
 
 /// A status whose binary sits outside `target/`, so strict mode accepts it.
@@ -476,3 +482,84 @@ async fn fails_on_tampered_event_chain_json() {
 
 #[path = "doctor_tests/portability.rs"]
 mod portability;
+
+/// A config whose effective sensor pack is empty: `verify` would exit 0
+/// without running a command, so doctor fails closed instead of reporting a
+/// vacuous green (#919).
+#[tokio::test(flavor = "current_thread")]
+async fn empty_sensor_pack_fails_closed() {
+    let (_temp, root) = fake_repo_with_git();
+    stub_binary(&root);
+    std::fs::write(
+        root.join("do-harness.toml"),
+        "schema-version = 1\nlanguage = \"generic\"\n\n[hooks]\npre-commit = []\npre-push = []\n",
+    )
+    .unwrap();
+    let message = run_with_status(&root, Format::Json, false, &repo_status(&root), None, false)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("vacuous pass"), "{message}");
+}
+
+/// A skill directory without a `SKILL.md` and a skill whose referenced file
+/// was lost are both adoption failures (#919); intact skills report none.
+#[test]
+fn skills_check_reports_missing_skill_md_and_lost_references() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let skills = root.join(".agents/skills");
+    std::fs::create_dir_all(skills.join("alpha")).unwrap();
+    std::fs::create_dir_all(skills.join("beta")).unwrap();
+    std::fs::write(
+        skills.join("beta/SKILL.md"),
+        "See references/lost.md for detail.\n",
+    )
+    .unwrap();
+
+    let (count, failures) = checks::check_skills(root);
+    assert_eq!(count, 2);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures
+            .iter()
+            .any(|f| f.contains("alpha") && f.contains("no SKILL.md")),
+        "{failures:?}"
+    );
+    assert!(
+        failures
+            .iter()
+            .any(|f| f.contains("beta") && f.contains("references/lost.md")),
+        "{failures:?}"
+    );
+
+    std::fs::write(skills.join("alpha/SKILL.md"), "# alpha\n").unwrap();
+    std::fs::create_dir_all(skills.join("beta/references")).unwrap();
+    std::fs::write(skills.join("beta/references/lost.md"), "found\n").unwrap();
+    let (count, failures) = checks::check_skills(root);
+    assert_eq!(count, 2);
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// Doctor on an adopted tree reports the same skill failures, not just the
+/// direct check.
+#[tokio::test(flavor = "current_thread")]
+async fn doctor_fails_on_lost_skill_reference() {
+    let (_temp, root) = fake_repo_with_git();
+    stub_binary(&root);
+    let skills = root.join(".agents/skills/beta");
+    std::fs::create_dir_all(&skills).unwrap();
+    std::fs::write(
+        skills.join("SKILL.md"),
+        "See references/lost.md for detail.\n",
+    )
+    .unwrap();
+    let message = run_with_status(&root, Format::Json, false, &repo_status(&root), None, false)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.contains("references missing file .agents/skills/beta/references/lost.md"),
+        "{message}"
+    );
+}
