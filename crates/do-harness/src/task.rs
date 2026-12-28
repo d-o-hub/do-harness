@@ -1,5 +1,6 @@
 //! Task state queries and exports for `do-harness task`.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -95,15 +96,7 @@ pub async fn export_tasks(
             .await
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    // Write to a sibling temp file and rename: readers never observe a
-    // truncated snapshot even if the process dies mid-write.
-    let tmp_path = target_path.with_extension("tmp");
-    tokio::fs::write(&tmp_path, content)
-        .await
-        .with_context(|| format!("failed to write {}", tmp_path.display()))?;
-    tokio::fs::rename(&tmp_path, &target_path)
-        .await
-        .with_context(|| format!("failed to replace {}", target_path.display()))?;
+    snapshot::publish(&target_path, &content).await?;
     Ok(snapshot.tasks.len())
 }
 
@@ -115,10 +108,14 @@ pub async fn export_tasks(
 /// not supported: task ids are database-assigned and the workflow event log is
 /// append-only, so imports must go through `task add`.
 ///
+/// A snapshot that lists the same task id twice is refused before the
+/// comparison, with or without `check`: two rows claiming one id cannot be
+/// compared to the database one-to-one.
+///
 /// # Errors
 ///
-/// Returns an error when the snapshot cannot be read or parsed, or when
-/// `check` is set and the snapshot drifts from the database.
+/// Returns an error when the snapshot cannot be read or parsed, when it repeats
+/// a task id, or when `check` is set and the snapshot drifts from the database.
 pub async fn import_tasks(root: &Path, file: Option<&Path>, check: bool) -> Result<()> {
     let path = file.map_or_else(|| root.join("plans/tasks.json"), Path::to_path_buf);
     let raw = tokio::fs::read_to_string(&path)
@@ -126,43 +123,44 @@ pub async fn import_tasks(root: &Path, file: Option<&Path>, check: bool) -> Resu
         .with_context(|| format!("failed to read {}", path.display()))?;
     let snapshot: TaskSnapshot = serde_json::from_str(&raw)
         .with_context(|| format!("invalid task snapshot at {}", path.display()))?;
+    let snapshot_rows = index_by_id(&snapshot.tasks, &format!("snapshot {}", path.display()))?;
 
     let conn = do_harness_db::connect_and_migrate(root).await?;
     let db_tasks = do_harness_db::list_tasks(&conn).await?;
+    let database_rows = index_by_id(&db_tasks, "database")?;
 
     let mut diffs = Vec::new();
-    for task in &snapshot.tasks {
-        match db_tasks.iter().find(|db| db.id == task.id) {
+    for (id, task) in &snapshot_rows {
+        match database_rows.get(id) {
             None => diffs.push(format!(
-                "task {} '{}' present in snapshot, missing from database",
-                task.id, task.title
+                "task {id} '{}' present in snapshot, missing from database",
+                task.title
             )),
             Some(db) => {
                 if db.status != task.status {
                     diffs.push(format!(
-                        "task {} status: snapshot={} database={}",
-                        task.id,
+                        "task {id} status: snapshot={} database={}",
                         task.status.as_str(),
                         db.status.as_str()
                     ));
                 }
                 if db.subtask_index != task.subtask_index {
                     diffs.push(format!(
-                        "task {} subtask_index: snapshot={} database={}",
-                        task.id, task.subtask_index, db.subtask_index
+                        "task {id} subtask_index: snapshot={} database={}",
+                        task.subtask_index, db.subtask_index
                     ));
                 }
                 if db.title != task.title {
-                    diffs.push(format!("task {} title differs from database", task.id));
+                    diffs.push(format!("task {id} title differs from database"));
                 }
             }
         }
     }
-    for db in &db_tasks {
-        if !snapshot.tasks.iter().any(|task| task.id == db.id) {
+    for (id, db) in &database_rows {
+        if !snapshot_rows.contains_key(id) {
             diffs.push(format!(
-                "task {} '{}' present in database, missing from snapshot",
-                db.id, db.title
+                "task {id} '{}' present in database, missing from snapshot",
+                db.title
             ));
         }
     }
@@ -181,6 +179,26 @@ pub async fn import_tasks(root: &Path, file: Option<&Path>, check: bool) -> Resu
         anyhow::bail!("task snapshot drift: {} difference(s)", diffs.len());
     }
     Ok(())
+}
+
+/// Indexes `tasks` by id, rejecting an id that appears twice.
+///
+/// A repeated id makes the row sets ambiguous: a verbatim copy of a real row
+/// matches the database, so the reverse membership check would still pass and
+/// the snapshot would validate while describing one task twice. Both sides are
+/// indexed by id once, which also keeps the reported differences in id order
+/// instead of the order the rows happened to arrive in.
+fn index_by_id<'a>(tasks: &'a [TaskRecord], source: &str) -> Result<BTreeMap<i64, &'a TaskRecord>> {
+    let mut rows = BTreeMap::new();
+    for task in tasks {
+        if rows.insert(task.id, task).is_some() {
+            anyhow::bail!(
+                "{source} lists task {} more than once; every row must carry a unique id",
+                task.id
+            );
+        }
+    }
+    Ok(rows)
 }
 
 /// Prints the task list in the requested format with optional filtering.
@@ -295,6 +313,7 @@ mod freshness;
 mod guards;
 mod mutations;
 pub(crate) mod policy_load;
+mod snapshot;
 
 // The lifecycle commands live in `mutations`; re-exported so `do-harness task`
 // call sites and the test modules keep addressing them as `task::<name>`. The

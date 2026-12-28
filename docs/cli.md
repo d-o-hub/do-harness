@@ -855,7 +855,7 @@ Export the task snapshot to `plans/tasks.json` or to stdout.
 | `--file <FILE>` | no | — | — | Snapshot file (defaults to plans/tasks.json under the root) |
 | `--check` | no | — | — | Exit non-zero when the snapshot and database drift |
 <!-- END GENERATED: cli-contract task import -->
-Validate `plans/tasks.json` against the state database (default file: `plans/tasks.json` under the root); `--check` exits non-zero when the snapshot and database drift.
+Validate `plans/tasks.json` against the state database (default file: `plans/tasks.json` under the root); `--check` exits non-zero when the snapshot and database drift. A snapshot that lists the same task id twice is rejected before the comparison, with or without `--check`: a duplicated row matches the database and would otherwise validate while describing one task twice. The import never writes: ids are database-assigned and the workflow event log is append-only.
 
 #### `task list`
 <!-- BEGIN GENERATED: cli-contract task list -->
