@@ -1305,6 +1305,65 @@ selection into a green one.
   from, never against later commits on the base branch. `--plan` without
   `--base` is a usage error rather than an implicit `origin/main`.
 - `--head <REV>`: Head revision for `--plan` (default `HEAD`).
+- `--compare-revisions`: Compares two revisions on the same frozen cases and
+  reports one verdict per case. Both revisions are resolved to commits and
+  extracted with `git archive` into isolated snapshots, so the caller's
+  checkout — including uncommitted work — is never moved, cleaned or registered
+  as a worktree, and an interrupted run leaves nothing behind. Each paired skill
+  runs one deterministic trial of its case set in both snapshots, and the
+  success rule is the task-level one a normal run reports: the executor's
+  evidence is valid and every required assertion passed. Verdicts are
+  `regression` (pass→fail), `improvement` (fail→pass), `unchanged_pass`,
+  `unchanged_failure` (a pre-existing defect, reported without attributing it to
+  the change under review), and `missing_in_head`/`missing_in_base` for a case
+  that exists in one revision only. One lost case and one recovered case leave
+  the aggregate pass rate unchanged, so the per-case verdicts, not a score
+  delta, are what a reviewer reads. A pair that cannot be measured — no required
+  assertion (`unsupported`), no known executor status (`unexecuted`), or an
+  excluded trial (`excluded`) — keeps its reason and makes the whole comparison
+  `inconclusive`; missing, duplicate or unmeasurable pairs can never produce a
+  pass. A confirmed regression is reported even when other pairs are
+  incomplete. Only the tracked subject is compared: skill selection, pairing and
+  snapshot creation honour `--root-skill`/`--root-skill-only`/`--skill`, so a
+  root product skill is compared with the same layout at both revisions and a
+  same-named tooling skill never stands in for it. The JSON report carries the
+  provenance a later reader needs (schema `2`): the resolved SHA of each
+  revision next to the spelling the caller passed, the executor and the arm
+  (`with_skill` — the without-skill baseline never enters a revision
+  comparison), and per skill the `evals.json` and `walkthrough.sh` digests of
+  both sides, with `frozen_case_set` false when a changed fixture or grader makes
+  the two scores incomparable. No baseline is written and no state database is
+  opened: comparing revisions changes nothing it reads. Exit `0` for a completed
+  comparison, including one that found a regression, because a comparison is a
+  finding, not a gate; exit `2` when a revision cannot be resolved, a skill's
+  identity is ambiguous, or a fixture cannot be executed as declared — that
+  failure names the skill and the revision instead of reporting an unreadable
+  fixture as a result. It composes with `--plan`: the plan selects which skills a
+  revision pair touches, and this command then compares exactly those, without a
+  provider, model or network dependency.
+- `--compare-base <REV>`: Base revision for `--compare-revisions`, the "before"
+  side. Required, because an implicit base would compare against a checkout
+  state the reviewer never named.
+- `--compare-head <REV>`: Head revision for `--compare-revisions` (default
+  `HEAD`).
+- `--root-skill`: Also discovers a repository-root `SKILL.md` as a product
+  skill, alongside the tooling skills under `.agents/skills`. Root selection is
+  opt-in so a repository that carries a root `SKILL.md` for other reasons does
+  not silently change what `eval` grades, and default nested discovery stays
+  byte-for-byte what it was. The skill's stable identity comes from its
+  validated frontmatter `name`, not from a directory or snapshot name, so the
+  same skill keeps one identity across checkouts, reports and baselines. When a
+  root skill exists and no explicit `--skill` is named, only the product is
+  graded: a product selection must never silently grade a tooling skill. The
+  trial workspace mirrors the guidance payload and the fixture's declared
+  `agent_inputs` only — a root skill's directory is the repository, so copying it
+  wholesale would put the checkout inside the skill and hand the without-skill
+  arm every product file the with-skill arm had. A root skill and a nested skill
+  claiming one name are a usage error naming both origins, because reports and
+  baselines are keyed by that identity.
+- `--root-skill-only`: Selects only the repository-root `SKILL.md` and ignores
+  `.agents/skills`. It is a usage error when no root `SKILL.md` exists, or when
+  that file carries no usable frontmatter `name`.
 - `--history`: Read-only history of the runs the harness recorded, one entry
   per run with its pass rate, graded count, subject digest and the comparison
   identity it was recorded under. It runs no trial and writes nothing; the
