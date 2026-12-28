@@ -136,6 +136,21 @@ tooling:
 The warning is advisory: it names the version to raise and the recorded compat
 run the raise must cite, and it never fails `doctor --strict`.
 
+### Adoption checks in `doctor`
+
+Two adoption surfaces fail closed rather than reporting a green result over
+an unmeasured tree, in both `doctor` and `doctor --strict`:
+
+- An effective sensor pack that resolved to zero sensors: `verify` would exit
+  0 without running a command, which is a vacuous pass, not evidence. Define
+  real sensors in `do-harness.toml` before treating the tree as verified.
+- A skill directory under `.agents/skills` without a `SKILL.md`, or a
+  scaffolded skill whose `references/` file the checkout lost: the skill
+  loads with no signal that its detail is gone.
+
+The same checks run against a fresh checkout, so an adoption that lost a file
+in transit is caught before the first verification claim.
+
 ### Air-gapped and vendored installs
 
 - Mirror the release assets and pass `--base-url <URL>`; the layout is

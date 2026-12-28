@@ -16,7 +16,10 @@ mod checks;
 mod client_profile;
 mod pin;
 
-use checks::{check_sensor_argv, check_task_export, config_schema, helper_portability, hook_line};
+use checks::{
+    AdoptionChecks, check_sensor_argv, check_task_export, config_schema, helper_portability,
+    hook_line,
+};
 mod portability;
 use portability::{shell_routed_baseline, shell_routed_count};
 
@@ -169,6 +172,10 @@ pub(crate) async fn run_with_status(
         }
     }
 
+    // Adoption checks (#919): a vacuous sensor pack or a lost skill file
+    // fails closed in both modes, never as a green, measured tree.
+    let adoption = AdoptionChecks::run(root, &mut failures).await;
+
     // The tracked pin can drift a release behind while every local check stays
     // green, so it is compared here; the verdict is advisory and never a
     // failure, and a host that cannot reach the upstream tag list says so.
@@ -296,6 +303,7 @@ pub(crate) async fn run_with_status(
                 .as_ref()
                 .map_or(serde_json::Value::Null, client_profile::ClientReport::to_json),
             "tracked_pin": pin_verdict.to_json(),
+            "adoption": adoption.to_json(),
             "orphan_tasks": orphan_tasks,
             "stale_task_export": stale_export,
             "sensor_argv": {
@@ -456,6 +464,8 @@ pub(crate) async fn run_with_status(
                 println!("  [FAIL] event chain: unreadable (see failures)");
             }
         }
+
+        adoption.render_text();
 
         println!("{}", pin_verdict.line());
 
