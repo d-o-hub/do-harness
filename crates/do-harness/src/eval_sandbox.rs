@@ -97,6 +97,13 @@ impl Sandbox {
     /// skill that both names repo paths and runs `do-harness init` in its
     /// walkthrough would therefore measure generic-pack behavior; keep those
     /// two activities in separate skills.
+    ///
+    /// A skill directory that *is* `real_root` — the layout a product skill
+    /// ships in — holds the whole checkout, so mirroring it would copy the
+    /// repository into the workspace as the skill and hand the without-skill
+    /// arm every product file the with-skill arm had. Only its guidance
+    /// payload travels; anything else the subject may read is mirrored through
+    /// `inputs` (#895).
     pub(super) fn for_skill(
         real_root: &Path,
         skill_dir: &Path,
@@ -123,7 +130,11 @@ impl Sandbox {
                 })?;
             }
         }
-        copy_dir_without(skill_dir, &dest_skill, &GRADER_PRIVATE)?;
+        if is_root_skill(real_root, skill_dir) {
+            copy_guidance(skill_dir, &dest_skill)?;
+        } else {
+            copy_dir_without(skill_dir, &dest_skill, &GRADER_PRIVATE)?;
+        }
         Ok(Sandbox { _dir: dir, root })
     }
 
@@ -307,6 +318,40 @@ fn copy_if_dir(src: &Path, dest: &Path) -> Result<()> {
 /// happened to run the scripts locally first.
 fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
     copy_dir_without(src, dest, &[])
+}
+
+/// Whether `skill_dir` is the repository root itself, the layout a product
+/// skill ships in (#895).
+///
+/// Canonicalized on both sides so a caller-supplied `--root` spelling, a
+/// symlinked checkout or a snapshot path compares equal to the directory the
+/// skill was resolved from.
+fn is_root_skill(real_root: &Path, skill_dir: &Path) -> bool {
+    match (fs::canonicalize(real_root), fs::canonicalize(skill_dir)) {
+        (Ok(root), Ok(skill)) => root == skill,
+        _ => real_root == skill_dir,
+    }
+}
+
+/// Copies only a skill's guidance payload: `SKILL.md` and `references/`.
+///
+/// A root skill's other entries are the repository's product files, so they
+/// are never mirrored as skill assets: the fixture declares what the subject
+/// may read, and an undeclared tree stays out of both arms (#895).
+fn copy_guidance(skill_dir: &Path, dest: &Path) -> Result<()> {
+    fs::create_dir_all(dest).with_context(|| format!("failed to create {}", dest.display()))?;
+    let skill_md = skill_dir.join("SKILL.md");
+    if skill_md.is_file() {
+        let to = dest.join("SKILL.md");
+        fs::copy(&skill_md, &to).with_context(|| {
+            format!("failed to copy {} -> {}", skill_md.display(), to.display())
+        })?;
+    }
+    let references = skill_dir.join("references");
+    if references.is_dir() {
+        copy_dir(&references, &dest.join("references"))?;
+    }
+    Ok(())
 }
 
 /// Copies a tree, leaving out the named top-level entries.

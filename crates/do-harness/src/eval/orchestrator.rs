@@ -268,7 +268,12 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
         finish_line(&mut report, mode);
 
         if format == Format::Json {
-            reports_json.push(report_json(name, &report, mode));
+            // Provenance: the report names the layout the graded skill came
+            // from, so a repository-root product skill and a tooling skill
+            // under `.agents/skills` are never confused in a consumer (#895).
+            let mut report_value = report_json(name, &report, mode);
+            report_value["origin"] = serde_json::json!(resolved_skill.origin.as_str());
+            reports_json.push(report_value);
         } else {
             println!("{}", report.line);
             print_case_failures(name, &report);
