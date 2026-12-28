@@ -4,6 +4,7 @@
 //! touching a checkout: the workflows, the runbook, and the `[release]` table are
 //! all strings until [`plan`] hands them to the writer.
 
+mod chain;
 mod runbook;
 mod workflows;
 

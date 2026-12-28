@@ -324,3 +324,74 @@ fn release_next_reads_the_version_source_the_table_declares() {
         "a feature after a tagged release cuts a minor bump: {stdout}"
     );
 }
+
+/// The reliability chain the generated release workflow enforces (#682): the
+/// journal the preflight records, the registry wait between the crates.io
+/// publication and the `GitHub` Release, the consumer-side check, and the
+/// receipt that posts only when everything ahead of it concluded — and no
+/// step anywhere that tags or merges, which stay human actions.
+#[test]
+fn the_generated_release_carries_the_reliability_chain() {
+    let fixture = Fixture::new(&[("Cargo.toml", WORKSPACE), ("crates/app/Cargo.toml", MEMBER)]);
+    fixture.ok(&["release", "scaffold"]);
+
+    let release = workflow(&fixture.root, ".github/workflows/release.yml");
+    let jobs = release.get("jobs").expect("the workflow has jobs");
+    for job in [
+        "preflight",
+        "build",
+        "publish-github-release",
+        "publish-crates-io",
+        "consumer-check",
+        "receipt",
+    ] {
+        assert!(jobs.get(job).is_some(), "the chain lost the {job} job");
+    }
+    assert_eq!(
+        jobs.get("publish-github-release")
+            .and_then(|job| job.get("needs"))
+            .and_then(|needs| needs.as_sequence())
+            .map(|needs| {
+                needs
+                    .iter()
+                    .map(|need| need.as_str().unwrap_or("").to_owned())
+                    .collect::<Vec<_>>()
+            }),
+        Some(vec!["build".to_owned(), "publish-crates-io".to_owned()]),
+        "the GitHub Release must wait on the crates.io publication and its registry check"
+    );
+    assert_eq!(
+        jobs.get("receipt")
+            .and_then(|job| job.get("needs"))
+            .and_then(|needs| needs.as_sequence())
+            .map(|needs| {
+                needs
+                    .iter()
+                    .map(|need| need.as_str().unwrap_or("").to_owned())
+                    .collect::<Vec<_>>()
+            }),
+        Some(vec!["consumer-check".to_owned()]),
+        "the receipt must wait on the consumer-side check"
+    );
+
+    let body = fixture.read(".github/workflows/release.yml");
+    for present in [
+        "release journal record",
+        "Wait until the registry serves the version",
+        "Add the crate from the registry",
+        "Download the release assets",
+        "release/verified/${GITHUB_REF_NAME}",
+        "skip npm-platform npm",
+    ] {
+        assert!(body.contains(present), "the chain lost: {present}");
+    }
+
+    let propose = fixture.read(".github/workflows/auto-release.yml");
+    for forbidden in ["git tag", "gh pr merge", "--auto-merge"] {
+        assert!(
+            !body.contains(forbidden) && !propose.contains(forbidden),
+            "the generated workflows must never contain {forbidden}: tagging and merging stay \
+             human actions"
+        );
+    }
+}
