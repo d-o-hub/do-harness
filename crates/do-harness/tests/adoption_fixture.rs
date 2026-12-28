@@ -308,9 +308,15 @@ fn fresh_checkout_verifies_green_and_a_broken_test_fails() {
         "git clone failed: {}",
         String::from_utf8_lossy(&cloned.stderr)
     );
+    // Normalized: git converts LF to CRLF on a Windows checkout, and the
+    // pin's meaning is its version, not its bytes.
+    let pin = std::fs::read_to_string(checkout.join("scripts/do-harness-version.txt"))
+        .unwrap()
+        .trim_end()
+        .to_owned();
     assert_eq!(
-        std::fs::read_to_string(checkout.join("scripts/do-harness-version.txt")).unwrap(),
-        PIN,
+        pin,
+        PIN.trim_end(),
         "the tracked CLI pin must reach the fresh checkout"
     );
 
