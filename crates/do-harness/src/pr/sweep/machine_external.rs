@@ -15,7 +15,9 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::pr::gh;
-use crate::pr::readiness::{self, AuthorizationDecision, AuthorizationReason};
+use crate::pr::readiness::{
+    self, AuthorizationDecision, AuthorizationReason, EvidenceScope, MERGE_OPERATION,
+};
 use crate::pr::sweep::step;
 
 use super::DriveInput;
@@ -48,7 +50,8 @@ pub(super) fn process_external(root: &Path, ctx: &mut PrCtx, input: &DriveInput<
     if !passes_hard_stops(ctx, &view) {
         return Ok(());
     }
-    let snapshot = match readiness::evaluate_with_receipt(root, number, None) {
+    let scope = EvidenceScope::from_resolved(MERGE_OPERATION, input.author_policy);
+    let snapshot = match readiness::evaluate_with_receipt(root, number, &scope, None) {
         Ok(snapshot) => snapshot,
         Err(error) => {
             ctx.finish_unknown("api_incomplete", &format!("{error:#}"));

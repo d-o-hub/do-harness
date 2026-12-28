@@ -3,7 +3,11 @@
 use serde::{Deserialize, Serialize};
 
 /// Receipt schema version.
-pub const RECEIPT_SCHEMA_VERSION: u32 = 2;
+///
+/// Version 3 binds the write decision itself: the operation, the effective CLI
+/// author-eligibility rule with the input that established it, and the digest
+/// of the required policy content (#880, #891).
+pub const RECEIPT_SCHEMA_VERSION: u32 = 3;
 /// Minimum authorizing receipt lifetime in seconds.
 pub const RECEIPT_LIFETIME_SECONDS: i64 = 60;
 /// Hard ceiling on a receipt lifetime, even when collection was slow.
@@ -56,6 +60,12 @@ pub mod codes {
     pub const RECEIPT_CHANGED: &str = "receipt_changed";
     /// The supplied receipt is malformed, unsigned by this tool, or for another PR.
     pub const RECEIPT_INVALID: &str = "receipt_invalid";
+    /// The effective author-eligibility rule or the required policy content
+    /// changed since the receipt was issued.
+    pub const RECEIPT_POLICY_CHANGED: &str = "receipt_policy_changed";
+    /// The write boundary re-read a different effective rule than the one the
+    /// snapshot was sealed under (#880).
+    pub const POLICY_CHANGED: &str = "policy_changed";
 }
 
 /// Authorization verdict for a direct merge.
@@ -90,6 +100,15 @@ pub struct AuthorizationReason {
     pub code: String,
     /// Human-readable detail.
     pub message: String,
+    /// The validation that resolves this reason, when one exists.
+    ///
+    /// A stale-evidence verdict that only says what went wrong leaves the
+    /// operator to guess whether to retry or to obtain a fresh approval. A
+    /// reason produced by a revalidation states the next step here (#880), and
+    /// it is always a *revalidation*, never a way to carry the old approval
+    /// onto a new revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_step: Option<String>,
     /// Related URL, when the source reported one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
@@ -100,8 +119,16 @@ impl AuthorizationReason {
         Self {
             code: code.to_owned(),
             message: message.into(),
+            next_step: None,
             url: None,
         }
+    }
+
+    /// The same reason, carrying the validation an operator must run next.
+    #[must_use]
+    pub(crate) fn with_next_step(mut self, next_step: impl Into<String>) -> Self {
+        self.next_step = Some(next_step.into());
+        self
     }
 }
 
@@ -157,11 +184,47 @@ pub struct MergeReceipt {
     pub conversations_sha256: String,
     /// Digest of the classified findings.
     pub findings_sha256: String,
-    /// Merge policy revision digest, or `absent`.
+    /// The operation this receipt authorizes (`merge`).
     ///
-    /// This is the overlay's `sha256` when one decided, and the server-derived
-    /// rules' `rules_sha256` when they did. Either way a change between
-    /// collection and merge invalidates the receipt exactly like a moved head.
+    /// A receipt is evidence for one write. Recording the operation keeps a
+    /// snapshot taken for a different decision from authorizing this one.
+    #[serde(default)]
+    pub operation: String,
+    /// `owner/name` of the repository this receipt authorizes, taken from the
+    /// pull request's own URL, or `-` when the payload carried none.
+    ///
+    /// A receipt is evidence about one repository: the same PR number and the
+    /// same commit SHAs in another repository are a different decision, and a
+    /// bound repository makes that a named refusal rather than an inference
+    /// from a digest mismatch.
+    #[serde(default)]
+    pub repository: String,
+    /// The effective CLI author-eligibility rule when the snapshot was sealed.
+    ///
+    /// This is `pr sweep`'s `[pr] author_policy` — who automation may merge —
+    /// and it is deliberately separate from host approvals: a `review_decision`
+    /// or branch protection is the provider's authority, and neither value can
+    /// establish the other (#891).
+    #[serde(default)]
+    pub author_policy: String,
+    /// Which input established the rule (`flag`, `repository`, or `default`).
+    #[serde(default)]
+    pub author_policy_source: String,
+    /// Digest of the required policy content that decided the snapshot.
+    ///
+    /// Computed from the typed decision inputs — the deciding source, the
+    /// required check contexts with their pinned app ids, the review and merge
+    /// rules, and the effective author-eligibility rule — so a change to a
+    /// required include or a pinned helper invalidates the receipt while an
+    /// advisory edit (a comment, a skill, a document) does not. It identifies
+    /// policy content and never grants authority.
+    pub policy_identity: String,
+    /// Merge policy revision, or `absent`.
+    ///
+    /// The overlay's raw `sha256` when one decided, and the server-derived
+    /// rules' `rules_sha256` when they did. Reported for an operator who wants
+    /// to identify the file they are looking at; [`Self::policy_identity`] is
+    /// the value bound into the snapshot digest.
     pub policy_revision: String,
     /// Which source produced the policy decision (`overlay` or `derived`).
     #[serde(default)]

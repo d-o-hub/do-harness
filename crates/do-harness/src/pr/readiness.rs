@@ -71,9 +71,11 @@ mod tests;
 
 mod authorization;
 mod collect;
+mod digest;
 mod model;
 mod reason;
 mod receipt;
+mod scope;
 
 #[allow(unused_imports)]
 pub use authorization::{
@@ -85,24 +87,28 @@ pub use model::{
     ActionableComment, CancelledCheck, CheckSummary, ConversationSummary, FailedCheck,
     FindingsSummary, MergeState, ReadinessReport, UnresolvedThread,
 };
+pub use scope::{EvidenceScope, MERGE_OPERATION};
 
 use collect::{evaluate_checks, evaluate_conversations, evaluate_findings_block};
 
-/// Evaluates merge readiness for PR `number`.
+/// Evaluates merge readiness for PR `number` under `scope`.
 ///
 /// # Errors
 ///
 /// Returns an error when querying `GitHub` fails.
 #[allow(dead_code)]
-pub fn evaluate(root: &Path, number: u64) -> Result<ReadinessReport> {
-    evaluate_with_receipt(root, number, None)
+pub fn evaluate(root: &Path, number: u64, scope: &EvidenceScope) -> Result<ReadinessReport> {
+    evaluate_with_receipt(root, number, scope, None)
 }
 
 /// Evaluates readiness, optionally requiring a previously issued receipt.
 ///
 /// With `expected`, the report's authorization must match the supplied
 /// receipt: the snapshot is recomputed from scratch and compared, so the file
-/// can only prove that nothing moved, never that something was allowed.
+/// can only prove that nothing moved, never that something was allowed. The
+/// receipt also has to have been issued for the same `scope`, so a policy that
+/// changed while the snapshot was being collected is a refusal rather than a
+/// detail nobody compared (#880).
 ///
 /// # Errors
 ///
@@ -112,6 +118,7 @@ pub fn evaluate(root: &Path, number: u64) -> Result<ReadinessReport> {
 pub fn evaluate_with_receipt(
     root: &Path,
     number: u64,
+    scope: &EvidenceScope,
     expected: Option<&Path>,
 ) -> Result<ReadinessReport> {
     let supplied = match expected {
@@ -182,6 +189,7 @@ pub fn evaluate_with_receipt(
             resolved_policy.ok,
             resolved_policy.revision.clone(),
         );
+        let policy_identity = resolved_policy.identity.clone();
         let rule_violations = match &resolved_policy.rules {
             Some(rules) => rules.gate(checks.entries.as_slice()),
             None => Vec::new(),
@@ -235,7 +243,9 @@ pub fn evaluate_with_receipt(
             checks: &checks,
             conversations: &conversations,
             findings: &findings,
+            scope,
             policy_revision,
+            policy_identity,
             policy_ok,
             policy_known,
             policy_source: resolved_policy.source,
@@ -293,7 +303,13 @@ pub fn run(
     expected_receipt: Option<&Path>,
     format: Format,
 ) -> std::result::Result<(), CliError> {
-    let report = evaluate_with_receipt(root, number, expected_receipt).map_err(CliError::Usage)?;
+    // Resolved before the first `gh` call, on the same typed resolver the sweep
+    // executes: a receipt must not name an eligibility rule the write path
+    // would apply differently, and an unreadable declaration is a configuration
+    // error rather than a silently narrower decision (#953).
+    let scope = EvidenceScope::merge(root).map_err(CliError::Usage)?;
+    let report =
+        evaluate_with_receipt(root, number, &scope, expected_receipt).map_err(CliError::Usage)?;
     match format {
         Format::Json => println!(
             "{}",
@@ -392,8 +408,13 @@ fn print_text(report: &ReadinessReport) {
 
     if let Some(receipt) = &report.authorization.receipt {
         println!(
-            "  receipt: {} (expires at unix {}, snapshot {})",
-            receipt.pr, receipt.expires_at_unix, receipt.snapshot_sha256
+            "  receipt: {} for {} under {} ({}) (expires at unix {}, snapshot {})",
+            receipt.pr,
+            receipt.operation,
+            receipt.author_policy,
+            receipt.author_policy_source,
+            receipt.expires_at_unix,
+            receipt.snapshot_sha256
         );
     }
     if !report.blockers.is_empty() {
@@ -406,6 +427,9 @@ fn print_text(report: &ReadinessReport) {
         println!("authorization reasons:");
         for reason in &report.authorization.reasons {
             println!("  - [{}] {}", reason.code, reason.message);
+            if let Some(step) = &reason.next_step {
+                println!("    next: {step}");
+            }
         }
     }
 }

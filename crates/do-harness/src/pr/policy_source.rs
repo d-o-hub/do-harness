@@ -15,6 +15,8 @@
 
 use std::path::Path;
 
+use sha2::{Digest, Sha256};
+
 use super::policy::POLICY_ABSENT_HINT;
 use super::policy::{self, PolicyDecision};
 use super::rules::MergeRules;
@@ -38,10 +40,23 @@ pub struct ResolvedPolicy {
     pub known: bool,
     /// Whether that decision permits merging.
     pub ok: bool,
-    /// Digest pinned into the receipt: the overlay's sha256, or the derived
-    /// rules' digest. A change to either invalidates a previously issued
-    /// receipt, exactly like a moved head SHA.
+    /// Raw revision reported alongside the decision: the overlay file's
+    /// sha256, or the derived rules' digest.
+    ///
+    /// This identifies *bytes*, so it is reported and never bound: a comment
+    /// added to `plans/pr-merge-policy.toml` would move it while the policy
+    /// decides exactly as before. [`Self::identity`] is the value a receipt
+    /// binds.
     pub revision: Option<String>,
+    /// Digest of the required policy content that decided, or `None` when no
+    /// decision could be reached.
+    ///
+    /// Computed from the typed decision inputs rather than the file, so a
+    /// change to a required include or a pinned enforcement app invalidates a
+    /// previously issued receipt while an advisory edit — a comment, a skill, a
+    /// document — leaves it valid (#880). It identifies policy content and can
+    /// never grant authority.
+    pub identity: Option<String>,
     /// The derived rules, when the derived source decided.
     pub rules: Option<MergeRules>,
     /// Required check contexts from the deciding source, or `None` when the
@@ -63,6 +78,7 @@ impl ResolvedPolicy {
             known: false,
             ok: false,
             revision: None,
+            identity: None,
             rules: None,
             required: None,
             warnings: Vec::new(),
@@ -70,23 +86,47 @@ impl ResolvedPolicy {
     }
 }
 
-/// The required contexts the overlay declares, when it can be read.
+/// What the overlay decides with, read from one snapshot of the file.
+struct OverlaySummary {
+    required: Vec<String>,
+    identity: String,
+}
+
+impl OverlaySummary {
+    /// Hashes the typed policy, in a stable field order.
+    ///
+    /// Serializing the parsed value means comments, whitespace and key order in
+    /// the file cannot move the digest, while every field the typed
+    /// configuration accepts — required contexts with their pinned app ids
+    /// included — does. `#[serde(deny_unknown_fields)]` on the type turns a
+    /// misspelled key into a parse error instead of a silently wider policy,
+    /// so this covers everything the overlay can require.
+    fn from_text(text: &str) -> Option<Self> {
+        let policy: policy::PrMergePolicy = toml::from_slice(text.as_bytes()).ok()?;
+        let canonical = serde_json::to_string(&policy).ok()?;
+        let identity = hex::encode(Sha256::digest(canonical.as_bytes()));
+        Some(Self {
+            required: policy
+                .required_status_checks
+                .required
+                .iter()
+                .map(|item| item.context.clone())
+                .collect(),
+            identity,
+        })
+    }
+}
+
+/// The required contexts and content digest the overlay declares, when it can
+/// be read.
 ///
 /// Separate from [`policy::evaluate`] because that function answers "does the
 /// server still match this file", which is a different question from "which
 /// contexts does this file require". A file that exists but cannot be parsed has
 /// no answer, hence the `Option`.
-fn overlay_required(root: &Path) -> Option<Vec<String>> {
+fn overlay_summary(root: &Path) -> Option<OverlaySummary> {
     let text = std::fs::read_to_string(root.join(policy::POLICY_PATH)).ok()?;
-    let policy: policy::PrMergePolicy = toml::from_slice(text.as_bytes()).ok()?;
-    Some(
-        policy
-            .required_status_checks
-            .required
-            .iter()
-            .map(|item| item.context.clone())
-            .collect(),
-    )
+    OverlaySummary::from_text(&text)
 }
 
 /// Decides from the overlay when it exists, and from the server otherwise.
@@ -104,18 +144,26 @@ pub fn resolve(root: &Path, base: &str) -> ResolvedPolicy {
                 // The overlay's own required list is the decision when it has
                 // one; a drift/unknown decision means the file and the server
                 // disagree, so the required set is not established either.
-                let required = if report.decision == PolicyDecision::Unknown {
-                    None
+                let known = report.decision != PolicyDecision::Unknown;
+                let summary = if known {
+                    overlay_summary(root).unwrap_or_else(|| OverlaySummary {
+                        required: Vec::new(),
+                        identity: String::new(),
+                    })
                 } else {
-                    Some(overlay_required(root).unwrap_or_default())
+                    OverlaySummary {
+                        required: Vec::new(),
+                        identity: String::new(),
+                    }
                 };
                 ResolvedPolicy {
                     source: PolicySource::Overlay,
-                    known: report.decision != PolicyDecision::Unknown,
+                    known,
                     ok: report.decision == PolicyDecision::Pass,
                     revision: report.policy_sha256,
+                    identity: known.then_some(summary.identity),
                     rules: None,
-                    required,
+                    required: known.then_some(summary.required),
                     warnings: Vec::new(),
                 }
             }
@@ -151,6 +199,7 @@ pub fn resolve(root: &Path, base: &str) -> ResolvedPolicy {
                 known: true,
                 ok: !rules.merge_method_unavailable(),
                 revision: Some(rules.digest.clone()),
+                identity: Some(rules.digest.clone()),
                 required: Some(rules.required.iter().map(|c| c.context.clone()).collect()),
                 rules: Some(rules),
                 warnings,

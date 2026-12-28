@@ -141,7 +141,11 @@ identities, task method/index, and the latest task-scoped beat's status, exit
 code and digest inside one immediate database transaction. Inputs are checked
 again before commit. Drift rolls back task and event together. Dry runs
 perform the same freshness comparison. Methodless tasks have no named gates;
-failing a task remains possible without passing evidence.
+failing a task remains possible without passing evidence. This transition is one
+of the revision-bound write paths inventoried in
+[PR merge policy](pr-merge-policy.md#where-each-write-is-guarded), which records
+each path's evidence, preflight re-read, atomic precondition and residual race
+beside the pull-request and release writes.
 
 ### Optional task guards
 

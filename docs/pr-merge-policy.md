@@ -36,9 +36,11 @@ settings. The overlay is a strict tightening, not the only source:
 | absent | the server ruleset | Rules derived; `doctor pr-policy` reports them read-only |
 | absent, rules unreadable | — | `policy_unavailable`, still fail-closed (exit 2) |
 
-The derived rules pin `rules_sha256` into the merge receipt, so a ruleset change
-between collecting the snapshot and merging invalidates the receipt exactly like
-a moved head SHA.
+The derived rules' digest is the required-policy identity the merge receipt
+binds, so a ruleset change between collecting the snapshot and merging
+invalidates the receipt exactly like a moved head SHA. What counts as a change
+is policy *content*, not the bytes of a file: see
+[policy identity](#policy-identity-content-not-file-bytes).
 
 **Required-check identity is `(context, integration_id)`, not the context name.**
 A required context is satisfied only by a check run whose owning `app.id` equals
@@ -132,8 +134,11 @@ the author's or a maintainer's own decisions, and a wider merge policy is not a
 licence to override them.
 
 The policy that authorised a run is recorded as `author_policy` in the sweep
-report, so an audit can tell which rule permitted a merge rather than inferring
-it from configuration that may have changed since.
+report, and the effective value together with the input that established it
+(`flag`, `repository` or `default`) is bound into the merge receipt, so an audit
+can tell which rule permitted a merge rather than inferring it from
+configuration that may have changed since. See
+[revision-bound evidence](#revision-bound-evidence-before-automated-writes).
 
 ### A declaration that cannot be read is an error, never the default
 
@@ -144,7 +149,10 @@ directory named `do-harness.toml`, a permission error, malformed TOML, or a
 non-string `author_policy` — is a configuration error (exit `2`) that names the
 file. `pr sweep` resolves the policy before its first `gh` call, so no
 inventory, sweep state, or branch update happens under a rule the repository
-never resolved.
+never resolved. `pr ready` resolves it the same way before its first `gh` call,
+because the receipt it issues has to name the rule the write path will apply: a
+snapshot that cannot say which eligibility rule it was collected under is not
+evidence.
 
 `pr explain` validates the declaration *even when a valid `--author-policy` flag
 wins*, and reports from one snapshot of the file. Execution keeps the flag-first
@@ -211,3 +219,108 @@ In an emergency where GitHub Actions is down or emergency fixes must be applied:
 2. An authorized operator temporarily modifies bypass rules for a specific administrator session.
 3. Once the emergency is resolved, bypass settings are reverted to `never` and verified with:
    `do-harness doctor pr-policy`.
+
+## Revision-bound evidence before automated writes
+
+A green decision is evidence about a revision, not a permission to write. Every
+automated write in this harness therefore answers three questions before it
+mutates anything: *which* decision the evidence belongs to, *whether* the
+authoritative state still matches it, and *what* the caller should do when it
+does not.
+
+The merge receipt (`pr ready --format json` → `authorization.receipt`, schema 3)
+binds:
+
+| Input | Why it is bound |
+| --- | --- |
+| `pr`, `repository` | a receipt from another pull request or another repository is not evidence for this one |
+| `operation` | the write the evidence authorizes (`merge`) |
+| `head_ref_oid`, `base_ref_name`, `base_ref_oid` | the candidate revision and the base the decision was made against |
+| `checks_sha256`, `conversations_sha256`, `findings_sha256` | the classified check set, the conversation ledger, and the finding provenance |
+| `policy_identity`, `policy_source` | the required policy content that decided, and where it came from |
+| `author_policy`, `author_policy_source` | the CLI eligibility rule, and which input established it |
+| `ancestry*` | the proved `(base, head)` relationship |
+| `issued_at_unix`, `expires_at_unix`, `generation_seconds` | how long the evidence may be reused, bounded by what collecting it cost |
+
+`snapshot_sha256` is the canonical digest of all of them. A supplied receipt can
+only ever *downgrade* a fresh decision — to `UNKNOWN` with a structured reason —
+never upgrade one, and it is never refreshed onto a different commit, base,
+policy, or operation.
+
+Because the eligibility rule is bound together with the input that established
+it, a receipt sealed by a run using an explicit `--author-policy` is evidence for
+*that* invocation: re-validating it under the repository declaration is a
+`receipt_policy_changed` refusal, not a silent re-interpretation of what it
+authorized. Reproduce the scope (the same flag, the same declaration) when
+re-validating.
+
+### Where each write is guarded
+
+| Write | Evidence record | Preflight re-read | Atomic precondition | Residual race |
+| --- | --- | --- | --- | --- |
+| `pr sweep` branch update | the snapshot that decided the branch is behind | the PR is re-read after the update | `PUT …/pulls/N/update-branch` with `expected_head_sha` (the API refuses a moved head) | the dependency bot's rebase is asynchronous: it can move the head after the call, and only the next snapshot sees it |
+| `pr sweep` merge | the `pr ready` receipt, sealed under the resolved eligibility rule | `FINAL_READY` recomputes the whole snapshot *and* re-reads `[pr] author_policy` | `gh pr merge --match-head-commit <head>` | the policy re-read is a preflight, so a declaration committed between the re-read and the merge applies to the next run; the head precondition stays atomic |
+| disarming auto-merge, closing a superseded PR | the snapshot, plus the no-effect proof for a closure | state is re-read after a failed mutation | none: the API offers no expected-revision form | a raced closure or disarm is reported, never retried blind |
+| release publication | `release_sha`, the journal, and the `release/verified/<tag>` commit status | every job asserts its checkout is `release_sha`; `tag-ready` compares `refs/tags/<tag>^{commit}` | the tag is created once and never moved | a tag pushed concurrently fails the readiness stage; recovery reconciles against observation instead of the journal |
+| task advance or completion | the latest task-scoped beat and the canonical input manifest | inputs are re-checked inside the transaction | one transaction rolls the task and its event back together | the filesystem is not a participant in that transaction, so a worktree must stay stable while the transition runs |
+| a commit on a protected branch | none | `git branch --show-current` at commit time | none (`--no-verify` bypasses the hook, which `AGENTS.md` forbids) | a convenience guard, deliberately not a security boundary |
+
+Two gaps are named rather than papered over: the branch-recovery comment depends
+on a third party doing the rebase, and the closure and disarm commands accept no
+expected revision. Both are the reason the state machine re-reads the pull
+request after any uncertain mutation and reports the observed state.
+
+### Policy identity: content, not file bytes
+
+`policy_identity` is a digest of the *typed* policy content that decided: the
+source that decided, the required check contexts together with their pinned app
+ids, and the review and merge rules. It is computed by serializing the parsed
+configuration, so:
+
+- adding a comment or reordering keys in `plans/pr-merge-policy.toml` or
+  `do-harness.toml` leaves a valid receipt valid — nothing about the decision
+  changed;
+- adding or removing a required context, re-pinning its `integration_id`, or
+  moving the eligibility rule from the compiled-in default to a declaration
+  invalidates the receipt, even when the candidate revision is unchanged;
+- editing an advisory skill or any other guidance document never invalidates
+  anything, because no advisory content is part of the decision.
+
+The CLI eligibility rule is bound by its own fields (`author_policy`,
+`author_policy_source`) in the same snapshot digest, so it is compared and
+reported separately: a rule change and a required-content change are different
+answers, and both are reported as `receipt_policy_changed` naming which one
+moved.
+
+A stale receipt is reported as `receipt_policy_changed` (the rule or the
+required content moved), `receipt_changed` (the snapshot moved),
+`receipt_expired` (the reuse window closed), or `receipt_invalid` (the document
+is malformed, is for another PR, or authorizes another operation). Every one of
+them carries a `next_step`, because the only thing that resolves stale evidence
+is a new snapshot: its `next_step` reads, for example, `re-run do-harness pr
+ready <PR> --format json and review the new snapshot before approving again`.
+It is always a revalidation, never a way to carry the old approval onto a new
+revision.
+
+`policy_revision` is still reported: it is the raw file `sha256` (or the derived
+rules digest) an operator can compare against a checkout. It is deliberately not
+bound, because a file hash moves for reasons that do not change a decision.
+
+### What the CLI verifies, and what the host must enforce
+
+The CLI verifies the snapshot it collected: merge state, the classified required
+checks, the conversation ledger, the finding provenance, the proved ancestry,
+the required policy content, and the eligibility rule it resolved from the
+repository declaration. It verifies that a supplied receipt still describes that
+same snapshot, policy, and operation.
+
+The CLI does not, and cannot, verify that a human approved the merge, that
+branch protection is enabled, or that the required check suite is honest:
+`reviewDecision`, required reviewers, and branch protection are the host's
+authority, and they are recorded as separate fields. A permissive
+`[pr] author_policy` therefore grants nothing on the host, and an approval on the
+host never widens what this tool may merge. Set both; neither substitutes for
+the other. The drill for an adopter is the same one the repository runs on
+itself: require `pr-required`, resolve every thread, keep `bypass_actors` empty,
+and let `do-harness doctor pr-policy` prove the server still matches the
+declared policy.

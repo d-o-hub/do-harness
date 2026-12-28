@@ -82,9 +82,11 @@ pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
     };
     // Resolve the author policy before the inventory: a malformed value in
     // `do-harness.toml` is a configuration error that must not reach a single
-    // `gh` call (#519).
+    // `gh` call (#519). The source is kept with the rule, because the merge
+    // evidence has to name the authority that established it (#891) and the
+    // write boundary re-reads that same authority (#880).
     let author_policy =
-        author_policy::resolve(root, args.author_policy).map_err(CliError::Usage)?;
+        author_policy::resolve_with_source(root, args.author_policy).map_err(CliError::Usage)?;
 
     // LIST: one read-only inventory.
     let entries = if let Some(number) = args.pr {
@@ -121,7 +123,7 @@ pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
             pr: args.pr,
         },
         wait_seconds: args.wait,
-        author_policy,
+        author_policy: author_policy.policy,
         zero_model: true,
         state_path: state_file.display().to_string(),
         prs: output.prs,
