@@ -31,7 +31,7 @@ pub(crate) const MARKER: &str = "d-o-hub";
 /// Surfaces where the literal is the tool's own identity rather than an
 /// assumption about the caller's repository. Keep this list small; a new entry
 /// needs its reason here.
-const ALLOWED: [&str; 10] = [
+const ALLOWED: [&str; 11] = [
     // The crate's own docs.rs landing link.
     "crates/do-harness/src/lib.rs",
     // The install line an adopting repository needs to install the tool at all.
@@ -57,8 +57,11 @@ const ALLOWED: [&str; 10] = [
     "crates/do-harness/src/helpers/repo_links.rs",
     // The install line the generated proposal workflow runs to bootstrap the
     // tool in an adopting repository, which is exactly the exception this
-    // contract documents: a link back here only for the binary.
+    // contract documents: a link back here only for the binary. The generated
+    // release workflow's chain jobs (the journal-recording preflight and the
+    // receipt) install the same binary for the same reason.
     "crates/do-harness/src/release/scaffold/render/workflows.rs",
+    "crates/do-harness/src/release/scaffold/render/chain.rs",
 ];
 
 /// Whether `relative` is an allowlisted identity surface.
@@ -337,6 +340,9 @@ mod tests {
     fn the_identity_allowlist_is_exact() {
         assert!(is_allowed("scripts/install.sh"));
         assert!(is_allowed("crates/do-harness/src/helpers/repo_links.rs"));
+        assert!(is_allowed(
+            "crates/do-harness/src/release/scaffold/render/chain.rs"
+        ));
         assert!(!is_allowed("crates/do-harness/src/main.rs"));
         assert!(!is_allowed("scripts/install.sh.bak"));
     }
