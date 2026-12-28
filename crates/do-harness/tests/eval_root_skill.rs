@@ -222,3 +222,138 @@ fn explicit_skill_selection_works_with_root_skill() {
     assert_eq!(code, Some(0), "{stderr}");
     assert!(stdout.contains("tooling"), "{stdout}");
 }
+
+/// Writes a two-case fixture whose case 1 is a plain `absent:` check and case 2
+/// asks for the product skill's guidance inside the trial workspace.
+const ISOLATION_EVALS: &str = r#"{
+  "skill_name": "product",
+  "fixture_version": 2,
+  "agent_inputs": [],
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "keep the checkout out of the trial",
+      "expected_output": "no product file",
+      "files": [],
+      "assertions": ["absent:.agents/skills/product/product/handler.txt"]
+    },
+    {
+      "id": 2,
+      "prompt": "see the guidance",
+      "expected_output": "guidance present",
+      "files": [],
+      "assertions": ["exists:.agents/skills/product/SKILL.md"]
+    }
+  ]
+}"#;
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("chmod");
+}
+
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) {}
+
+#[test]
+fn root_only_repository_grades_the_product() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("repo");
+    fs::create_dir_all(root.join("evals")).expect("evals dir");
+    write_root_skill(&root, "product");
+    fs::write(
+        root.join("evals/evals.json"),
+        r#"{"skill_name":"product","fixture_version":2,"agent_inputs":[],"evals":[{"id":1,"prompt":"t","expected_output":"t","files":[],"assertions":["exists:.agents/skills/product/SKILL.md"]}]}"#,
+    )
+    .expect("evals.json");
+
+    // No .agents/skills directory at all: the repository is the product skill.
+    let (code, stdout, stderr) = run_cmd(harness(&root).args([
+        "eval",
+        "--root-skill-only",
+        "--no-lift",
+        "--format",
+        "json",
+    ]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON");
+    let report = &parsed.as_array().expect("array")[0];
+    assert_eq!(report["name"].as_str(), Some("product"));
+    assert_eq!(report["origin"].as_str(), Some("root"));
+    assert_eq!(report["pass_rate"].as_f64(), Some(1.0), "{stdout}");
+}
+
+#[test]
+fn root_skill_is_never_mirrored_as_the_repository() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("repo");
+    fs::create_dir_all(root.join("evals")).expect("evals dir");
+    fs::create_dir_all(root.join("product")).expect("product dir");
+    fs::write(root.join("product/handler.txt"), "product code\n").expect("handler");
+    write_root_skill(&root, "product");
+    fs::write(root.join("evals/evals.json"), ISOLATION_EVALS).expect("evals.json");
+
+    let (code, stdout, stderr) =
+        run_cmd(harness(&root).args(["eval", "--root-skill-only", "--format", "json"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON");
+    let report = &parsed.as_array().expect("array")[0];
+
+    // The product file stayed out of the trial, so the skill's own guidance is
+    // the only difference between the arms: 2/2 with, 1/2 without.
+    assert_eq!(report["pass_rate"].as_f64(), Some(1.0), "{stdout}");
+    assert_eq!(report["without_pass_rate"].as_f64(), Some(0.5), "{stdout}");
+    assert_eq!(report["lift"].as_f64(), Some(0.5), "{stdout}");
+    assert_eq!(
+        report["lift_contaminated"].as_bool(),
+        Some(false),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn mixed_repository_root_selection_grades_only_the_product() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let root = temp.path().join("repo");
+    fs::create_dir_all(root.join("evals")).expect("evals dir");
+    write_root_skill(&root, "product");
+    fs::write(
+        root.join("evals/evals.json"),
+        r#"{"skill_name":"product","fixture_version":2,"agent_inputs":[],"evals":[{"id":1,"prompt":"t","expected_output":"t","files":[],"assertions":["exists:.agents/skills/product/SKILL.md"]}]}"#,
+    )
+    .expect("evals.json");
+
+    // A tooling skill whose fixture fails loudly when it is graded.
+    let tooling = root.join(".agents/skills/tooling");
+    fs::create_dir_all(tooling.join("evals")).expect("tooling evals");
+    write_skill(&tooling, "tooling", "A tooling skill");
+    fs::write(
+        tooling.join("evals/evals.json"),
+        r#"{"skill_name":"tooling","evals":[{"id":1,"prompt":"t","expected_output":"t","files":[],"assertions":["exists:never-produced.txt"]}]}"#,
+    )
+    .expect("tooling evals.json");
+    let failing = tooling.join("evals/walkthrough.sh");
+    fs::write(&failing, "#!/bin/sh\nexit 7\n").expect("failing walkthrough");
+    make_executable(&failing);
+
+    // The default nested discovery still sees the tooling skill, and it fails.
+    let (default_code, _stdout, default_stderr) =
+        run_cmd(harness(&root).args(["eval", "--no-lift", "--format", "json"]));
+    assert_eq!(
+        default_code,
+        Some(1),
+        "the tooling skill fails on its own: {default_stderr}"
+    );
+
+    // Root selection grades the product alone and never the tooling skill.
+    let (code, stdout, stderr) =
+        run_cmd(harness(&root).args(["eval", "--root-skill", "--no-lift", "--format", "json"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).expect("valid JSON");
+    let reports = parsed.as_array().expect("array");
+    assert_eq!(reports.len(), 1, "only the product is graded: {stdout}");
+    assert_eq!(reports[0]["name"].as_str(), Some("product"));
+    assert_eq!(reports[0]["origin"].as_str(), Some("root"));
+    assert_eq!(reports[0]["pass_rate"].as_f64(), Some(1.0), "{stdout}");
+}
