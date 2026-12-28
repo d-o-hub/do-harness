@@ -3144,7 +3144,23 @@ Four files are rendered into the current repository:
 
 - `.github/workflows/release.yml` — a `v*.*.*` tag builds the matrix, packages
   the artifacts, and then publishes them, with every publish job waiting on the
-  builds whose artifacts it uploads.
+  builds whose artifacts it uploads. The workflow carries the reliability chain
+  (#682): a preflight job records the run's scope in a release journal
+  (`release journal record`, uploaded with `always()` so the partial record
+  survives the failure it describes), a crates.io publication waits until the
+  sparse index serves the version before anything downstream treats it as
+  published, the `GitHub` Release waits on that registry check, a
+  `consumer-check` job installs what was published (a scratch `cargo add` +
+  `cargo fetch` for crates.io, `gh release download` for the Release, `npm
+  pack` and `pip download` for the other channels), and a `receipt` job — the
+  only job with `statuses: write` — records the concluded stages in the journal
+  and posts the `release/verified/<tag>` commit status. The `needs` graph is the
+  proof ordering: a partial publication skips the receipt, and no generated
+  step ever tags or merges; the npm stages are recorded as `skipped` for an
+  adopter that publishes no npm packages, so `release recovery` reads the whole
+  chain. Neither workflow creates a tag, and neither merges the release PR:
+  a workflow that tags its own merge can loop, and the merge is the one step
+  the automation cannot take for itself.
 - `.github/workflows/auto-release.yml` — a push to `main` derives the next
   version with `release next`, applies the batch threshold with `release
   eligible`, applies it with `release prepare`, and opens the bump pull request.

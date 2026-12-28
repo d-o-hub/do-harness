@@ -181,6 +181,31 @@ fn prove_rendering() -> Result<()> {
         release.contains("cargo publish --locked"),
         "a crates.io publisher must be generated for a publishable workspace"
     );
+    // The reliability chain (#682): registry before Release, consumer before
+    // receipt, and no step that tags or merges — those stay human actions.
+    ensure!(
+        release.contains("Wait until the registry serves the version"),
+        "a crates.io publisher must wait for the registry's visibility"
+    );
+    ensure!(
+        release.contains("needs: [build, publish-crates-io]"),
+        "the GitHub Release must wait on the crates.io publication and its registry check"
+    );
+    ensure!(
+        release.contains("consumer-check:")
+            && release.contains("Add the crate from the registry")
+            && release.contains("Download the release assets"),
+        "the release must be verified from the consumer side before any receipt"
+    );
+    ensure!(
+        release.contains("release journal record") && release.contains("if: always()"),
+        "the preflight journal must be recorded and uploaded even on a red run"
+    );
+    ensure!(
+        release.contains("release/verified/${GITHUB_REF_NAME}")
+            && release.contains("needs: [consumer-check]"),
+        "the completion receipt must post only after the consumer check"
+    );
 
     let propose = by_path(".github/workflows/auto-release.yml");
     serde_norway::from_str::<serde_norway::Value>(&propose)
@@ -189,6 +214,13 @@ fn prove_rendering() -> Result<()> {
         propose.contains("do-harness release next") && propose.contains("release eligible"),
         "the proposal workflow must call the derivation instead of restating the policy"
     );
+    for forbidden in ["git tag", "gh pr merge", "--auto-merge"] {
+        ensure!(
+            !release.contains(forbidden) && !propose.contains(forbidden),
+            "the generated workflows must never {forbidden}: tagging and merging stay human \
+             actions"
+        );
+    }
 
     let table = by_path("do-harness.toml");
     ensure!(

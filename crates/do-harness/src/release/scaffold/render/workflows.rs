@@ -47,6 +47,10 @@ pub fn release_workflow(detection: &Detection) -> String {
          contents: read\n\nconcurrency:\n  group: release-${{ github.ref_name }}\n  \
          cancel-in-progress: false\n\njobs:\n",
     );
+    // The reliability chain (#682): the journal the run records, the registry
+    // wait, the consumer-side check, and the receipt, in the order
+    // `plans/release-reliability.md` earned them.
+    out.push_str(&super::chain::preflight_job());
     let mut builds: Vec<&'static str> = Vec::new();
     if detection.ecosystems.contains(&Ecosystem::Rust) {
         out.push_str(&rust_build_job(detection));
@@ -60,10 +64,31 @@ pub fn release_workflow(detection: &Detection) -> String {
         out.push_str(&python_build_job());
         builds.push("build-python");
     }
+    let crates_io = detection.publishes.contains(&PublishTarget::CratesIo);
     for publish in &detection.publishes {
-        out.push_str(&publish_job(*publish, &builds));
+        out.push_str(&publish_job(*publish, &builds, crates_io));
+    }
+    if !detection.publishes.is_empty() {
+        let needs = consumer_needs(detection);
+        out.push_str(&super::chain::consumer_check_job(detection, &needs));
+        out.push_str(&super::chain::receipt_job(detection));
     }
     out
+}
+
+/// The publish jobs the consumer-side check waits for, in publish order.
+fn consumer_needs(detection: &Detection) -> String {
+    detection
+        .publishes
+        .iter()
+        .map(|publish| match publish {
+            PublishTarget::GithubRelease => "publish-github-release",
+            PublishTarget::CratesIo => "publish-crates-io",
+            PublishTarget::Npm => "publish-npm",
+            PublishTarget::PyPi => "publish-pypi",
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The matrix build of a Rust workspace, or one job when the artifact is WASM.
@@ -221,9 +246,11 @@ fn python_build_job() -> String {
     out
 }
 
-/// One publish job, gated on the builds it needs.
-fn publish_job(publish: PublishTarget, builds: &[&'static str]) -> String {
-    let needs = needs_of(publish, builds);
+/// One publish job, gated on the builds it needs — and, for the `GitHub`
+/// Release, on the crates.io publication and its registry check, so the
+/// Release never precedes the registry the release's consumers read.
+fn publish_job(publish: PublishTarget, builds: &[&'static str], crates_io: bool) -> String {
+    let needs = needs_of(publish, builds, crates_io);
     match publish {
         PublishTarget::GithubRelease => format!(
             "  publish-github-release:\n    name: publish (github-release)\n    needs: [{needs}]\n    \
@@ -239,7 +266,8 @@ fn publish_job(publish: PublishTarget, builds: &[&'static str]) -> String {
              name: Check out the tagged commit\n        uses: actions/checkout@v4\n      - name: \
              Install the Rust toolchain\n        uses: dtolnay/rust-toolchain@stable\n      - name: \
              Publish to crates.io\n        env:\n          CARGO_REGISTRY_TOKEN: ${{{{ \
-             secrets.CARGO_REGISTRY_TOKEN }}}}\n        run: cargo publish --locked\n"
+             secrets.CARGO_REGISTRY_TOKEN }}}}\n        run: cargo publish --locked\n{}",
+            super::chain::registry_wait_step()
         ),
         PublishTarget::Npm => format!(
             "  publish-npm:\n    name: publish (npm)\n    needs: [{needs}]\n    runs-on: \
@@ -265,8 +293,12 @@ fn publish_job(publish: PublishTarget, builds: &[&'static str]) -> String {
 }
 
 /// The build jobs a publish job waits for: the artifacts it uploads.
-fn needs_of(publish: PublishTarget, builds: &[&'static str]) -> String {
-    let selected: Vec<&str> = match publish {
+///
+/// The `GitHub` Release additionally waits on the crates.io publication when
+/// one exists, because the registry must serve the version before the Release
+/// presents it — the ordering this repository's own incidents paid for.
+fn needs_of(publish: PublishTarget, builds: &[&'static str], crates_io: bool) -> String {
+    let mut selected: Vec<&str> = match publish {
         PublishTarget::Npm => builds
             .iter()
             .copied()
@@ -281,6 +313,9 @@ fn needs_of(publish: PublishTarget, builds: &[&'static str]) -> String {
         // other ecosystems built.
         PublishTarget::GithubRelease | PublishTarget::CratesIo => builds.to_vec(),
     };
+    if publish == PublishTarget::GithubRelease && crates_io {
+        selected.push("publish-crates-io");
+    }
     if selected.is_empty() {
         return "build".to_owned();
     }

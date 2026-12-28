@@ -52,8 +52,12 @@ pub fn runbook(detection: &Detection) -> String {
          2. At or above the threshold it runs `do-harness release prepare <version>`, which \
          rewrites the version in `{path}` and then opens a pull request.\n\
          3. Merging that pull request lands the version. Tag it (`git tag v<version> && git push \
-         origin v<version>`) to run `release.yml`: every build job runs, then every publish job \
-         waits on the artifacts it needs.\n\n",
+         origin v<version>`) to run `release.yml`: the preflight records the run in a release \
+         journal that survives the failure it describes, every build job runs, a crates.io \
+         publication waits until the registry serves the version, the `GitHub` Release waits on \
+         that, the consumer-side check installs what was published, and only then does the \
+         receipt job post the `release/verified/<tag>` commit status — a partial publication \
+         stops before the receipt, and the journal is what `release recovery` reconciles.\n\n",
         path = detection.version.path
     );
 
