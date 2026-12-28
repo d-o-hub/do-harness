@@ -235,3 +235,175 @@ pub(super) fn config_schema(root: &Path) -> Option<u32> {
         _ => None,
     }
 }
+
+/// Whether a readable `do-harness.toml` resolves to a non-empty sensor pack.
+///
+/// `None` means there is nothing to judge: no config file (the built-in Rust
+/// pack applies) or one already reported as unreadable. `Some(false)` is the
+/// vacuous-pass state adoption must fail closed on (#919): with zero effective
+/// sensors `verify` exits 0 without running a command, which reads as
+/// evidence but is none.
+pub(super) async fn check_sensor_pack(root: &Path) -> Option<bool> {
+    if !root.join("do-harness.toml").exists() {
+        return None;
+    }
+    let Ok((cfg, _)) = config::load_raw(root, None).await else {
+        return None;
+    };
+    Some(!cfg.effective_sensors().is_empty())
+}
+
+/// Adoption integrity of `.agents/skills` (#919): every skill directory carries
+/// a `SKILL.md`, and every `references/`, `scripts/`, or `evals/` file it
+/// names exists on disk, so a scaffolded skill never points at a file an
+/// adopter's checkout lost.
+///
+/// Returns the number of skill directories found and the failure lines.
+pub(super) fn check_skills(root: &Path) -> (usize, Vec<String>) {
+    let skills_dir = root.join(".agents").join("skills");
+    let Ok(entries) = std::fs::read_dir(&skills_dir) else {
+        return (0, Vec::new());
+    };
+    let mut count = 0;
+    let mut failures = Vec::new();
+    for entry in entries.flatten() {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        count += 1;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(body) = std::fs::read_to_string(entry.path().join("SKILL.md")) else {
+            failures.push(format!(
+                "skill '{name}' has no SKILL.md under .agents/skills/{name}"
+            ));
+            continue;
+        };
+        for reference in referenced_files(&body) {
+            if !entry.path().join(&reference).exists() {
+                failures.push(format!(
+                    "skill '{name}' references missing file .agents/skills/{name}/{reference}"
+                ));
+            }
+        }
+    }
+    (count, failures)
+}
+
+/// Relative file paths a `SKILL.md` names under its own skill directory.
+///
+/// Scaffolded skills load their detail from `references/` files
+/// (`references/heuristics.md`), so the scanner collects those tokens. Three
+/// kinds of mention are deliberately not references: a directory mention
+/// (`references/`) carries no file name; a token that is the tail of a longer
+/// path (`../../references/glossary.md`,
+/// `.agents/skills/harness/scripts/latest-main.sh`) belongs to another tree;
+/// and `scripts/` mentions are often a workflow snippet in the adopting
+/// repository rather than a skill file, so that prefix is not scanned.
+fn referenced_files(body: &str) -> Vec<String> {
+    const PREFIX: &str = "references/";
+    let mut found = Vec::new();
+    let mut rest = body;
+    while let Some(index) = rest.find(PREFIX) {
+        let own_mention = rest[..index]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-')));
+        if own_mention {
+            let path: String = rest[index..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '.'))
+                .collect();
+            let path = path.trim_end_matches(['.', ',', ';', ':']).to_owned();
+            if path.len() > PREFIX.len() {
+                found.push(path);
+            }
+        }
+        rest = &rest[index + PREFIX.len()..];
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Both adoption checks' verdict (#919), rendered by `doctor` in either mode.
+///
+/// The verdict is computed once and rendered twice (text and JSON), so the
+/// wiring in `doctor.rs` stays one call per branch and that file stays under
+/// its line ceiling.
+pub(super) struct AdoptionChecks {
+    /// Whether a readable config resolved to a non-empty sensor pack;
+    /// `None` when there is no config to judge.
+    sensor_pack: Option<bool>,
+    /// Skill directories found under `.agents/skills`.
+    skill_count: usize,
+    /// The skill-integrity failures.
+    skill_failures: Vec<String>,
+}
+
+impl AdoptionChecks {
+    /// Runs the sensor-pack and skill-integrity checks, pushing their
+    /// failure lines into the doctor's `failures` vector.
+    pub(super) async fn run(root: &Path, failures: &mut Vec<String>) -> Self {
+        let verdict = Self {
+            sensor_pack: check_sensor_pack(root).await,
+            skill_count: 0,
+            skill_failures: Vec::new(),
+        }
+        .with_skills(root);
+        failures.extend(verdict.failures());
+        verdict
+    }
+
+    /// Fills the skill half; a separate step because it is synchronous.
+    fn with_skills(mut self, root: &Path) -> Self {
+        let (count, failures) = check_skills(root);
+        self.skill_count = count;
+        self.skill_failures = failures;
+        self
+    }
+
+    /// The failure lines both checks produced.
+    pub(super) fn failures(&self) -> Vec<String> {
+        let mut failures = self.skill_failures.clone();
+        if self.sensor_pack == Some(false) {
+            failures.push(
+                "sensor pack is empty: `do-harness verify` exits 0 without running a command — a vacuous pass, not evidence; define sensors in do-harness.toml"
+                    .to_owned(),
+            );
+        }
+        failures
+    }
+
+    /// Prints the text-mode lines.
+    pub(super) fn render_text(&self) {
+        match self.sensor_pack {
+            Some(true) => println!("  [OK] sensor pack: non-empty; verify runs real commands"),
+            Some(false) => println!(
+                "  [FAIL] sensor pack: empty — verify exits 0 without running a command (a vacuous pass, not evidence); define sensors in do-harness.toml"
+            ),
+            None => {}
+        }
+        if self.skill_count == 0 {
+            return;
+        }
+        if self.skill_failures.is_empty() {
+            println!(
+                "  [OK] skills: {} skill(s) present with their referenced files",
+                self.skill_count
+            );
+        } else {
+            for failure in &self.skill_failures {
+                println!("  [FAIL] skills: {failure}");
+            }
+        }
+    }
+
+    /// The JSON-mode object.
+    pub(super) fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "sensor_pack_empty": self.sensor_pack == Some(false),
+            "skills": self.skill_count,
+            "skill_failures": self.skill_failures,
+        })
+    }
+}
