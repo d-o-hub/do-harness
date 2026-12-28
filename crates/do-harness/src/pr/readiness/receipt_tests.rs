@@ -16,6 +16,10 @@ fn receipt() -> MergeReceipt {
         expires_at_unix: 160,
         generation_seconds: 0,
         snapshot_sha256: "abc".to_owned(),
+        operation: "merge".to_owned(),
+        repository: "acme/widget".to_owned(),
+        author_policy: "owned".to_owned(),
+        author_policy_source: "repository".to_owned(),
         base_ref_name: "main".to_owned(),
         base_ref_oid: "b".to_owned(),
         head_ref_name: "topic".to_owned(),
@@ -31,7 +35,8 @@ fn receipt() -> MergeReceipt {
         checks_sha256: String::new(),
         conversations_sha256: String::new(),
         findings_sha256: String::new(),
-        policy_revision: "absent".to_owned(),
+        policy_identity: "policy-digest".to_owned(),
+        policy_revision: "file-sha256".to_owned(),
         policy_source: "overlay".to_owned(),
         ancestry: "ahead".to_owned(),
         ancestry_base_commit: "b".to_owned(),
@@ -137,6 +142,77 @@ fn a_receipt_from_the_previous_schema_is_invalid() {
     assert!(matches!(
         validate_receipt(&supplied, &refreshed, 120),
         ReceiptVerdict::Invalid(message)
-            if message.contains("schema_version is 1 (expected 2)")
+            if message.contains("schema_version is 1 (expected 3)")
+    ));
+}
+
+#[test]
+fn a_receipt_for_another_operation_is_not_evidence_for_this_write() {
+    let refreshed = receipt();
+    let mut supplied = refreshed.clone();
+    supplied.operation = "release".to_owned();
+    assert!(matches!(
+        validate_receipt(&supplied, &refreshed, 120),
+        ReceiptVerdict::Invalid(message)
+            if message.contains("authorizes 'release'") && message.contains("'merge'")
+    ));
+}
+
+#[test]
+fn a_changed_eligibility_rule_is_a_policy_change_not_a_changed_snapshot() {
+    let refreshed = receipt();
+    let mut supplied = refreshed.clone();
+    supplied.author_policy = "owned-or-external-green".to_owned();
+    assert!(matches!(
+        validate_receipt(&supplied, &refreshed, 120),
+        ReceiptVerdict::PolicyChanged(message)
+            if message.contains("owned-or-external-green") && message.contains("owned")
+    ));
+
+    // The same value from a different authority is a different decision: the
+    // rule now rests on the repository's declaration rather than the default.
+    let mut supplied = refreshed.clone();
+    supplied.author_policy_source = "default".to_owned();
+    assert!(matches!(
+        validate_receipt(&supplied, &refreshed, 120),
+        ReceiptVerdict::PolicyChanged(message) if message.contains("repository")
+    ));
+}
+
+#[test]
+fn a_changed_required_policy_is_a_policy_change_before_it_is_expiry() {
+    let refreshed = receipt();
+    let mut supplied = refreshed.clone();
+    supplied.policy_identity = "another-required-set".to_owned();
+    // Even an expired receipt names the policy change, because that is the
+    // answer the operator must act on.
+    assert!(matches!(
+        validate_receipt(&supplied, &refreshed, 200),
+        ReceiptVerdict::PolicyChanged(message) if message.contains("required policy")
+    ));
+}
+
+#[test]
+fn the_raw_policy_revision_is_reported_but_never_binds() {
+    let refreshed = receipt();
+    let mut supplied = refreshed.clone();
+    supplied.policy_revision = "a-comment-moved-the-file-hash".to_owned();
+    // Same content, different bytes: the snapshot digest is what changes, and
+    // this unit fixture keeps it fixed to isolate the field.
+    assert_eq!(
+        validate_receipt(&supplied, &refreshed, 120),
+        ReceiptVerdict::Fresh
+    );
+}
+
+#[test]
+fn a_receipt_from_another_repository_is_named_as_such() {
+    let refreshed = receipt();
+    let mut supplied = refreshed.clone();
+    supplied.repository = "other/place".to_owned();
+    assert!(matches!(
+        validate_receipt(&supplied, &refreshed, 120),
+        ReceiptVerdict::Invalid(message)
+            if message.contains("'other/place'") && message.contains("'acme/widget'")
     ));
 }

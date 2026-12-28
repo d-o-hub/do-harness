@@ -12,7 +12,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use crate::pr::gh;
-use crate::pr::readiness::{self, AuthorizationDecision, AuthorizationReason};
+use crate::pr::readiness::{
+    self, AuthorizationDecision, AuthorizationReason, EvidenceScope, MERGE_OPERATION,
+};
 use crate::pr::sweep::behind;
 use crate::pr::sweep::plan::{Cluster, PlannedPr};
 use crate::pr::sweep::report::{HaltRecord, PerPrReport, SummaryRecord};
@@ -35,8 +37,10 @@ pub struct DriveInput<'a> {
     pub wait_seconds: u64,
     /// Where the audit state is stored.
     pub state_path: &'a Path,
-    /// Who this sweep may merge (#519).
-    pub author_policy: crate::pr::author_policy::AuthorPolicy,
+    /// Who this sweep may merge (#519), with the input that established it
+    /// (#891). The pair is what the merge evidence binds and what the write
+    /// boundary re-reads (#880).
+    pub author_policy: crate::pr::author_policy::Resolved,
     /// Audit state (loaded and reconciled by the caller).
     pub state: &'a mut SweepStateV1,
 }
@@ -95,7 +99,7 @@ pub fn drive(
                 // and even then the branch is never *written*: `process_external`
                 // reads the full readiness snapshot and merges on zero blockers
                 // or reports `external` with the findings (#519).
-                Owner::External if input.author_policy.may_merge(Owner::External) => {
+                Owner::External if input.author_policy.policy.may_merge(Owner::External) => {
                     ctx.report.authorized = true;
                     external::process_external(root, &mut ctx, &*input)?;
                 }
@@ -258,8 +262,10 @@ fn process_owned(
         }
     }
 
-    // Evidence snapshot (REVIEW_COMMENTS / REVIEW_FINDINGS / policy / ancestry).
-    let snapshot = match readiness::evaluate_with_receipt(root, number, None) {
+    // Evidence snapshot (REVIEW_COMMENTS / REVIEW_FINDINGS / policy / ancestry),
+    // sealed under the rule this sweep resolved before its first `gh` call.
+    let scope = EvidenceScope::from_resolved(MERGE_OPERATION, input.author_policy);
+    let snapshot = match readiness::evaluate_with_receipt(root, number, &scope, None) {
         Ok(snapshot) => snapshot,
         Err(error) => {
             ctx.finish_unknown("api_incomplete", &format!("{error:#}"));
@@ -309,17 +315,32 @@ fn finish_and_merge(
         ctx.audit.outcome = Some("deferred".to_owned());
         return Ok(());
     }
+    // Re-read the eligibility rule from its authority immediately before the
+    // write (#880).
+    let scope = EvidenceScope::from_resolved(MERGE_OPERATION, input.author_policy);
+    match recheck_scope(root, scope) {
+        Recheck::Unchanged => {}
+        Recheck::Changed(reason) => {
+            ctx.finish_blocked(vec![reason]);
+            return Ok(());
+        }
+        Recheck::Unreadable(detail) => {
+            ctx.finish_unknown(crate::pr::readiness::codes::POLICY_UNAVAILABLE, &detail);
+            return Ok(());
+        }
+    }
     let receipt_path = receipt_path(input.state_path, number);
     let receipt =
         serde_json::to_string_pretty(&snapshot).context("serialize readiness snapshot")?;
     std::fs::write(&receipt_path, receipt).context("write receipt file")?;
-    let final_snapshot = match readiness::evaluate_with_receipt(root, number, Some(&receipt_path)) {
-        Ok(snapshot) => snapshot,
-        Err(error) => {
-            ctx.finish_unknown("api_incomplete", &format!("{error:#}"));
-            return Ok(());
-        }
-    };
+    let final_snapshot =
+        match readiness::evaluate_with_receipt(root, number, &scope, Some(&receipt_path)) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                ctx.finish_unknown("api_incomplete", &format!("{error:#}"));
+                return Ok(());
+            }
+        };
     match final_snapshot.authorization.decision {
         AuthorizationDecision::MergeAllowed => {}
         AuthorizationDecision::Blocked => {
@@ -391,4 +412,44 @@ fn finish_and_merge(
     "merged".clone_into(&mut ctx.report.outcome);
     ctx.audit.outcome = Some("merged".to_owned());
     Ok(())
+}
+
+/// What the write boundary learned when it re-read the eligibility rule.
+enum Recheck {
+    /// The rule that sealed the snapshot is still the effective one.
+    Unchanged,
+    /// The repository now decides differently, so this snapshot is not
+    /// evidence for the write it was collected for.
+    Changed(AuthorizationReason),
+    /// The declaration could not be read at all, which fails closed rather than
+    /// silently selecting a compiled-in default (#953).
+    Unreadable(String),
+}
+
+/// Re-reads `[pr] author_policy` immediately before the merge.
+///
+/// A repository that tightened the rule while the sweep was collecting has
+/// decided that this merge may not happen. The refusal names the rule that was
+/// applied and the one now in force, and its next step is a new run: an earlier
+/// approval is never carried onto a different rule.
+fn recheck_scope(root: &Path, scope: EvidenceScope) -> Recheck {
+    match scope.recheck(root) {
+        Ok(current) if current == scope => Recheck::Unchanged,
+        Ok(current) => Recheck::Changed(
+            AuthorizationReason::new(
+                crate::pr::readiness::codes::POLICY_CHANGED,
+                format!(
+                    "the effective author policy changed while the sweep was running: '{}' -> '{}', and the snapshot was sealed under the earlier rule",
+                    scope.describe(),
+                    current.describe()
+                ),
+            )
+            .with_next_step(
+                "re-run `do-harness pr sweep` so a snapshot is collected under the rule now in force",
+            ),
+        ),
+        Err(error) => Recheck::Unreadable(format!(
+            "the author policy could not be re-read before the write: {error:#}"
+        )),
+    }
 }

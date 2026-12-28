@@ -233,15 +233,6 @@ fn raw_token(text: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The policy the requested [`AuthorPolicy`] resolves to.
-///
-/// # Errors
-///
-/// As [`resolve_with_source`].
-pub fn resolve(root: &Path, flag: Option<AuthorPolicy>) -> Result<AuthorPolicy> {
-    Ok(resolve_with_source(root, flag)?.policy)
-}
-
 #[cfg(test)]
 #[path = "author_policy_tests.rs"]
 mod tests;
