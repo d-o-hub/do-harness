@@ -296,8 +296,11 @@ impl EvidenceDocument {
                     "fail"
                 };
                 // A declared artifact glob that matched nothing is weak
-                // evidence: record a warn so strict/status stay honest.
-                if !spec.artifacts.is_empty()
+                // evidence: demote a pass to warn so strict/status stay
+                // honest. Never overwrite a hard failure or an advisory
+                // warning — missing artifacts must not mask them.
+                if verdict == "pass"
+                    && !spec.artifacts.is_empty()
                     && (artifacts.is_empty() || artifacts.iter().any(|a| a.sha256 == "unreadable"))
                 {
                     verdict = "warn";
