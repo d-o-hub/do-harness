@@ -10,25 +10,19 @@ harness can write code, but it cannot grant a registry publisher, approve a spen
 or decide a design.
 
 **Ordering.** Bugs land before a release proposal is cut or merged (AGENTS.md,
-"Ordering the work"). #906 is held by that rule.
+"Ordering the work"). No open bug holds a release now: #805 closed with #934 and
+the held proposal merged as `chore(release): v0.13.0` (#906).
 
 ## Queue
 
 | Item | What remains | Blocked by | Next action |
 | --- | --- | --- | --- |
-| **#805** *(bug, P0)* | Slice 1 merged (#911): the agent workspace no longer mirrors `evals/`, and every arm grades from the controller copy. Slice 2: the agent arm re-checks the stripped payload after every without-guidance trial and names the first contaminated case/trial (`BaselineTrials::contaminated_at`), so a re-created `SKILL.md`/`references/` reports `contaminated` and suppresses the paired lift instead of averaging a mixed baseline. Slice 3: the fixture declares its agent-visible inputs (`fixture_version: 2` + `agent_inputs`), a declaration naming any skill's `evals/` tree is refused as an invalid fixture, version-1 fixtures keep the derived behavior, and every report carries `fixture_inputs` (`version`, `source`, declared count). Remaining: outer isolation for an untrusted executor with a *denied* access test, and the isolation-level/eligible-count fields the policy evidence needs | the isolation slice needs a container/VM decision | the isolation slice after that decision |
-| **#906** *(release)* | `chore(release): v0.13.0` opened by `auto-release`: 7 release-worthy commits, minor bump | **#805** (bug-first rule) | after #805 closes, approve the held `verify`/`semver` runs on `release/v0.13.0` and merge |
-| #881, #880 | release publication stages and revision-bound evidence revalidation before automated writes | design decision per item | triage, then pick the smaller one (record stages) |
-| #879, #878 | documented commands/flags validated against Clap; eval history compared only when configurations match | none | #879 next: a native check over the docs' CLI surfaces |
-| #883, #884, #885 | eval selection from a diff, base/head comparison, portable eval maintenance skill | none | #883 first (selection feeds the other two) |
-| #863 | attach `install.sh` and its SHA-256 to each GitHub Release | none | add the two assets beside `checksums.txt` in `release.yml`'s `release` job, with a parity test |
-| #807, #895 | task-level success/paired pass@k reporting; an explicit repository-root product skill | #884 for the comparison half | triage both; they share the reporting surface |
-| #753, #744, #890 | task dependency readiness, obsolete-assignment detection, incremental skill context on resume | none | experiments: each needs a recorded measurement, not just code |
+| **#891, #880** | policy resolution and revision-bound write checks. #948 shipped the offline merge explanation and #953 the unreadable-declaration fix. #891 still needs `load_sync` to fall back to the default only for a missing optional file, one snapshot for the declared and effective policy in `pr/explain.rs`, and the resolved rule handed to the write path. #880 then covers a changed head or relevant base, a wrong repository or ref, an expired decision, a changed policy and a failed lookup — each asserting zero writes | none | #891 first: the config fallback and the single-snapshot read are one file each and they unblock #880's preflights |
+| **#884** | revision comparison over frozen cases with per-case regressions. Its #895 partner closed with #962, and per-case verdicts landed in `6a75ef3`; the shared checklist is unaudited — stable skill identity across root and nested discovery, and a mixed repository where equal aggregates hide a regression | none | audit the shared checklist against `6a75ef3` and #962, then either close #884 or list the exact gaps |
+| #744, #890 | obsolete-assignment detection before dispatch; incremental skill context on resume | none | experiments: each needs a recorded measurement, not just code |
 | #755, #754 | recurring review findings as executable checks; client-runtime-free sensors after edits | none | experiments, same rule as above |
+| **#682, #919** | the shared adoption group. The generated chain is reviewed against #682's acceptance list (`docs/releasing.md#what-the-generated-chain-covers-and-what-stays-yours`), the boundary decision is recorded in `plans/distribution-epic.md` and `plans/invariants.json`, and the offline chain proves partial publication, a failed consumer installation and the skipping retry. #916 closed with #925 | the two recorded deviations need a maintainer decision: emitting action SHAs (needs the network) and making `--dry-run` the default (would invert the documented adoption sequence) | decide the deviations, then close both |
 | #735 | retire the `serde_json` advisory waiver via the agentmesh migration | upstream migration | revisit when agentmesh publishes |
-| #684 | 25 shell-routed sensors; the native set (`docs sync/links/examples/pins`, `metrics tokens`, `magic-numbers`, `check-invariants`, `ci-workflow-costs`) is done and every remaining entry has a recorded `wontfix` | each port needs its own cycle | port `docs impact` next, then re-argue one `wontfix` with the tool's portability surface |
-| #682, #916 | `release scaffold` emitting a release workflow | the generated chain is reviewed against #682's acceptance list (`docs/releasing.md#what-the-generated-chain-covers-and-what-stays-yours`), the boundary decision is recorded in `plans/distribution-epic.md` and `plans/invariants.json`, and the offline chain proves partial publication, a failed consumer installation and the skipping retry | the two recorded deviations need a maintainer decision: emitting action SHAs (needs the network) and making `--dry-run` the default (would invert the documented adoption sequence) |
-| **#919** | adoption of an existing repository: the plan-first `init` (#955), the shared adopter fixture (`tests/adoption_fixture.rs`), the release generator on the same fixture, and the new-versus-existing path in `docs/adoption.md#adopting-an-existing-repository` | a maintainer accepts the #682 deviations above | close #919 with #682 once that decision is recorded |
 | #583 | both SDK packages implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*` |
 | #499, #458, #648 | fresh-context review verdict, adopter benchmark run, verification-timeline study | **human**: reviewers, spend authorization, sessions | run the recorded protocol for whichever gains capacity first |
 | `libsql-distribution.md` | 0.10.0 rebase decision is due | **human**: rebase or re-defer | decide and record |
@@ -38,6 +32,26 @@ or decide a design.
 
 ## Recently closed by this queue
 
+- #805 — #934 closed the remaining slice: a declared isolation executor and the
+  isolation policy it records.
+- #906 — merged as `chore(release): v0.13.0`; the proposal is no longer held.
+- #916 — #925: `release scaffold` ships with `--self-test`, detection overrides
+  and a generated `[release]` table; #682 keeps the adopter review.
+- #895 — #962: an explicit repository-root product skill; #884 keeps the
+  revision comparison.
+- #881 — #951: publication stages recorded per run and reconciled on recovery.
+- #879 — #941: documented commands and flags validated against the Clap tree.
+- #878 — #952: historical eval runs compared only when configurations match.
+- #883 — #950: affected skill evals selected from a diff, coverage gaps
+  explained.
+- #885 — #939: portable eval maintenance with read-only drift checks.
+- #863 — #935: the installer and its SHA-256 ship with each release.
+- #807 — #942: task-level success and paired pass@k reported apart from
+  assertion scores.
+- #753 — #938: opt-in dependency readiness and fenced claims for parallel
+  agents.
+- #684 — #932, #872 and #817: the shell-routed sensor ratchet reached its
+  recorded state, with a wontfix rationale per remaining entry.
 - #899, #907, #908, #909 — a failing run could abort instead of reporting its verdict: `println!`/`eprintln!` panic when the sink refuses a write (`EPIPE`, `EAGAIN`, `ENOSPC`), and the panic hook then filed the abort as an internal defect, which is how the duplicates were generated. Fixed by #910: `output::out`/`output::err` retry a transient refusal and never panic, proved against the released `v0.12.0` binary (`/dev/full`: SIGABRT before, exit 1 after).
 - #805 slice 1 — #911: the sandbox no longer mirrors `evals/`, and the deterministic and baseline arms grade from the controller copy instead of a directory the subject can write.
 - #888 — #905: `lint` measures every guide in UTF-8 bytes against `[guides] budget-bytes`, and the entry point was cut from 47,749 to 31,627 bytes.
