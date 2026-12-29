@@ -190,6 +190,9 @@ without `--force`, and existing application source is never touched. Note that p
 prose specifies behavioral expectations and human approval boundaries, but does not claim
 technical runtime enforcement over tool execution. The run ends with
 `Initial verification: GREEN | INCOMPLETE | RED | VACUOUS`; RED exits non-zero.
+A repository that already carries its own instructions and checks reviews the
+plan before this write — see [adopting an existing
+repository](#adopting-an-existing-repository).
 
 The documentation contract is bootstrapped separately, because it is about the
 repository's own reference documents rather than its sensors: `do-harness docs
@@ -302,6 +305,87 @@ unsupported manifest stays Generic with a structured diagnostic
 `missing_package_manager`, `missing_python_tooling`, `missing_go_tooling`).
 The generic pack ships **zero sensors**: its pass is vacuous, not evidence.
 Add real checks before trusting `verify`.
+
+## Adopting an existing repository
+
+`init` is one command in both cases, and the pack it selects is chosen the same
+way. What changes is what the adopter reads *before* the first write, and what
+the run is allowed to conclude about the repository afterwards.
+
+| | New repository | Existing repository |
+| --- | --- | --- |
+| First invocation | `do-harness init` | `do-harness init --dry-run` |
+| Reviewed first | the generated contract | the plan: one line per `would write`, `skipped`, and `conflict` |
+| Files the repository already owns | none | `AGENTS.md`, `.agents/skills/**`, workflows, lockfile — reported, never replaced |
+| A path with different content | — | `conflict <path> (exists with different content; re-run with --force to overwrite)`, and the file keeps its bytes |
+| Expected baseline | green | whatever the adopter's own checks say: `RED` is a finding and exits 1, and the contract is still written |
+| Release automation | optional | optional, and a separate invocation (`release scaffold`) |
+
+The plan is a review artifact, not a staged commit: `--dry-run` writes no file,
+seeds no invariant, and exits 0 carrying the same detected facts, the same
+probed candidates, and the same `written`/`skipped`/`conflicts` division that a
+real run reports as `--format json`.
+
+### Step by step in an existing Cargo workspace
+
+This is the sequence `crates/do-harness/tests/adoption_fixture.rs` drives
+against a committed Cargo workspace that already carries its own `AGENTS.md`,
+an unrelated skill, a lockfile, a tracked CLI pin, and an existing workflow.
+
+<!-- example: id=adoption_existing_sequence classification=illustrative reason="Existing-repository adoption sequence; the fixture test runs these commands instead" -->
+```bash
+cd /path/to/existing/repository
+do-harness init --dry-run                       # 1. read the plan; nothing is written
+do-harness init                                 # 2. write what is absent; conflicts stay yours
+git diff --stat                                 # 3. review the generated files, not your own
+do-harness doctor                               # 4. sensor pack, skill references, tracked pin
+do-harness verify --set verification --strict   # 5. the sensors on your tree
+```
+
+1. **Read the plan.** Every path the run would write is listed as `would
+   write`, a path whose generated content is already present is `skipped`, and
+   a path that exists with different content is a conflict that the run will
+   not touch. A repository whose `AGENTS.md` predates the harness plans:
+
+   ```text
+   conflict AGENTS.md (exists with different content; re-run with --force to overwrite)
+   ```
+
+2. **Apply.** `init` writes the paths that are absent, appends to `.gitignore`,
+   seeds the invariants, and leaves every conflict exactly as it found it.
+   Applying a second time changes no tracked byte and reports the same conflict
+   again: the divergence stays visible until a human merges the generated
+   guidance into the adopter's own text. `--force` is the separate, explicit
+   decision — it is never the way a conflict resolves itself. The adopter's
+   unrelated skill, its lockfile, and its existing workflow are not part of the
+   generated set at all, so they survive both runs untouched.
+
+3. **Review the diff.** The adoption commit contains generated files and
+   nothing else. The application source, the manifests, and the files the
+   adopter already maintained are not in it.
+
+4. **Run `doctor`.** The adoption checks described in [Adoption checks in
+   `doctor`](#adoption-checks-in-doctor) fail closed: an effective sensor pack
+   of zero sensors, a skill directory with no `SKILL.md`, and a scaffolded
+   skill whose `references/` file the checkout lost are all reported rather
+   than passed over, and a tracked pin that fell behind is named with the
+   version to raise.
+
+5. **Verify, then verify again from a fresh checkout.** The first run is the
+   adopter's own verdict, not the harness's: a repository whose checks fail
+   ends `RED` and exits 1 — with the contract written — so the failure is the
+   adopter's command failing on its own tree. Commit the adoption, clone it
+   fresh, and run `verify` there once more. An adoption is verified when that
+   clone is green and a deliberately broken test turns it red while
+   `Cargo.lock` and the adopter's own workflow stay byte-identical — the
+   fixture proves exactly that pair, and replays the same tree through
+   `doctor` before and after emptying the sensor pack.
+
+Adoption does not require release automation. `do-harness release scaffold`
+is a second, optional decision that reads the same checkout (see
+[adopting this workflow in another repository](releasing.md#adopting-this-workflow-in-another-repository)),
+it never edits the workflow the adopter already runs, and it has its own
+`--dry-run` plan.
 
 ## The adopting-repository sensor contract
 
