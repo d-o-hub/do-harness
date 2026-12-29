@@ -68,7 +68,12 @@ fn build_set(patterns: &[String]) -> Option<GlobSet> {
     builder.build().ok()
 }
 
-/// Literal directory prefixes of `patterns`, deduplicated.
+/// Literal directory prefixes of `patterns`, deduplicated and with
+/// descendant prefixes collapsed into their ancestors. Walking an ancestor
+/// with the full glob set already covers every descendant subtree, so a
+/// separate descendant walk would only count the same files again toward
+/// the visit and artifact limits. Containment is component-wise:
+/// `reports/unit2` is not a descendant of `reports/unit`.
 fn prefixes(patterns: &[String]) -> Vec<PathBuf> {
     let mut prefixes: Vec<PathBuf> = patterns
         .iter()
@@ -76,7 +81,17 @@ fn prefixes(patterns: &[String]) -> Vec<PathBuf> {
         .collect();
     prefixes.sort();
     prefixes.dedup();
-    prefixes
+    let mut collapsed: Vec<PathBuf> = Vec::new();
+    for prefix in &prefixes {
+        if collapsed
+            .iter()
+            .any(|ancestor| prefix.starts_with(ancestor))
+        {
+            continue;
+        }
+        collapsed.push(prefix.clone());
+    }
+    collapsed
 }
 
 /// The directory portion of a glob before its first wildcard character.
@@ -287,5 +302,113 @@ mod tests {
         file.set_len(MAX_ARTIFACT_BYTES + 1).unwrap();
         let artifacts = resolve(root.path(), &["*.bin".into()]);
         assert_eq!(artifacts[0].sha256, "unreadable");
+    }
+
+    /// Overlapping globs with a shared ancestor prefix must not double-count
+    /// files toward the artifact limit. 110 files under `reports/unit` matched
+    /// by both `reports/**/*.json` and `reports/unit/*.json` were previously
+    /// walked twice (once per literal prefix), hitting the 200 cap and
+    /// acquiring an `@unverified` marker despite complete evidence.
+    #[test]
+    fn overlapping_globs_count_shared_files_once() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("reports/unit")).unwrap();
+        std::fs::create_dir_all(root.path().join("reports/unit2")).unwrap();
+        for index in 0..110 {
+            std::fs::write(
+                root.path()
+                    .join(format!("reports/unit/file{index:03}.json")),
+                format!("{{\"index\":{index}}}"),
+            )
+            .unwrap();
+        }
+        std::fs::write(root.path().join("reports/unit2/other.json"), "{}").unwrap();
+
+        let single = resolve(root.path(), &["reports/**/*.json".to_owned()]);
+        let both_forward = resolve(
+            root.path(),
+            &[
+                "reports/**/*.json".to_owned(),
+                "reports/unit/*.json".to_owned(),
+            ],
+        );
+        let both_reverse = resolve(
+            root.path(),
+            &[
+                "reports/unit/*.json".to_owned(),
+                "reports/**/*.json".to_owned(),
+            ],
+        );
+
+        assert_eq!(single.len(), 111, "one walk sees all 111 files");
+        assert_eq!(
+            both_forward, single,
+            "adding a descendant glob must not change the result"
+        );
+        assert_eq!(
+            both_reverse, single,
+            "pattern order must not change the result"
+        );
+        assert!(
+            both_forward.iter().all(|a| a.sha256 != "unreadable"),
+            "no file may be marked unreadable"
+        );
+        assert!(
+            !both_forward.iter().any(|a| a.path == "@unverified"),
+            "no unverified marker may appear"
+        );
+    }
+
+    /// More unique matches than `MAX_ARTIFACTS` must still produce the
+    /// `@unverified` marker — collapsing prefixes must not hide overflow.
+    #[test]
+    fn exceeding_max_artifacts_still_marks_unverified() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("reports/unit")).unwrap();
+        for index in 0..201 {
+            std::fs::write(
+                root.path()
+                    .join(format!("reports/unit/file{index:03}.json")),
+                "{}",
+            )
+            .unwrap();
+        }
+
+        let artifacts = resolve(
+            root.path(),
+            &[
+                "reports/**/*.json".to_owned(),
+                "reports/unit/*.json".to_owned(),
+            ],
+        );
+        assert!(
+            artifacts.iter().any(|a| a.path == "@unverified"),
+            "201 unique matches must overflow the 200 cap"
+        );
+        assert!(
+            artifacts.iter().any(|a| a.sha256 == "unreadable"),
+            "the marker must carry the unreadable digest"
+        );
+    }
+
+    /// Sibling directories whose names share a string prefix but differ at
+    /// the path-component level (`unit` vs `unit2`) must both be walked.
+    #[test]
+    fn sibling_prefixes_with_shared_string_head_are_both_walked() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("reports/unit")).unwrap();
+        std::fs::create_dir_all(root.path().join("reports/unit2")).unwrap();
+        std::fs::write(root.path().join("reports/unit/a.json"), "{}").unwrap();
+        std::fs::write(root.path().join("reports/unit2/b.json"), "{}").unwrap();
+
+        let artifacts = resolve(
+            root.path(),
+            &[
+                "reports/unit/*.json".to_owned(),
+                "reports/unit2/*.json".to_owned(),
+            ],
+        );
+        let paths: Vec<&str> = artifacts.iter().map(|a| a.path.as_str()).collect();
+        assert_eq!(paths, vec!["reports/unit/a.json", "reports/unit2/b.json"]);
     }
 }
