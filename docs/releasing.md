@@ -1442,3 +1442,52 @@ that runs offline cannot resolve a SHA — pinning is the runbook's first step a
 `do-harness verify --only action-pins` reports every reference that is still a
 tag. `release scaffold --self-test` proves detection, rendering, and the write
 rules hermetically, in any repository and without network access.
+
+### What the generated chain covers, and what stays yours
+
+The generator was reviewed against #682's acceptance list on an adopting Cargo
+workspace: `crates/do-harness/tests/adoption_fixture.rs` renders it after an
+`init` adoption, and `crates/do-harness/tests/release_scaffold.rs` asserts the
+job graph below. Each step is **generated** (the emitted workflow does it),
+**delegated** (the runbook hands it to the adopter), or **missing** (absent on
+purpose):
+
+| Step | Status | Where it comes from |
+| --- | --- | --- |
+| Derive the next version | generated | `auto-release.yml` calls `release next` and `release eligible`; the bump table, the patch-under-`0.1` rule, and the batch threshold stay in the binary |
+| Propose the release pull request | generated | `auto-release.yml` runs `release prepare` and opens the bump pull request |
+| Merge that pull request | delegated | a human merges it; neither generated workflow contains `gh pr merge` or an auto-merge trigger |
+| Tag the merged commit | delegated | no generated job tags its own merge — that loops. `release.yml` acts on a pushed `v*.*.*` tag |
+| Publish the configured channels | generated | `publish-crates-io`, `publish-github-release`, `publish-npm`, and `publish-pypi` follow detection or `--publish` |
+| Order crates.io before the Release | generated | `publish-github-release` needs the crates.io publish and its registry wait, so the Release cannot precede it |
+| Verify from the consumer side | generated | `consumer-check` installs the crate, the Release assets, and the npm package as a consumer would |
+| Write the completion receipt | generated | `receipt` posts the `release/verified/<tag>` commit status, and it needs `consumer-check` |
+| Record a partial publication | generated | every job records its stage in the journal (#951) and uploads it with `always()`; a publication that stopped before the Release, or a consumer installation that failed, ends with no receipt and `release recovery` reconciles it |
+| Name no repository | generated | every identity is a `github.*` expression; the one `d-o-hub/do-harness` install line is the tool's own install surface, allowlisted by `helpers repo-links` |
+| Immutable action references | delegated | the generator writes tag refs such as `actions/checkout@v4`, because resolving a 40-hex commit needs the network. Pinning is the runbook's first step, and `verify --only action-pins` names every reference that is still a tag |
+| `yamllint` + `actionlint` + `action-pins` on the generated tree | delegated | the emitted YAML is block-style and lints clean; the adopter runs the three checks on its own tree, where its pins and its edits live |
+| The consumer impact matrix | missing on purpose | which groups a change reaches is the adopter's property; the runbook says to add the section by hand |
+| Registry grants and secrets | outside | #583's accounts are the adopter's; the fixture publishes to stubs and never contacts a registry |
+
+Write behaviour is checked as two separate invocations rather than one:
+`a_run_writes_the_workflows_the_runbook_and_the_release_table` runs `release
+scaffold` with no flags and asserts the four surfaces exist afterwards, while
+`a_dry_run_reports_the_plan_and_writes_nothing` runs `--dry-run` and asserts the
+same plan is printed as `would create …` with neither the workflow nor
+`do-harness.toml` on disk. The no-argument invocation writes; `--dry-run` is the
+opt-out, not a preview of a staged commit. The boundary decision behind that,
+and behind the two delegated rows above, is recorded in
+[`plans/distribution-epic.md`](../plans/distribution-epic.md).
+
+The chain is proven offline rather than by a real publication:
+`crates/do-harness/tests/release_publication_chain.rs` drives
+`release journal record`, `release journal check`, and `release recovery`
+through the stage sequence the generated workflow records, with authored
+observation files standing in for the registry, the Release, and the commit
+status. The successful control proves the whole chain; a publication that
+stopped before the Release and a failed consumer installation both end without
+a receipt; and the retry skips the artifacts the journal already verified. The
+graph keeps the inversions those incidents paid for: the Release waits on the
+registry, the receipt waits on the consumer check, and nothing in the chain tags
+or merges on its own.
+
