@@ -1,7 +1,7 @@
 # Open work: issues and plan residuals
 
 > **Status:** live — the single queue for "what is left, who can move it, and what proves it".
-> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-18.
+> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-29.
 
 This file exists so the backlog is one list rather than a directory of epics plus a
 GitHub issue tracker. Each row names the evidence that it is still open and the
@@ -27,7 +27,8 @@ or decide a design.
 | #755, #754 | recurring review findings as executable checks; client-runtime-free sensors after edits | none | experiments, same rule as above |
 | #735 | retire the `serde_json` advisory waiver via the agentmesh migration | upstream migration | revisit when agentmesh publishes |
 | #684 | 25 shell-routed sensors; the native set (`docs sync/links/examples/pins`, `metrics tokens`, `magic-numbers`, `check-invariants`, `ci-workflow-costs`) is done and every remaining entry has a recorded `wontfix` | each port needs its own cycle | port `docs impact` next, then re-argue one `wontfix` with the tool's portability surface |
-| #682, #916 | `release scaffold` emitting a release workflow | none — `do-harness release scaffold` ships in this branch, with `--self-test`, detection overrides, and a generated `[release]` table | review the generated workflows against a real adopter, then close both once it lands |
+| #682, #916 | `release scaffold` emitting a release workflow | the generated chain is reviewed against #682's acceptance list (`docs/releasing.md#what-the-generated-chain-covers-and-what-stays-yours`), the boundary decision is recorded in `plans/distribution-epic.md` and `plans/invariants.json`, and the offline chain proves partial publication, a failed consumer installation and the skipping retry | the two recorded deviations need a maintainer decision: emitting action SHAs (needs the network) and making `--dry-run` the default (would invert the documented adoption sequence) |
+| **#919** | adoption of an existing repository: the plan-first `init` (#955), the shared adopter fixture (`tests/adoption_fixture.rs`), the release generator on the same fixture, and the new-versus-existing path in `docs/adoption.md#adopting-an-existing-repository` | a maintainer accepts the #682 deviations above | close #919 with #682 once that decision is recorded |
 | #583 | both SDK packages implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*` |
 | #499, #458, #648 | fresh-context review verdict, adopter benchmark run, verification-timeline study | **human**: reviewers, spend authorization, sessions | run the recorded protocol for whichever gains capacity first |
 | `libsql-distribution.md` | 0.10.0 rebase decision is due | **human**: rebase or re-defer | decide and record |

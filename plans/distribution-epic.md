@@ -347,3 +347,58 @@ comment. The unscoped pin stays inert in the meta manifest; if npm later
 clears the name, the platform package resolves and the download path goes
 unused.
 
+## Decision — the release scaffold stays inside the adopter's tree (#682, #919)
+
+**`do-harness release scaffold` writes the adopter's own CI, and owns nothing
+after it.** The boundary section above predates the generator: "Adopting
+repository owns: its sensor configuration, hooks, CI wiring, and version pin".
+The generator extends the *shipped* surface by rendering that CI wiring from the
+adopter's checkout, so the boundary is restated here before any further
+automation is added:
+
+- **The tool owns** detection, rendering, the write rules, and the policy the
+  workflows call (`release next`, `release eligible`, `release prepare`,
+  `release journal`, `release recovery`). It never holds an adopter's release
+  state and never publishes on its own behalf.
+- **The adopter owns** the emitted files from the moment they land, including
+  every `uses:` pin, the registry accounts, and the release decision. Nothing
+  here reads them back, and a local edit is `skipped` rather than corrected.
+- **The one reference back** is the install line in `auto-release.yml` and
+  `release.yml` that fetches the released binary. That is the tool's own
+  install surface, it is allowlisted by `helpers repo-links`, and it is what
+  removes the bootstrap problem (#916) — an adopter does not build the harness
+  to gate a release with it.
+
+The review of the generated chain against #682's acceptance list is recorded in
+[`docs/releasing.md`](../docs/releasing.md#what-the-generated-chain-covers-and-what-stays-yours).
+Two acceptance items are deliberately not generated, and stay recorded as
+deviations rather than gaps:
+
+1. **Action references are tags, not commit SHAs.** Resolving a 40-hex commit
+   needs the network, and the generator runs offline and hermetic in any
+   repository. The generated YAML is block-style and lints clean, the runbook's
+   first step is to pin every `uses:` line, and `verify --only action-pins`
+   reports each reference that is still a tag. Emitting SHAs would mean either
+   a network fetch inside a generator (unhermetic, and a resolved SHA is stale
+   the moment an action moves) or a table of pins maintained for other
+   repositories' actions, which is the copy-and-adapt drift #916 exists to
+   remove.
+2. **The no-argument invocation writes; `--dry-run` is the opt-out.** #682's
+   list words the safe default the other way round. The plan and the write stay
+   two invocations because the accepted plan is the documented first step of the
+   adoption (`docs/adoption.md`, `docs/releasing.md`) and a `--dry-run` that
+   silently replaced the write would make that documented sequence a no-op.
+   `--dry-run` writes no file and seeds nothing, and the two behaviours are
+   asserted separately
+   (`a_run_writes_the_workflows_the_runbook_and_the_release_table`,
+   `a_dry_run_reports_the_plan_and_writes_nothing`).
+
+**Registry setup stays outside.** #583's trusted publishers, environments, and
+`PUBLISH_SDK_*` variables are human grants against a registry account, invisible
+to a checkout. The adopter fixture publishes to stubs only: it exercises the
+journal, the ordering, and the receipt, and it never contacts crates.io, npm,
+PyPI, or the GitHub API.
+
+Decision recorded in `plans/invariants.json` (sensor: `do-harness release
+scaffold --self-test` plus the three adopting-tree tests
+`adoption_fixture.rs`, `release_scaffold.rs`, `release_publication_chain.rs`).
