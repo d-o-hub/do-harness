@@ -5,12 +5,13 @@
 //! process plumbing — working directory, spawn context, non-zero-exit error,
 //! bounded wall clock, and JSON decoding — lives here once.
 
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::shell;
 
@@ -27,32 +28,186 @@ pub fn command(root: &Path) -> Command {
     command
 }
 
+fn read_all(mut pipe: impl Read) -> io::Result<Vec<u8>> {
+    let mut buffer = Vec::new();
+    pipe.read_to_end(&mut buffer)?;
+    Ok(buffer)
+}
+
 /// Reads a child pipe to EOF on its own thread.
 ///
 /// The reader must not block the wait loop: a child that fills a pipe would
 /// otherwise never exit, and the timeout would fire on a healthy process.
-fn read_pipe(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut buffer);
-        }
-        buffer
-    })
+fn read_pipe(pipe: impl Read + Send + 'static) -> JoinHandle<io::Result<Vec<u8>>> {
+    thread::spawn(move || read_all(pipe))
 }
 
-/// Waits for `child`, killing its process tree once `timeout` elapses.
-fn wait_bounded(child: &mut Child, timeout: Duration, what: &str) -> Result<ExitStatus> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
-            Ok(None) if Instant::now() >= deadline => {
-                shell::kill_tree(child);
-                bail!("gh {what} timed out after {}s", timeout.as_secs());
+fn write_pipe(mut pipe: impl Write + Send + 'static, body: String) -> JoinHandle<io::Result<()>> {
+    thread::spawn(move || pipe.write_all(body.as_bytes()))
+}
+
+fn join_finished<T>(
+    worker: &mut Option<JoinHandle<T>>,
+    what: &str,
+    operation: &str,
+) -> Result<Option<T>> {
+    if !worker.as_ref().is_some_and(JoinHandle::is_finished) {
+        return Ok(None);
+    }
+    let Some(worker) = worker.take() else {
+        return Ok(None);
+    };
+    worker
+        .join()
+        .map(Some)
+        .map_err(|_| anyhow!("gh {what} {operation} worker panicked"))
+}
+
+fn join_remaining<T>(worker: Option<JoinHandle<T>>, what: &str, operation: &str) -> Result<()> {
+    if let Some(worker) = worker {
+        worker
+            .join()
+            .map_err(|_| anyhow!("gh {what} {operation} worker panicked"))?;
+    }
+    Ok(())
+}
+
+fn take_io_error<T>(result: &mut Option<io::Result<T>>) -> Option<io::Error> {
+    if !result.as_ref().is_some_and(std::result::Result::is_err) {
+        return None;
+    }
+    match result.take() {
+        Some(Err(error)) => Some(error),
+        _ => None,
+    }
+}
+
+struct Workers {
+    stdin: Option<JoinHandle<io::Result<()>>>,
+    stdout: Option<JoinHandle<io::Result<Vec<u8>>>>,
+    stderr: Option<JoinHandle<io::Result<Vec<u8>>>>,
+}
+
+struct Results {
+    status: Option<ExitStatus>,
+    stdin: Option<io::Result<()>>,
+    stdout: Option<io::Result<Vec<u8>>>,
+    stderr: Option<io::Result<Vec<u8>>>,
+}
+
+impl Workers {
+    fn spawn(child: &mut Child, body: Option<&str>) -> (Self, Results) {
+        let (stdin, stdin_result) = match (body, child.stdin.take()) {
+            (Some(body), Some(stdin)) => (Some(write_pipe(stdin, body.to_owned())), None),
+            (Some(_), None) => (
+                None,
+                Some(Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "child stdin pipe unavailable",
+                ))),
+            ),
+            (None, _) => (None, Some(Ok(()))),
+        };
+        let (stdout, stdout_result) = match child.stdout.take() {
+            Some(pipe) => (Some(read_pipe(pipe)), None),
+            None => (
+                None,
+                Some(Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "child stdout pipe unavailable",
+                ))),
+            ),
+        };
+        let (stderr, stderr_result) = match child.stderr.take() {
+            Some(pipe) => (Some(read_pipe(pipe)), None),
+            None => (
+                None,
+                Some(Err(io::Error::new(
+                    io::ErrorKind::BrokenPipe,
+                    "child stderr pipe unavailable",
+                ))),
+            ),
+        };
+        (
+            Self {
+                stdin,
+                stdout,
+                stderr,
+            },
+            Results {
+                status: None,
+                stdin: stdin_result,
+                stdout: stdout_result,
+                stderr: stderr_result,
+            },
+        )
+    }
+
+    fn join(self, what: &str) -> Result<()> {
+        let stdin = join_remaining(self.stdin, what, "stdin");
+        let stdout = join_remaining(self.stdout, what, "stdout");
+        let stderr = join_remaining(self.stderr, what, "stderr");
+        stdin.and(stdout).and(stderr)
+    }
+}
+
+impl Results {
+    fn poll(&mut self, workers: &mut Workers, child: &mut Child, what: &str) -> Result<()> {
+        if self.stdin.is_none() {
+            if let Some(result) = join_finished(&mut workers.stdin, what, "stdin")? {
+                self.stdin = Some(result);
             }
-            Ok(None) => std::thread::sleep(GH_POLL),
-            Err(error) => bail!("wait for gh {what} failed: {error}"),
+        }
+        if self.stdout.is_none() {
+            if let Some(result) = join_finished(&mut workers.stdout, what, "stdout")? {
+                self.stdout = Some(result);
+            }
+        }
+        if self.stderr.is_none() {
+            if let Some(result) = join_finished(&mut workers.stderr, what, "stderr")? {
+                self.stderr = Some(result);
+            }
+        }
+        if self.status.is_none() {
+            match child.try_wait() {
+                Ok(found) => self.status = found,
+                Err(error) => bail!("wait for gh {what} failed: {error}"),
+            }
+        }
+        Ok(())
+    }
+
+    fn take_failure(&mut self, what: &str) -> Option<anyhow::Error> {
+        if let Some(error) = take_io_error(&mut self.stdin) {
+            return Some(anyhow::Error::new(error).context(format!("write gh {what} stdin")));
+        }
+        if let Some(error) = take_io_error(&mut self.stdout) {
+            return Some(anyhow::Error::new(error).context(format!("read gh {what} stdout")));
+        }
+        if let Some(error) = take_io_error(&mut self.stderr) {
+            return Some(anyhow::Error::new(error).context(format!("read gh {what} stderr")));
+        }
+        None
+    }
+
+    fn is_complete(&self) -> bool {
+        self.status.is_some()
+            && self.stdin.as_ref().is_some_and(std::result::Result::is_ok)
+            && self.stdout.as_ref().is_some_and(std::result::Result::is_ok)
+            && self.stderr.as_ref().is_some_and(std::result::Result::is_ok)
+    }
+
+    fn finish(self, failure: Option<anyhow::Error>, what: &str) -> Result<Output> {
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        match (self.status, self.stdin, self.stdout, self.stderr) {
+            (Some(status), Some(Ok(())), Some(Ok(stdout)), Some(Ok(stderr))) => Ok(Output {
+                status,
+                stdout,
+                stderr,
+            }),
+            _ => bail!("gh {what} ended without complete process results"),
         }
     }
 }
@@ -65,8 +220,8 @@ fn wait_bounded(child: &mut Child, timeout: Duration, what: &str) -> Result<Exit
 ///
 /// # Errors
 ///
-/// Returns an error when the child cannot be spawned, stdin cannot be
-/// written, or the budget expires.
+/// Returns an error when the child cannot be spawned, its I/O fails, or the
+/// budget expires.
 pub fn run_bounded(
     mut command: Command,
     body: Option<&str>,
@@ -82,27 +237,48 @@ pub fn run_bounded(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    let deadline = Instant::now() + timeout;
     let mut child = command
         .spawn()
         .with_context(|| format!("failed to run gh {what} (is the GitHub CLI installed?)"))?;
-    // Drain the output pipes before writing the body: a child that fills a pipe
-    // while we are still writing stdin would deadlock both sides.
-    let stdout = read_pipe(child.stdout.take());
-    let stderr = read_pipe(child.stderr.take());
-    if let Some(body) = body {
-        if let Some(mut stdin) = child.stdin.take() {
-            if let Err(error) = stdin.write_all(body.as_bytes()) {
-                shell::kill_tree(&mut child);
-                return Err(error).with_context(|| format!("write gh {what} stdin"));
-            }
+    let (mut workers, mut results) = Workers::spawn(&mut child, body);
+    let mut failure = None;
+    loop {
+        if failure.is_none() {
+            failure = results.poll(&mut workers, &mut child, what).err();
+        }
+        if failure.is_none() {
+            failure = results.take_failure(what);
+        }
+        if failure.is_some() {
+            break;
+        }
+        if Instant::now() >= deadline {
+            failure = Some(anyhow!("gh {what} timed out after {}s", timeout.as_secs()));
+            break;
+        }
+        if results.is_complete() {
+            break;
+        }
+        thread::sleep(GH_POLL.min(deadline.saturating_duration_since(Instant::now())));
+    }
+    let leader_exited = results.status.is_some();
+    let result = results.finish(failure, what);
+    if result.is_err() {
+        if leader_exited {
+            shell::kill_tree_after_exit(&mut child);
+        } else {
+            shell::kill_tree(&mut child);
         }
     }
-    let status = wait_bounded(&mut child, timeout, what)?;
-    Ok(Output {
-        status,
-        stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
-    })
+    let workers_result = workers.join(what);
+    match result {
+        Ok(output) => {
+            workers_result?;
+            Ok(output)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Runs a `gh` command under [`GH_TIMEOUT`].

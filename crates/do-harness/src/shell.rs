@@ -15,6 +15,25 @@ use std::time::Duration;
 
 pub(crate) const PROCESS_CLEANUP_BUDGET: Duration = Duration::from_secs(2);
 
+#[cfg(windows)]
+const EXITED_LEADER_KILL_SCRIPT: &str = r"
+$root = [int]$env:DO_HARNESS_KILL_ROOT_PID
+$processes = @(Get-CimInstance Win32_Process -ErrorAction Stop | Select-Object ProcessId, ParentProcessId)
+$ids = @($root)
+for ($index = 0; $index -lt $ids.Count; $index++) {
+    $parent = $ids[$index]
+    $children = @($processes | Where-Object { $_.ParentProcessId -eq $parent } | ForEach-Object { $_.ProcessId })
+    foreach ($child in $children) {
+        if ($ids -notcontains $child) {
+            $ids += $child
+        }
+    }
+}
+for ($index = $ids.Count - 1; $index -ge 0; $index--) {
+    Stop-Process -Id $ids[$index] -Force -ErrorAction SilentlyContinue
+}
+";
+
 /// Well-known Git Bash locations, most specific first.
 ///
 /// `%ProgramFiles%` is the default install root; `%LOCALAPPDATA%` covers
@@ -120,7 +139,7 @@ pub fn resolve_program(program: &str) -> PathBuf {
 /// Resolving our own binary to run ourselves is not a security boundary: the
 /// caller already executes this binary, and the path only names the child to
 /// spawn.
-fn self_executable() -> Option<PathBuf> {
+pub(crate) fn self_executable() -> Option<PathBuf> {
     // nosemgrep: rust.lang.security.current-exe.current-exe
     let exe = std::env::current_exe().ok()?;
     if exe.is_file() {
@@ -196,6 +215,43 @@ pub fn kill_tree(child: &mut std::process::Child) {
     }
     let _ = child.kill();
     let _ = child.wait();
+}
+
+pub(crate) fn kill_tree_after_exit(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let pid = child.id();
+        let powershell = std::env::var_os("SystemRoot").map_or_else(
+            || PathBuf::from("powershell"),
+            |root| {
+                PathBuf::from(root)
+                    .join("System32")
+                    .join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe")
+            },
+        );
+        let killed = Command::new(powershell)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                EXITED_LEADER_KILL_SCRIPT,
+            ])
+            .env("DO_HARNESS_KILL_ROOT_PID", pid.to_string())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if killed {
+            let _ = child.kill();
+            let _ = child.wait();
+        } else {
+            kill_tree(child);
+        }
+    }
+    #[cfg(not(windows))]
+    kill_tree(child);
 }
 
 /// Builds a `Command` for a program that may be a POSIX shell or a Windows
