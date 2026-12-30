@@ -14,7 +14,9 @@ use clap::Parser;
 
 use std::sync::Arc;
 
-use guardian_proxy::{AuditLog, ProxyConfig, ProxyMediator};
+use guardian_proxy::{
+    AuditLog, Grant, MIN_GRANT_KEY_BYTES, ProxyConfig, ProxyMediator, read_key_file,
+};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -37,6 +39,8 @@ struct Cli {
 enum Command {
     /// Declarative policy operations.
     Policy(PolicyArgs),
+    /// Request-scoped grant operations.
+    Grant(GrantArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -56,6 +60,75 @@ enum PolicyCmd {
         #[arg(long)]
         fixtures: PathBuf,
     },
+}
+
+#[derive(Debug, clap::Args)]
+struct GrantArgs {
+    #[command(subcommand)]
+    cmd: GrantCmd,
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum GrantCmd {
+    /// Signs a grant for one protected call, printing the token to stdout.
+    ///
+    /// The signing side is the orchestrator or authenticating gateway: it holds
+    /// the same `grant_key_file` the proxy reads and puts the token in the
+    /// `x-do-harness-grant` header of exactly one request.
+    Sign(GrantSignArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct GrantSignArgs {
+    /// File holding the shared key the proxy reads (at least 32 bytes).
+    #[arg(long)]
+    key_file: PathBuf,
+    /// Verified principal the grant is issued to.
+    #[arg(long)]
+    principal: String,
+    /// Opaque id of the request this grant belongs to.
+    #[arg(long)]
+    request_id: String,
+    /// Action the grant authorizes (the protected tool's `action`).
+    #[arg(long)]
+    action: String,
+    /// Repository the grant is scoped to.
+    #[arg(long)]
+    repository: String,
+    /// Resource the grant is scoped to (for a merge: the pull request).
+    #[arg(long)]
+    resource: String,
+    /// Approved revision, for a revision-sensitive action.
+    #[arg(long)]
+    revision: Option<String>,
+    /// Unix seconds after which the grant stops being valid.
+    #[arg(long)]
+    expires_at: i64,
+}
+
+/// Signs one grant with the shared key file, returning its token.
+///
+/// # Errors
+///
+/// Returns an error when the key file cannot be read, is shorter than the
+/// minimum, or the grant cannot be serialized.
+fn sign_grant(args: &GrantSignArgs) -> Result<String> {
+    let key = read_key_file(&args.key_file)?;
+    anyhow::ensure!(
+        key.len() >= MIN_GRANT_KEY_BYTES,
+        "grant key must be at least {MIN_GRANT_KEY_BYTES} bytes, got {}",
+        key.len()
+    );
+    let grant = Grant {
+        principal: args.principal.clone(),
+        request_id: args.request_id.clone(),
+        action: args.action.clone(),
+        repository: args.repository.clone(),
+        resource: args.resource.clone(),
+        revision: args.revision.clone(),
+        expires_at: args.expires_at,
+    };
+    Ok(grant.sign(&key)?)
 }
 
 /// Loads proxy config from JSON or TOML.
@@ -101,6 +174,12 @@ fn run_command(command: &Command) -> Result<()> {
                     summary.total
                 )
             }
+        }
+        Command::Grant(GrantArgs {
+            cmd: GrantCmd::Sign(args),
+        }) => {
+            println!("{}", sign_grant(args)?);
+            Ok(())
         }
     }
 }
@@ -199,5 +278,63 @@ mod tests {
             assert!(exposed_without_token(bind, None), "{bind}");
             assert!(!exposed_without_token(bind, Some("token")), "{bind}");
         }
+    }
+}
+
+#[cfg(test)]
+mod grant_signing_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use guardian_proxy::{GrantOutcome, GrantPolicy, ProtectedTool};
+
+    fn key_file(dir: &std::path::Path, key: &[u8]) -> PathBuf {
+        let path = dir.join("grant.key");
+        std::fs::write(&path, key).expect("write key");
+        path
+    }
+
+    fn args(path: &std::path::Path) -> GrantSignArgs {
+        GrantSignArgs {
+            key_file: path.to_path_buf(),
+            principal: "ci-bot".to_string(),
+            request_id: "req-1".to_string(),
+            action: "merge".to_string(),
+            repository: "acme/widget".to_string(),
+            resource: "123".to_string(),
+            revision: Some("a1b2c3d".to_string()),
+            expires_at: 4_000_000_000,
+        }
+    }
+
+    /// The one working integration: a token this binary signs verifies in the
+    /// proxy built from the same key file, newline and all.
+    #[test]
+    fn a_signed_token_verifies_in_the_proxy() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let key = b"0123456789abcdef0123456789abcdef";
+        let path = key_file(dir.path(), &[key.as_slice(), b"\n"].concat());
+        let token = sign_grant(&args(&path)).expect("sign");
+        let protection: ProtectedTool = serde_yaml::from_str(
+            "tool: repo.merge_pull_request\nrepository: repository\nresource: number\n",
+        )
+        .expect("parse protection");
+        let policy = GrantPolicy::load(&path, vec![protection]).expect("policy");
+        match policy.resolve(&[token.as_str()], 1_700_000_000) {
+            GrantOutcome::Verified(grant) => {
+                assert_eq!(grant.principal, "ci-bot");
+                assert_eq!(grant.repository, "acme/widget");
+                assert_eq!(grant.revision.as_deref(), Some("a1b2c3d"));
+            }
+            other => panic!("expected a verified grant, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_short_key_is_refused_rather_than_signed() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = key_file(dir.path(), b"short");
+        let error = sign_grant(&args(&path)).expect_err("short key");
+        assert!(error.to_string().contains("at least"), "{error}");
     }
 }
