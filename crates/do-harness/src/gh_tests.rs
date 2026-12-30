@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 
 use super::{read_pipe, run_bounded};
 
+#[cfg(unix)]
 const STALL_TIMEOUT: Duration = Duration::from_millis(200);
 const KILL_DEADLINE: Duration = Duration::from_secs(10);
 const BIG_OUTPUT_BYTES: usize = 1_000_000;
