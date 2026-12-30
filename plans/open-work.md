@@ -1,7 +1,7 @@
 # Open work: issues and plan residuals
 
 > **Status:** live — the single queue for "what is left, who can move it, and what proves it".
-> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-29.
+> **Maintained:** update on every merge, close, or new blocker. Recorded 2026-12-30.
 
 This file exists so the backlog is one list rather than a directory of epics plus a
 GitHub issue tracker. Each row names the evidence that it is still open and the
@@ -21,7 +21,6 @@ the held proposal merged as `chore(release): v0.13.0` (#906).
 | **#884** | revision comparison over frozen cases with per-case regressions. Its #895 partner closed with #962, and per-case verdicts landed in `6a75ef3`; the shared checklist is unaudited — stable skill identity across root and nested discovery, and a mixed repository where equal aggregates hide a regression | none | audit the shared checklist against `6a75ef3` and #962, then either close #884 or list the exact gaps |
 | #744, #890 | obsolete-assignment detection before dispatch; incremental skill context on resume | none | experiments: each needs a recorded measurement, not just code |
 | #755, #754 | recurring review findings as executable checks; client-runtime-free sensors after edits | none | experiments, same rule as above |
-| **#682, #919** | the shared adoption group. The generated chain is reviewed against #682's acceptance list (`docs/releasing.md#what-the-generated-chain-covers-and-what-stays-yours`), the boundary decision is recorded in `plans/distribution-epic.md` and `plans/invariants.json`, and the offline chain proves partial publication, a failed consumer installation and the skipping retry. #916 closed with #925 | the two recorded deviations need a maintainer decision: emitting action SHAs (needs the network) and making `--dry-run` the default (would invert the documented adoption sequence) | decide the deviations, then close both |
 | #735 | retire the `serde_json` advisory waiver via the agentmesh migration | upstream migration | revisit when agentmesh publishes |
 | #583 | both SDK packages implemented; neither is on a registry | **human**: PyPI trusted publisher, npm bootstrap publish, `sdk-pypi`/`sdk-npm` environments + variables | create the grants, then enable `PUBLISH_SDK_*` |
 | #499, #458, #648 | fresh-context review verdict, adopter benchmark run, verification-timeline study | **human**: reviewers, spend authorization, sessions | run the recorded protocol for whichever gains capacity first |
@@ -32,6 +31,14 @@ the held proposal merged as `chore(release): v0.13.0` (#906).
 
 ## Recently closed by this queue
 
+- #919, #682 — the shared adoption group. #955 gave `init` its `--dry-run`
+  plan and conflict reporting, #959 made `doctor` fail closed on a vacuous
+  sensor pack over the shared adopter fixture, #963 carried the reliability
+  chain into the generated release workflow, and #964 recorded the adoption
+  path and the scaffold review. The two #682 acceptance items that stayed
+  ungenerated — tag action references and the write-by-default scaffold — were
+  accepted as deviations on 2026-12-30 and closed the group rather than
+  leaving a further slice.
 - #805 — #934 closed the remaining slice: a declared isolation executor and the
   isolation policy it records.
 - #906 — merged as `chore(release): v0.13.0`; the proposal is no longer held.

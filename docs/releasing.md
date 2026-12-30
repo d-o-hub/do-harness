@@ -1479,6 +1479,15 @@ opt-out, not a preview of a staged commit. The boundary decision behind that,
 and behind the two delegated rows above, is recorded in
 [`plans/distribution-epic.md`](../plans/distribution-epic.md).
 
+Two rows above are delegated rather than generated, and both were accepted as
+deliberate deviations from #682's acceptance list on 2026-12-30 rather than
+left as open work: **Immutable action references** stay tags, because resolving
+a 40-hex commit needs the network and the generator runs offline, and the
+**safe write default** stays the two-invocation sequence, because the accepted
+plan is the documented first step of adoption. An adopter whose policy requires
+SHAs pins them in the runbook's first step and gates with
+`verify --only action-pins`.
+
 The chain is proven offline rather than by a real publication:
 `crates/do-harness/tests/release_publication_chain.rs` drives
 `release journal record`, `release journal check`, and `release recovery`

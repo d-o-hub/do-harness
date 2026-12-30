@@ -371,8 +371,10 @@ automation is added:
 
 The review of the generated chain against #682's acceptance list is recorded in
 [`docs/releasing.md`](../docs/releasing.md#what-the-generated-chain-covers-and-what-stays-yours).
-Two acceptance items are deliberately not generated, and stay recorded as
-deviations rather than gaps:
+Two acceptance items are deliberately not generated. Each was recorded as a
+deviation rather than a gap, and both were **accepted as deviations on
+2026-12-30**, so #682's list is satisfied by this decision record rather than by
+generated output:
 
 1. **Action references are tags, not commit SHAs.** Resolving a 40-hex commit
    needs the network, and the generator runs offline and hermetic in any
@@ -392,6 +394,11 @@ deviations rather than gaps:
    asserted separately
    (`a_run_writes_the_workflows_the_runbook_and_the_release_table`,
    `a_dry_run_reports_the_plan_and_writes_nothing`).
+
+**Both deviations stand as decided.** Neither is outstanding work: the
+generator stays offline and emits tags, and the write stays a second explicit
+invocation with `--dry-run` as the opt-out. #919 and #682 close on this record,
+with the implementation proven by the adopting-tree fixtures named below.
 
 **Registry setup stays outside.** #583's trusted publishers, environments, and
 `PUBLISH_SDK_*` variables are human grants against a registry account, invisible
