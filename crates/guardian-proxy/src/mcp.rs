@@ -20,7 +20,7 @@ use crate::audit_gate::{AUDIT_REFUSED_MESSAGE, record_audit, refuse_unaudited};
 use crate::client_error::{GOVERNANCE_UNAVAILABLE, INTERNAL_ERROR, MEDIATOR_ERROR, log_detail};
 use crate::server::{MAX_REQUEST_BYTES, caller_from_headers};
 use crate::state::AppState;
-use crate::{ForwardDecision, McpLikeToolCall};
+use crate::{ForwardDecision, McpLikeToolCall, RequestScope};
 
 mod forward;
 
@@ -38,12 +38,31 @@ pub(crate) const MCP_PROTOCOL_VERSION: &str = "2026-07-28";
 /// parts the Streamable HTTP transport injects into the request context,
 /// mirroring the flat route: policy `caller` rules see the same identity
 /// attribute on both transports, and the header's trust still depends on an
-/// authenticating gateway stripping client-supplied values.
+/// authenticating gateway stripping client-supplied values. It never
+/// establishes a principal and never satisfies a protected call's grant.
 fn caller_from_context(context: &RequestContext<RoleServer>) -> Option<String> {
-    context
-        .extensions
-        .get::<axum::http::request::Parts>()
-        .and_then(|parts| caller_from_headers(&parts.headers))
+    request_parts(context).and_then(|parts| caller_from_headers(&parts.headers))
+}
+
+/// The per-request HTTP parts the Streamable HTTP transport injects.
+fn request_parts(context: &RequestContext<RoleServer>) -> Option<&axum::http::request::Parts> {
+    context.extensions.get::<axum::http::request::Parts>()
+}
+
+/// Resolves the trusted request scope from the same HTTP parts, through the
+/// mediator both transports share.
+///
+/// A call whose HTTP parts are missing cannot carry a verified grant, so it is
+/// scoped without one: a protected tool is then denied rather than trusted.
+fn scope_for(
+    state: &AppState,
+    context: &RequestContext<RoleServer>,
+    call: &McpLikeToolCall,
+) -> RequestScope {
+    match (&state.mediator, request_parts(context)) {
+        (Some(mediator), Some(parts)) => mediator.request_scope(&parts.headers, call),
+        _ => RequestScope::without_grant(call),
+    }
 }
 
 /// Protocol revisions served on the MCP endpoint.
@@ -89,11 +108,16 @@ impl McpIngress {
     /// Returns `Ok(Some(denial))` when the call is denied (audit and metrics
     /// already recorded), `Ok(None)` on allow, and `Err` for infrastructure
     /// failures; only `Ok(None)` may be forwarded.
-    async fn mediate(&self, call: &McpLikeToolCall) -> Result<Option<CallToolResponse>, McpError> {
+    async fn mediate(
+        &self,
+        call: &McpLikeToolCall,
+        scope: &RequestScope,
+    ) -> Result<Option<CallToolResponse>, McpError> {
         let Some(mediator) = &self.state.mediator else {
             return Err(McpError::internal_error("mediator unavailable", None));
         };
-        let decision = match mediator.decide(call) {
+        let correlation = scope.correlation_id();
+        let decision = match mediator.decide_with(call, scope) {
             Ok(decision) => decision,
             Err(err) => {
                 let denied = ForwardDecision::Deny {
@@ -101,7 +125,7 @@ impl McpIngress {
                 };
                 self.state.metrics.inc_mediator_error();
                 self.state.metrics.inc_deny();
-                record_audit(&self.state, call, &denied).await;
+                record_audit(&self.state, call, &denied, Some(correlation)).await;
                 log_detail(MEDIATOR_ERROR, &err);
                 return Err(McpError::internal_error(MEDIATOR_ERROR, None));
             }
@@ -113,7 +137,7 @@ impl McpIngress {
             ForwardDecision::Allow => self.state.metrics.inc_allow(),
             ForwardDecision::Deny { .. } => self.state.metrics.inc_deny(),
         }
-        let outcome = record_audit(&self.state, call, &decision).await;
+        let outcome = record_audit(&self.state, call, &decision, Some(correlation)).await;
         match decision {
             ForwardDecision::Deny { reason } => {
                 let text = ContentBlock::text(format!("denied by governance: {reason}"));
@@ -165,7 +189,8 @@ impl ServerHandler for McpIngress {
             request.arguments.clone().map(Value::Object),
         )
         .with_caller(caller_from_context(&context));
-        if let Some(denial) = self.mediate(&call).await? {
+        let scope = scope_for(&self.state, &context, &call);
+        if let Some(denial) = self.mediate(&call, &scope).await? {
             return Ok(denial);
         }
         let params =
@@ -197,11 +222,12 @@ impl ServerHandler for McpIngress {
         );
         let call = McpLikeToolCall::new(request.method, request.params)
             .with_caller(caller_from_context(&context));
+        let scope = scope_for(&self.state, &context, &call);
         let denied = ForwardDecision::Deny {
             reason: reason.clone(),
         };
         self.state.metrics.inc_deny();
-        record_audit(&self.state, &call, &denied).await;
+        record_audit(&self.state, &call, &denied, Some(scope.correlation_id())).await;
         Err(McpError::new(ErrorCode::METHOD_NOT_FOUND, reason, None))
     }
 }

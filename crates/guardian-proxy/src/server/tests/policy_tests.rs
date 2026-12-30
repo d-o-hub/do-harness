@@ -21,6 +21,7 @@ fn test_mediator_with_policy(upstream: &str, policy_yaml: &str) -> Arc<ProxyMedi
         policy_file: Some(policy_path.display().to_string()),
         allowed_origins: vec![],
         audit_required: false,
+        grant_key_file: None,
     };
     Arc::new(ProxyMediator::new(cfg).expect("mediator"))
 }

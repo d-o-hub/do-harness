@@ -93,6 +93,7 @@ fn test_mediator_with_origins(upstream: &str, allowed_origins: Vec<String>) -> A
         policy_file: None,
         allowed_origins,
         audit_required: false,
+        grant_key_file: None,
     };
     Arc::new(ProxyMediator::new(config).expect("mediator"))
 }
@@ -335,8 +336,9 @@ async fn denied_call_maps_to_tool_error_with_audit() {
     // The off-feature stub denies non-object params; the typed MCP request
     // shape cannot express that, so exercise mediation directly.
     let call = crate::McpLikeToolCall::new("echo", Some(json!("not an object")));
+    let scope = crate::RequestScope::without_grant(&call);
     let denial = ingress
-        .mediate(&call)
+        .mediate(&call, &scope)
         .await
         .expect("mediate")
         .expect("denied");
@@ -361,6 +363,7 @@ async fn denied_call_maps_to_tool_error_with_audit() {
 mod audit_required;
 mod caller;
 mod generic_errors;
+mod grants;
 mod security;
 mod upstream_replies;
 

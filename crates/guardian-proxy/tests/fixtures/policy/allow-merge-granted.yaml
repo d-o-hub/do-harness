@@ -1,0 +1,18 @@
+# The approved pull request, at the approved head SHA, forwards.
+name: allow-merge-granted
+now: 1700000000
+grant:
+  principal: ci-bot
+  request_id: req-42
+  action: merge
+  repository: acme/widget
+  resource: "123"
+  revision: a1b2c3d
+  expires_at: 1700000060
+request:
+  tool: repo.merge_pull_request
+  params:
+    repository: acme/widget
+    number: 123
+    sha: a1b2c3d
+expected: allow

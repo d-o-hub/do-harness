@@ -23,6 +23,7 @@ async fn broken_log_router(
         policy_file: None,
         allowed_origins: crate::default_allowed_origins(),
         audit_required,
+        grant_key_file: None,
     };
     let mediator = Arc::new(ProxyMediator::new(config).expect("mediator"));
     let audit = AuditLog::open(&log).expect("audit");
@@ -82,6 +83,7 @@ async fn stalled_log_router(
         policy_file: None,
         allowed_origins: crate::default_allowed_origins(),
         audit_required,
+        grant_key_file: None,
     };
     let mediator = Arc::new(ProxyMediator::new(config).expect("mediator"));
     let audit = AuditLog::open(&log).expect("audit");
