@@ -44,6 +44,7 @@
 //! [`PrefetchOutcome::Unavailable`] carrying the exact command to run, so the
 //! caller reports `UNKNOWN` with a usable next action.
 
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -344,15 +345,77 @@ fn deepen_until_connected(
     })
 }
 
+/// The maximum number of stderr bytes retained for the diagnostic.
+///
+/// A transport error can be verbose; the first bytes carry the actionable
+/// line, so the rest is discarded rather than buffered without bound.
+const STDERR_CAP: usize = 4096;
+
+/// Drains a child pipe on its own thread, retaining at most `cap` bytes in a
+/// shared buffer.
+///
+/// The reader must run concurrently with the wait loop: a child that fills a
+/// pipe blocks on write and never exits, so a reader that starts only after
+/// exit turns a verbose transport into a timeout. Bytes beyond `cap` are read
+/// and discarded so the pipe still reaches EOF and the writer never blocks.
+///
+/// Captured bytes go into a shared buffer rather than being returned through a
+/// join: a helper that inherits the writer can keep the pipe open after the
+/// child exits, and joining would block the caller until that helper exits.
+/// The wait loop reads the buffer directly when it needs the diagnostic.
+fn drain_pipe_bounded(
+    pipe: Option<impl Read + Send + 'static>,
+    cap: usize,
+    captured: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+) -> std::thread::JoinHandle<()> {
+    let captured = std::sync::Arc::clone(captured);
+    std::thread::spawn(move || {
+        if let Some(mut pipe) = pipe {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match pipe.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if let Ok(mut buf) = captured.lock() {
+                            let remaining = cap.saturating_sub(buf.len());
+                            let keep = remaining.min(n);
+                            buf.extend_from_slice(&chunk[..keep]);
+                        }
+                    }
+                }
+            }
+        }
+    })
+}
+
 /// Runs one `git fetch` with a hard bound.
 ///
 /// The child gets its own process group on POSIX so a timeout kills a stalled
 /// transport rather than leaving it holding the repository lock.
 fn run_bounded(root: &Path, args: &[String], timeout: Duration) -> Result<(), String> {
     let mut command: Command = git_command(root);
+    command.arg("fetch").args(args);
+    run_command_bounded(command, timeout)
+}
+
+/// Runs a prepared command with a hard bound, draining stderr concurrently.
+///
+/// stderr is drained on a separate thread from spawn time: a transport verbose
+/// enough to fill the pipe would otherwise block on write and never exit, and
+/// a helper retaining the writer after the child exits would block a post-exit
+/// read. At most [`STDERR_CAP`] bytes are retained for the diagnostic; the
+/// rest is read and discarded so the writer never blocks on a full pipe.
+///
+/// The reader thread is never joined on the success or failure paths: a helper
+/// that inherits the writer can hold the pipe open indefinitely, and joining
+/// would block the caller. The diagnostic is read from the shared buffer
+/// instead. The reader is joined only after [`crate::shell::kill_tree`] on the
+/// timeout and wait-error paths, where the kill closes every writer.
+///
+/// Split from [`run_bounded`] so tests can supply a fake `git` without
+/// mutating `PATH`, which is process-global and unsound to change mid-test.
+fn run_command_bounded(mut command: Command, timeout: Duration) -> Result<(), String> {
     command
-        .arg("fetch")
-        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -364,17 +427,24 @@ fn run_bounded(root: &Path, args: &[String], timeout: Duration) -> Result<(), St
     let mut child = command
         .spawn()
         .map_err(|err| format!("spawn failed: {err}"))?;
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let _stderr_reader = drain_pipe_bounded(child.stderr.take(), STDERR_CAP, &captured);
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(Some(status)) => {
-                // Read the error before the child is reaped away by `kill_tree`.
-                let stderr = read_stderr(&mut child);
+                let stderr = captured
+                    .lock()
+                    .map(|buf| format_diagnostic(&buf))
+                    .unwrap_or_default();
                 return Err(describe_failure(status, &stderr));
             }
             Ok(None) => {}
-            Err(err) => return Err(format!("wait failed: {err}")),
+            Err(err) => {
+                crate::shell::kill_tree(&mut child);
+                return Err(format!("wait failed: {err}"));
+            }
         }
         if Instant::now() >= deadline {
             crate::shell::kill_tree(&mut child);
@@ -384,17 +454,13 @@ fn run_bounded(root: &Path, args: &[String], timeout: Duration) -> Result<(), St
     }
 }
 
-/// Reads a failed fetch's stderr, bounded, for the diagnostic.
-fn read_stderr(child: &mut std::process::Child) -> String {
-    use std::io::Read;
-    let Some(stderr) = child.stderr.as_mut() else {
-        return String::new();
-    };
-    let mut buf = String::new();
-    // The child has exited, so the pipe is at EOF: this cannot block. Cap the
-    // size anyway, since a transport error can be verbose.
-    let _ = stderr.take(4096).read_to_string(&mut buf);
-    let trimmed = buf.trim();
+/// Formats captured stderr bytes as a diagnostic suffix.
+///
+/// Returns an empty string when there is nothing useful, otherwise the first
+/// line prefixed with ": ", matching the shape the callers expect.
+fn format_diagnostic(captured: &[u8]) -> String {
+    let text = String::from_utf8_lossy(captured);
+    let trimmed = text.trim();
     if trimmed.is_empty() {
         return String::new();
     }

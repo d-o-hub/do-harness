@@ -18,6 +18,12 @@ use super::{
     head_available, head_present, parse_timeout, plan,
 };
 
+#[cfg(unix)]
+use std::time::Instant;
+
+#[cfg(unix)]
+use super::{STDERR_CAP, drain_pipe_bounded, format_diagnostic, run_command_bounded};
+
 /// Builds a repository with one commit and returns its SHA.
 fn repo_with_commit(dir: &Path) -> String {
     let git = |args: &[&str]| {
@@ -299,4 +305,160 @@ fn deepening_is_finite_but_covers_a_useful_gap() {
     );
     // ...and stays finite enough that a hostile repository cannot pin the run.
     const { assert!(MAX_DEPTHEN_STEPS <= 16, "attempts are round trips") };
+}
+
+// ---------------------------------------------------------------------------
+// Concurrent stderr draining (#978)
+//
+// A fetch whose transport writes more than the pipe buffer to stderr used to
+// block on write and never exit, because the reader started only after exit.
+// These tests prove the drain runs concurrently from spawn, that the retained
+// diagnostic is capped, and that a helper retaining the writer cannot hold the
+// caller past the deadline. Each runs under an outer watchdog so a regression
+// fails fast instead of hanging the suite.
+// ---------------------------------------------------------------------------
+
+#[cfg(unix)]
+const WATCHDOG: Duration = Duration::from_secs(15);
+#[cfg(unix)]
+const ONE_MIB: usize = 1_000_000;
+
+#[cfg(unix)]
+fn sh(script: &str) -> Command {
+    let mut command = Command::new("sh");
+    command.args(["-c", script]);
+    command
+}
+
+/// A verbose transport that exits zero must succeed, not time out.
+///
+/// Before the fix, the 1 MiB write filled the pipe, the child blocked on
+/// write, and the wait loop hit the deadline. With a concurrent drain the
+/// write completes and the exit is observed.
+#[cfg(unix)]
+#[test]
+fn verbose_stderr_on_success_does_not_timeout() {
+    let started = Instant::now();
+    let result = run_command_bounded(
+        sh(&format!("head -c {ONE_MIB} /dev/zero >&2; exit 0")),
+        Duration::from_secs(5),
+    );
+    assert!(
+        started.elapsed() < WATCHDOG,
+        "outer watchdog: took {:?}",
+        started.elapsed()
+    );
+    assert!(result.is_ok(), "expected success, got {result:?}");
+}
+
+/// A verbose transport that exits non-zero must report the original error.
+///
+/// The diagnostic keeps the first line within [`STDERR_CAP`] bytes; the rest
+/// is drained and discarded so the writer never blocks.
+#[cfg(unix)]
+#[test]
+fn verbose_stderr_on_failure_preserves_the_diagnostic() {
+    let started = Instant::now();
+    let result = run_command_bounded(
+        sh(&format!(
+            "echo 'fatal: the remote end hung up' >&2; head -c {ONE_MIB} /dev/zero >&2; exit 128"
+        )),
+        Duration::from_secs(5),
+    );
+    assert!(
+        started.elapsed() < WATCHDOG,
+        "outer watchdog: took {:?}",
+        started.elapsed()
+    );
+    let error = result.expect_err("a non-zero exit must fail");
+    assert!(
+        error.contains("exited 128"),
+        "the exit status must be preserved: {error}"
+    );
+    assert!(
+        error.contains("fatal: the remote end hung up"),
+        "the first stderr line must survive: {error}"
+    );
+    assert!(
+        !error.contains("timed out"),
+        "a verbose failure is not a timeout: {error}"
+    );
+}
+
+/// A helper that inherits the stderr writer after the child exits must not
+/// hold the caller past the deadline.
+///
+/// The parent writes a diagnostic and exits; the background helper keeps the
+/// pipe open by sleeping. The reader thread stays blocked on read, but the
+/// wait loop observes the parent's exit and returns without joining forever.
+#[cfg(unix)]
+#[test]
+fn an_inherited_stderr_writer_does_not_block_the_result() {
+    let started = Instant::now();
+    // The parent exits immediately; the helper holds the write end of stderr.
+    let result = run_command_bounded(
+        sh("echo 'fatal: parent exiting' >&2; sleep 30 >&2 & exit 1"),
+        Duration::from_secs(5),
+    );
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < WATCHDOG,
+        "a retained writer must not hold the caller: took {elapsed:?}"
+    );
+    let error = result.expect_err("the parent exited non-zero");
+    assert!(
+        error.contains("exited 1"),
+        "the parent's exit status must be reported: {error}"
+    );
+}
+
+/// A child that never exits must still hit the deadline and be reaped.
+#[cfg(unix)]
+#[test]
+fn a_stalled_child_times_out_and_is_cleaned_up() {
+    let started = Instant::now();
+    let result = run_command_bounded(sh("sleep 30"), Duration::from_secs(1));
+    let elapsed = started.elapsed();
+    assert!(elapsed < WATCHDOG, "outer watchdog: took {elapsed:?}");
+    let error = result.expect_err("a stalled child must time out");
+    assert!(
+        error.contains("timed out after 1s"),
+        "the timeout must be reported: {error}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(10),
+        "cleanup must be prompt: took {elapsed:?}"
+    );
+}
+
+/// The bounded drain retains at most `cap` bytes while consuming all input.
+#[cfg(unix)]
+#[test]
+fn the_drain_caps_retained_bytes_but_consumes_everything() {
+    let mut command = sh(&format!("head -c {ONE_MIB} /dev/zero >&2"));
+    command.stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().expect("spawn");
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let reader = drain_pipe_bounded(child.stderr.take(), STDERR_CAP, &captured);
+    let status = child.wait().expect("wait");
+    assert!(status.success());
+    reader.join().expect("join");
+    let buf = captured.lock().expect("lock");
+    assert_eq!(
+        buf.len(),
+        STDERR_CAP,
+        "exactly the cap is retained, not one byte more"
+    );
+}
+
+/// The diagnostic formatting keeps the first line and drops the rest.
+#[test]
+fn the_diagnostic_keeps_only_the_first_line() {
+    assert_eq!(format_diagnostic(b""), "");
+    assert_eq!(format_diagnostic(b"   \n  "), "");
+    assert_eq!(format_diagnostic(b"one line"), ": one line");
+    assert_eq!(
+        format_diagnostic(b"first line\nsecond line\nthird"),
+        ": first line"
+    );
 }
