@@ -46,6 +46,11 @@ pub const GRANT_HEADER: &str = "x-do-harness-grant";
 /// Response header carrying the request's opaque correlation id.
 pub const CORRELATION_HEADER: &str = "x-do-harness-correlation-id";
 
+/// Request header carrying the request id the gateway asserts for this
+/// request. Optional; when present it must equal the grant's `request_id`, so a
+/// grant cannot be paired with a different request.
+pub const REQUEST_ID_HEADER: &str = "x-do-harness-request-id";
+
 /// Version prefix of a grant token; a token of another version is malformed.
 pub const GRANT_TOKEN_VERSION: &str = "v1";
 
@@ -73,6 +78,9 @@ pub const GRANT_CONFLICTING: &str = "grant context conflict";
 
 /// Stable reason: the grant was issued for another action.
 pub const GRANT_SCOPE_ACTION: &str = "grant scope mismatch: action";
+
+/// Stable reason: the grant names a principal this protection does not accept.
+pub const GRANT_PRINCIPAL_REJECTED: &str = "grant principal rejected";
 
 /// Stable reason: the grant was issued for another repository.
 pub const GRANT_SCOPE_REPOSITORY: &str = "grant scope mismatch: repository";
@@ -120,6 +128,11 @@ pub struct ProtectedTool {
     /// Action the grant must name; defaults to `tool`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// Verified principals allowed to invoke this tool (`*` wildcards);
+    /// defaults to `"*"`. A grant is only ever issued to a principal the
+    /// deployment accepts here.
+    #[serde(default = "default_principal", skip_serializing_if = "is_wildcard")]
+    pub principal: String,
     /// Dotted argument path holding the repository the call addresses.
     pub repository: String,
     /// Dotted argument path holding the resource the call addresses.
@@ -158,6 +171,12 @@ impl ProtectedTool {
     pub fn validate(&self) -> std::result::Result<(), String> {
         if self.tool.trim().is_empty() {
             return Err("protected tool pattern must not be empty".to_string());
+        }
+        if self.principal.trim().is_empty() {
+            return Err(format!(
+                "protected tool '{}' declares an empty principal pattern",
+                self.tool
+            ));
         }
         if self.action_name().trim().is_empty() {
             return Err(format!(
@@ -213,6 +232,9 @@ impl ProtectedTool {
         };
         if grant.action != self.action_name() {
             return denied(GRANT_SCOPE_ACTION);
+        }
+        if !wildcard_match(&self.principal, &grant.principal) {
+            return denied(GRANT_PRINCIPAL_REJECTED);
         }
         let Some(repository) = argument_value(call, &self.repository) else {
             return denied(GRANT_ARGUMENT_REPOSITORY);
@@ -290,9 +312,12 @@ impl GrantPolicy {
     /// Resolves the grant a request carried, or why it cannot be used.
     ///
     /// Zero values is a request without a grant; more than one distinct value
-    /// is a conflict, never a choice between them.
+    /// is a conflict, never a choice between them. `request_id` is the id the
+    /// trusted gateway asserted for this request ([`REQUEST_ID_HEADER`]): when
+    /// it is present and disagrees with the grant, the pair is a conflict — a
+    /// grant belongs to exactly one request.
     #[must_use]
-    pub fn resolve(&self, values: &[&str], now: i64) -> GrantOutcome {
+    pub fn resolve(&self, values: &[&str], request_id: Option<&str>, now: i64) -> GrantOutcome {
         let distinct: std::collections::BTreeSet<&str> = values
             .iter()
             .copied()
@@ -306,7 +331,7 @@ impl GrantPolicy {
             return GrantOutcome::Rejected(GRANT_CONFLICTING);
         }
         match distinct.first() {
-            Some(token) => verify_token(token, &self.key, now),
+            Some(token) => verify_token(token, &self.key, now).bind_request(request_id),
             None => GrantOutcome::NotSupplied,
         }
     }
@@ -364,6 +389,17 @@ fn validate_argument_path(field: &str, path: &str) -> std::result::Result<(), St
         ));
     }
     Ok(())
+}
+
+/// Default principal pattern: any verified principal.
+fn default_principal() -> String {
+    "*".to_string()
+}
+
+/// Whether a principal pattern is the default wildcard, so it is omitted when
+/// a policy is serialized.
+fn is_wildcard(principal: &str) -> bool {
+    principal == "*"
 }
 
 /// The stable deny decision for `reason`.

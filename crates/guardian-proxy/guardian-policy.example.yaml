@@ -18,6 +18,9 @@ version: 1
 protected_tools:
   - tool: "repo.merge_pull_request"
     action: "merge"
+    # Only grants issued to the CI principal may merge; the default "*" accepts
+    # any verified principal.
+    principal: "ci-*"
     repository: "repository"
     resource: "number"
     # A merge writes at a head revision, so the approval names it and the

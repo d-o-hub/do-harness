@@ -25,6 +25,26 @@ pub enum GrantOutcome {
     Verified(Grant),
 }
 
+impl GrantOutcome {
+    /// Binds a verified grant to the request id the gateway asserted.
+    ///
+    /// A grant belongs to exactly one request, so a pair that disagrees is a
+    /// conflict rather than a choice: the resolution fails closed. With no
+    /// asserted id there is nothing to contradict, and the verified grant
+    /// stands.
+    #[must_use]
+    pub(crate) fn bind_request(self, request_id: Option<&str>) -> Self {
+        match (self, request_id) {
+            (Self::Verified(grant), Some(request_id))
+                if !request_id.is_empty() && request_id != grant.request_id =>
+            {
+                Self::Rejected(crate::grants::GRANT_CONFLICTING)
+            }
+            (outcome, _) => outcome,
+        }
+    }
+}
+
 /// The trusted context a decision is taken in.
 ///
 /// Built by the transport from the request headers, so both transports share
@@ -89,6 +109,17 @@ impl RequestScope {
     #[must_use]
     pub fn correlation_id(&self) -> &str {
         &self.correlation_id
+    }
+
+    /// Binds this scope to the request id the gateway asserted, re-deriving
+    /// nothing: a conflict turns the grant into a rejection.
+    #[must_use]
+    pub fn with_request_id(self, request_id: Option<&str>) -> Self {
+        let grant = self.grant.bind_request(request_id);
+        Self {
+            correlation_id: self.correlation_id,
+            grant,
+        }
     }
 
     /// The grant this request carried, or why it could not be used.

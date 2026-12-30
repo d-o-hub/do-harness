@@ -14,7 +14,10 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::*;
-use crate::grants::{GRANT_HEADER, GRANT_MISSING, Grant};
+use crate::grants::{
+    GRANT_CONFLICTING, GRANT_HEADER, GRANT_MISSING, GRANT_PRINCIPAL_REJECTED, Grant,
+    REQUEST_ID_HEADER,
+};
 use crate::test_support::{MergeUpstream, spawn_merge_upstream};
 
 const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
@@ -25,6 +28,7 @@ version: 1
 protected_tools:
   - tool: "repo.merge_pull_request"
     action: "merge"
+    principal: "ci-*"
     repository: "repository"
     resource: "number"
     revision: "sha"
@@ -253,4 +257,74 @@ async fn a_stale_head_is_refused_upstream_on_the_mcp_surface() {
     assert!(fixture.upstream.merged.lock().is_empty());
     let body = body_json(response).await;
     assert!(body.get("error").is_some(), "{body}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_mcp_surface_binds_the_principal_and_the_request_id() {
+    let fixture = fixture().await;
+    let signed = grant().sign(KEY).expect("sign");
+    let call = || {
+        mcp_request(
+            "tools/call",
+            Some("repo.merge_pull_request"),
+            &merge_arguments(HEAD),
+            true,
+        )
+    };
+
+    // A grant for a principal this deployment does not accept is denied.
+    let foreign = Grant {
+        principal: "intern-bot".to_string(),
+        ..grant()
+    }
+    .sign(KEY)
+    .expect("sign");
+    let body = body_json(
+        fixture
+            .router
+            .clone()
+            .oneshot(with_headers(call(), &[(GRANT_HEADER, foreign.as_str())]))
+            .await
+            .expect("response"),
+    )
+    .await;
+    assert!(has_tool_error(&body, GRANT_PRINCIPAL_REJECTED), "{body}");
+
+    // A grant paired with another request is a conflict, and an agreeing id
+    // forwards exactly once.
+    let body = body_json(
+        fixture
+            .router
+            .clone()
+            .oneshot(with_headers(
+                call(),
+                &[
+                    (GRANT_HEADER, signed.as_str()),
+                    (REQUEST_ID_HEADER, "req-2"),
+                ],
+            ))
+            .await
+            .expect("response"),
+    )
+    .await;
+    assert!(has_tool_error(&body, GRANT_CONFLICTING), "{body}");
+    assert_eq!(fixture.upstream.call_count(), 0);
+
+    let body = body_json(
+        fixture
+            .router
+            .clone()
+            .oneshot(with_headers(
+                call(),
+                &[
+                    (GRANT_HEADER, signed.as_str()),
+                    (REQUEST_ID_HEADER, "req-1"),
+                ],
+            ))
+            .await
+            .expect("response"),
+    )
+    .await;
+    assert_eq!(body["result"]["isError"], json!(false), "{body}");
+    assert_eq!(fixture.upstream.call_count(), 1);
 }
