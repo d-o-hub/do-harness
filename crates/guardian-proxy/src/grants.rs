@@ -165,9 +165,10 @@ impl ProtectedTool {
     /// # Errors
     ///
     /// Returns a message naming the first defect: an empty tool pattern or
-    /// action, an argument path that is empty or carries wildcards, a revision
-    /// mapping whose enforcement is missing or is a preflight lookup, or an
-    /// enforcement declared without a revision mapping.
+    /// action, an action that carries wildcards, an argument path that is empty
+    /// or carries wildcards, a revision mapping whose enforcement is missing or
+    /// is a preflight lookup, or an enforcement declared without a revision
+    /// mapping.
     pub fn validate(&self) -> std::result::Result<(), String> {
         if self.tool.trim().is_empty() {
             return Err("protected tool pattern must not be empty".to_string());
@@ -178,9 +179,21 @@ impl ProtectedTool {
                 self.tool
             ));
         }
-        if self.action_name().trim().is_empty() {
+        let action = self.action_name();
+        if action.trim().is_empty() {
             return Err(format!(
                 "protected tool '{}' declares an empty action",
+                self.tool
+            ));
+        }
+        // A grant names one exact action, so a wildcard action could never be
+        // satisfied. The default action is the tool pattern itself, which makes
+        // `tool: "repo.*"` without an explicit `action` almost always a
+        // mistake: refuse it here rather than at the first live call.
+        if action.contains('*') {
+            return Err(format!(
+                "protected tool '{}' resolves to the wildcard action '{action}'; \
+                 declare an exact `action`",
                 self.tool
             ));
         }
