@@ -99,7 +99,8 @@ pub async fn run(
             )));
         }
     };
-    let plan = plan(&original).map_err(CliError::Usage)?;
+    let mut plan = plan(&original).map_err(CliError::Usage)?;
+    prove_applicable(root, &original, &mut plan);
     if write {
         if !plan.conflicts.is_empty() {
             return Err(CliError::Usage(anyhow::anyhow!(
@@ -298,6 +299,34 @@ pub fn apply(text: &str, plan: &MigrationPlan) -> Result<String> {
     Ok(output)
 }
 
+/// Refuses a plan whose own output this binary cannot parse.
+///
+/// [`plan`] is text-scoped: it cannot see that a legacy layout (`[harness]`,
+/// `[sensors.<name>]`, `workspace_dependencies`) names keys no released schema
+/// ever had, so on its own it promises an `applicable` write that the parser
+/// rejects once the file is edited (#971). Proving the plan here gives one
+/// answer to both runs — a `--diff` reports the conflict, and `--write` refuses
+/// with the same words and leaves the bytes untouched — instead of a preview
+/// that no write can honour.
+fn prove_applicable(root: &Path, original: &str, plan: &mut MigrationPlan) {
+    if !plan.conflicts.is_empty() || plan.changes.is_empty() {
+        return;
+    }
+    let refused = match apply(original, plan) {
+        Ok(migrated) => match crate::config::parse_at(root, &migrated) {
+            Ok(_) => return,
+            Err(error) => format!("{error:#}"),
+        },
+        Err(error) => format!("{error:#}"),
+    };
+    plan.conflicts.push(format!(
+        "the migrated file is not a configuration this binary accepts, so the layout needs a hand edit against schema version {}: {}",
+        plan.to,
+        refused.split_whitespace().collect::<Vec<_>>().join(" ")
+    ));
+    plan.applicable = false;
+}
+
 /// Index (0-based) before which a top-level key may be inserted.
 ///
 /// TOML forbids a bare key after a table header, so the version line goes
@@ -367,106 +396,5 @@ fn print_plan(plan: &MigrationPlan, format: Format, applied: bool) {
 }
 
 #[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-    use super::*;
-
-    #[test]
-    fn a_current_file_is_a_noop() {
-        let plan = plan("schema-version = 1\n").unwrap();
-        assert!(plan.is_noop());
-        assert!(plan.applicable);
-    }
-
-    #[test]
-    fn an_absent_version_is_inserted_before_the_first_table() {
-        let text = "# comment\nlanguage = \"rust\"\n\n[hooks]\npre-commit = []\n";
-        let plan = plan(text).unwrap();
-        assert_eq!(plan.from, 0);
-        assert!(plan.changes.iter().any(|change| change.line == 0
-            && change.after == format!("schema-version = {CONFIG_SCHEMA_VERSION}")));
-        let migrated = apply(text, &plan).unwrap();
-        // The key goes before the first table, after the leading scalar keys.
-        assert_eq!(
-            migrated,
-            "# comment\nlanguage = \"rust\"\n\nschema-version = 1\n[hooks]\npre-commit = []\n"
-        );
-    }
-
-    #[test]
-    fn the_deprecated_alias_becomes_severity() {
-        let text = "[[sensors]]\nname = \"x\"\nargv = [\"true\"]\nallow_failure = true\n";
-        let plan = plan(text).unwrap();
-        let migrated = apply(text, &plan).unwrap();
-        assert!(migrated.contains("severity = \"warn\""), "{migrated}");
-        assert!(!migrated.contains("allow_failure"), "{migrated}");
-    }
-
-    #[test]
-    fn a_disabled_alias_is_removed() {
-        let text = "[[sensors]]\nname = \"x\"\nargv = [\"true\"]\nallow_failure = false\n";
-        let plan = plan(text).unwrap();
-        let migrated = apply(text, &plan).unwrap();
-        assert!(!migrated.contains("allow_failure"), "{migrated}");
-        assert!(!migrated.contains("severity = \"warn\""), "{migrated}");
-    }
-
-    #[test]
-    fn both_keys_in_one_block_is_a_conflict() {
-        let text = "[[sensors]]\nname = \"x\"\nseverity = \"error\"\nallow_failure = true\n";
-        let plan = plan(text).unwrap();
-        assert!(!plan.applicable);
-        assert_eq!(plan.conflicts.len(), 1);
-        assert!(
-            apply(text, &plan).is_ok(),
-            "apply itself is still deterministic"
-        );
-    }
-
-    #[test]
-    fn the_json_report_keeps_the_plan_keys_top_level() {
-        let plan = plan("schema-version = 1\n").unwrap();
-        let report = Report {
-            schema_version: plan.from,
-            applied: false,
-            plan: &plan,
-        };
-        let value = serde_json::to_value(&report).unwrap();
-        assert_eq!(value["schema_version"], 1);
-        assert_eq!(value["applied"], false);
-        assert_eq!(value["from"], 1);
-        assert_eq!(value["to"], CONFIG_SCHEMA_VERSION);
-        assert_eq!(value["changes"], serde_json::json!([]));
-        assert_eq!(value["conflicts"], serde_json::json!([]));
-        assert_eq!(value["applicable"], true);
-        assert!(
-            value.get("plan").is_none(),
-            "the plan is flattened, not nested: {value}"
-        );
-    }
-
-    #[test]
-    fn a_newer_schema_is_refused() {
-        let error = plan(&format!("schema-version = {}\n", CONFIG_SCHEMA_VERSION + 1)).unwrap_err();
-        assert!(error.to_string().contains("upgrade do-harness"), "{error}");
-    }
-
-    #[test]
-    fn invalid_toml_is_refused_before_any_change() {
-        let error = plan("[[sensors]\n").unwrap_err();
-        assert!(error.to_string().contains("not valid TOML"), "{error}");
-    }
-
-    #[test]
-    fn a_stale_plan_cannot_write() {
-        let text = "[[sensors]]\nname = \"x\"\nallow_failure = true\n";
-        let plan = plan(text).unwrap();
-        let changed = text.replace("allow_failure = true", "allow_failure = false");
-        let error = apply(&changed, &plan).unwrap_err();
-        assert!(
-            error.to_string().contains("changed while migrating"),
-            "{error}"
-        );
-    }
-}
+#[path = "migrate_tests.rs"]
+mod tests;

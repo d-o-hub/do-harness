@@ -203,3 +203,64 @@ fn doctor_recommends_migrate_and_accepts_the_result() {
         "doctor still reports the old schema:\n{stdout}\n{stderr}"
     );
 }
+
+/// A layout this binary has no schema for: a top-level `[harness]` table, the
+/// `signal_sets`/`workspace_dependencies` keys, and `[sensors.<name>]` tables
+/// instead of `[[sensors]]` (#971).
+const LEGACY_LAYOUT_CONFIG: &str = r#"
+[harness]
+language = "generic"
+signal_sets = { feedback = ["check"] }
+workspace_dependencies = ["crates/core"]
+
+[sensors.check]
+argv = ["true"]
+"#;
+
+#[test]
+fn a_legacy_layout_is_not_reported_applicable() {
+    let (_dir, root) = fixture(LEGACY_LAYOUT_CONFIG);
+    let before = read_config(&root);
+    let (code, stdout, stderr) =
+        run(harness(&root).args(["migrate", "--diff", "--format", "json"]));
+    assert_eq!(code, Some(0), "{stderr}");
+    let plan: Value = serde_json::from_str(&stdout).expect("plan json");
+    assert_eq!(
+        plan["applicable"],
+        serde_json::json!(false),
+        "a preview may not promise a write the parser rejects: {plan}"
+    );
+    let conflicts = plan["conflicts"].as_array().expect("conflicts");
+    assert!(!conflicts.is_empty(), "{plan}");
+    assert!(
+        conflicts[0]
+            .as_str()
+            .expect("conflict")
+            .contains("unknown field `harness`"),
+        "{plan}"
+    );
+    assert_eq!(read_config(&root), before, "diff must not write");
+}
+
+#[test]
+fn a_legacy_layout_refuses_write_and_keeps_the_bytes() {
+    let (_dir, root) = fixture(LEGACY_LAYOUT_CONFIG);
+    let before = read_config(&root);
+    let (code, _stdout, stderr) = run(harness(&root).args(["migrate", "--write"]));
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("cannot migrate mechanically"), "{stderr}");
+    assert!(stderr.contains("unknown field `harness`"), "{stderr}");
+    assert_eq!(read_config(&root), before);
+}
+
+#[test]
+fn a_config_error_names_the_migration_command() {
+    let (_dir, root) = fixture(LEGACY_LAYOUT_CONFIG);
+    let (code, _stdout, stderr) = run(harness(&root).args(["list", "--format", "json"]));
+    assert_eq!(code, Some(2), "{stderr}");
+    assert!(stderr.contains("unknown field `harness`"), "{stderr}");
+    assert!(
+        stderr.contains("do-harness migrate --diff"),
+        "a bare parse error reads as a typo: {stderr}"
+    );
+}

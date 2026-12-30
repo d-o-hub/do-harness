@@ -804,12 +804,23 @@ Brings `do-harness.toml` to the current configuration schema
   and remove `allow_failure = false`;
 - refuse a block that sets both `allow_failure` and `severity` (the intent is
   ambiguous), and refuse a file that declares a schema version newer than the
-  binary — that needs an upgrade, not a migration.
+  binary — that needs an upgrade, not a migration;
+- refuse a plan whose own output this binary cannot parse: a layout no released
+  schema ever had (`[harness]`, `[sensors.<name>]`, `workspace_dependencies`)
+  is reported as a conflict with `applicable: false` in a preview and refused by
+  `--write` with the file left untouched (#971).
 
 `--diff` (the default) prints the plan and writes nothing. `--write` applies
 it, re-parses the result with the real config parser before accepting it, and
 then runs `doctor` (reported, not promoted: a migration does not fix unrelated
 workspace health).
+
+Both runs print one verdict, because the plan is proven against the config
+parser before either prints it: a preview cannot announce an `applicable`
+migration that a write then fails. When a layout needs a hand edit, the conflict
+names the keys the parser rejects, and the config-reading commands (`list`,
+`verify`, `pr sweep`) append the `migrate --diff` hint to their parse error
+instead of failing on a bare `unknown field`.
 
 `--format json` emits one document — `{schema_version, applied, from, to,
 changes, conflicts, applicable}` — where `schema_version` is the version the
