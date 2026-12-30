@@ -139,7 +139,7 @@ pub fn resolve_program(program: &str) -> PathBuf {
 /// Resolving our own binary to run ourselves is not a security boundary: the
 /// caller already executes this binary, and the path only names the child to
 /// spawn.
-fn self_executable() -> Option<PathBuf> {
+pub(crate) fn self_executable() -> Option<PathBuf> {
     // nosemgrep: rust.lang.security.current-exe.current-exe
     let exe = std::env::current_exe().ok()?;
     if exe.is_file() {
