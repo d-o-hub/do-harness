@@ -430,3 +430,17 @@ fn a_foreign_request_id_is_a_conflict() {
         GRANT_CONFLICTING
     );
 }
+
+#[test]
+fn a_wildcard_action_cannot_be_satisfied_and_is_rejected() {
+    // The action defaults to the tool pattern, so a glob tool without an
+    // explicit action would demand a literal "repo.*" grant.
+    let error = protection("tool: repo.*\nrepository: a\nresource: b\n")
+        .validate()
+        .expect_err("wildcard action");
+    assert!(error.contains("exact `action`"), "{error}");
+    // Declaring the action explicitly makes the same glob usable.
+    protection("tool: repo.*\naction: merge\nrepository: a\nresource: b\n")
+        .validate()
+        .expect("explicit action");
+}
