@@ -16,7 +16,7 @@ use std::time::Duration;
 pub(crate) const PROCESS_CLEANUP_BUDGET: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
-const EXITED_LEADER_KILL_SCRIPT: &str = r#"
+const EXITED_LEADER_KILL_SCRIPT: &str = r"
 $root = [int]$env:DO_HARNESS_KILL_ROOT_PID
 $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop | Select-Object ProcessId, ParentProcessId)
 $ids = @($root)
@@ -32,7 +32,7 @@ for ($index = 0; $index -lt $ids.Count; $index++) {
 for ($index = $ids.Count - 1; $index -ge 0; $index--) {
     Stop-Process -Id $ids[$index] -Force -ErrorAction SilentlyContinue
 }
-"#;
+";
 
 /// Well-known Git Bash locations, most specific first.
 ///
