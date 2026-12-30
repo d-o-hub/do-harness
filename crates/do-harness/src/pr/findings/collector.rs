@@ -64,6 +64,56 @@ fn parse_annotations(bytes: &[u8]) -> Vec<CheckRunAnnotation> {
     pages.flatten().flatten().collect()
 }
 
+/// Upper bound on annotation requests in flight at once.
+///
+/// `GitHub` has no bulk annotation endpoint, so one `gh api` call per check run
+/// is unavoidable; on a PR with dozens of completed jobs those calls dominated
+/// readiness and merge receipt revalidation (#972). Eight concurrent `gh`
+/// processes keep the exchange short without crowding the API.
+const ANNOTATION_CONCURRENCY: usize = 8;
+
+/// Fetches one check run's annotations, treating an unreadable set as empty.
+fn fetch_run_annotations(root: &Path, run_id: u64) -> Vec<CheckRunAnnotation> {
+    let endpoint = format!("repos/{{owner}}/{{repo}}/check-runs/{run_id}/annotations");
+    let Ok(output) = crate::gh::output(root, &["api", "--paginate", &endpoint], "api annotations")
+    else {
+        return Vec::new();
+    };
+    parse_annotations(&output.stdout)
+}
+
+/// Fetches the annotations of every distinct run id with at most
+/// [`ANNOTATION_CONCURRENCY`] requests in flight.
+///
+/// The result is keyed by run id, so the caller folds findings in check-run
+/// order and the report stays deterministic regardless of finish order.
+fn fetch_annotations(root: &Path, run_ids: &[u64]) -> BTreeMap<u64, Vec<CheckRunAnnotation>> {
+    let mut distinct: Vec<u64> = run_ids.to_vec();
+    distinct.sort_unstable();
+    distinct.dedup();
+    let mut fetched: BTreeMap<u64, Vec<CheckRunAnnotation>> = BTreeMap::new();
+    for chunk in distinct.chunks(ANNOTATION_CONCURRENCY) {
+        let batch: Vec<(u64, Vec<CheckRunAnnotation>)> = std::thread::scope(|scope| {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|run_id| {
+                    let run_id = *run_id;
+                    (
+                        run_id,
+                        scope.spawn(move || fetch_run_annotations(root, run_id)),
+                    )
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|(run_id, handle)| (run_id, handle.join().unwrap_or_default()))
+                .collect()
+        });
+        fetched.extend(batch);
+    }
+    fetched
+}
+
 /// Reads all check run annotations for a commit SHA.
 ///
 /// # Errors
@@ -71,17 +121,17 @@ fn parse_annotations(bytes: &[u8]) -> Vec<CheckRunAnnotation> {
 /// Returns an error when the check-run listing for `head_sha` cannot be read.
 pub fn collect_annotations(root: &Path, head_sha: &str, repo_slug: &str) -> Result<Vec<Finding>> {
     let check_runs = gh::check_runs_page(root, head_sha)?;
+    let run_ids: Vec<u64> = check_runs
+        .check_runs
+        .iter()
+        .filter_map(|run| run.id)
+        .collect();
+    let mut annotations_by_run = fetch_annotations(root, &run_ids);
     let mut findings_map: BTreeMap<String, Finding> = BTreeMap::new();
 
     for run in &check_runs.check_runs {
         let Some(run_id) = run.id else { continue };
-        let endpoint = format!("repos/{{owner}}/{{repo}}/check-runs/{run_id}/annotations");
-        let Ok(output) =
-            crate::gh::output(root, &["api", "--paginate", &endpoint], "api annotations")
-        else {
-            continue;
-        };
-        let annotations = parse_annotations(&output.stdout);
+        let annotations = annotations_by_run.remove(&run_id).unwrap_or_default();
 
         let tool_name = run
             .app
