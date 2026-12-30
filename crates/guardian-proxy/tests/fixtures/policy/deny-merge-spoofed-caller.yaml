@@ -1,0 +1,12 @@
+# A caller header is a policy attribute, never an identity: it cannot stand in
+# for the grant a protected call requires.
+name: deny-merge-spoofed-caller
+request:
+  tool: repo.merge_pull_request
+  caller: ci-bot
+  params:
+    repository: acme/widget
+    number: 123
+    sha: a1b2c3d
+expected: deny
+reason: grant missing

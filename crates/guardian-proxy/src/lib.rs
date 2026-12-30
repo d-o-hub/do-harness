@@ -63,6 +63,15 @@ pub struct ProxyConfig {
     /// `audit_log`; a denied call is unaffected because it is already refused.
     #[serde(default)]
     pub audit_required: bool,
+    /// File holding the shared key that signs request-scoped grants, so the
+    /// proxy can verify the grant a protected call carries.
+    ///
+    /// Required when the policy file declares `protected_tools`, and rejected
+    /// when it declares none; the key never travels in a grant, and the file is
+    /// the integration point an orchestrator or authenticating gateway shares
+    /// with the proxy. See [`crate::grants`] for the trust boundary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant_key_file: Option<String>,
 }
 
 /// Loopback browser origins accepted on the MCP endpoint by default.
@@ -127,14 +136,23 @@ pub const fn governance_mode() -> GovernanceMode {
 }
 
 mod proxy;
-pub use proxy::{McpLikeToolCall, ProxyMediator, validate_upstream};
+pub use proxy::{McpLikeToolCall, ProxyMediator};
+
+mod ssrf;
+pub use ssrf::validate_upstream;
 
 mod resolver;
+
+pub mod grants;
+pub use grants::{
+    CORRELATION_HEADER, GRANT_HEADER, GRANT_TOKEN_VERSION, Grant, GrantOutcome, GrantPolicy,
+    MIN_GRANT_KEY_BYTES, ProtectedTool, RequestScope, RevisionEnforcement, read_key_file,
+};
 
 mod policy;
 pub use policy::{
     Fixture, FixtureSummary, LoadedPolicy, NO_RULE_MATCH_REASON, POLICY_FILE_VERSION, Policy,
-    PolicyDecision, Rule, RuleAction, load_policy, run_fixtures,
+    PolicyDecision, Rule, RuleAction, authorize, load_policy, run_fixtures,
 };
 
 mod audit_log;

@@ -14,7 +14,7 @@ fn test_audit_append_and_verify_chain() {
 
     let call = McpLikeToolCall::new("data.read", Some(json!({"path":"/tmp/x"})));
     let r1 = log
-        .append(&call, &ForwardDecision::Allow, None)
+        .append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     assert_eq!(r1.seq, 1);
     assert_eq!(r1.prev_hash, "GENESIS");
@@ -26,6 +26,7 @@ fn test_audit_append_and_verify_chain() {
             &ForwardDecision::Deny {
                 reason: "denied".to_string(),
             },
+            None,
             None,
         )
         .expect("append");
@@ -53,7 +54,7 @@ fn test_audit_tamper_detection() {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", Some(json!({"path":"/tmp/x"})));
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
 
     // Tamper file.
@@ -85,10 +86,10 @@ fn test_two_writers_share_chain() {
     let call = McpLikeToolCall::new("data.read", None);
 
     let r1 = first
-        .append(&call, &ForwardDecision::Allow, None)
+        .append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     let r2 = second
-        .append(&call, &ForwardDecision::Allow, None)
+        .append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     assert_eq!(r1.seq, 1);
     assert_eq!(r2.seq, 2);
@@ -108,7 +109,7 @@ fn test_audit_binds_policy_digest() {
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", None);
     let record = log
-        .append(&call, &ForwardDecision::Allow, Some("abc123"))
+        .append(&call, &ForwardDecision::Allow, Some("abc123"), None)
         .expect("append");
     assert_eq!(record.policy_sha256.as_deref(), Some("abc123"));
     assert!(
@@ -133,7 +134,7 @@ fn test_audit_binds_policy_caller() {
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", None).with_caller(Some("ci-runner".into()));
     let record = log
-        .append(&call, &ForwardDecision::Allow, Some("abc123"))
+        .append(&call, &ForwardDecision::Allow, Some("abc123"), None)
         .expect("append");
     assert_eq!(record.caller.as_deref(), Some("ci-runner"));
     AuditLog::verify(&path).expect("verify");
@@ -172,9 +173,9 @@ fn two_record_log(dir: &tempfile::TempDir) -> std::path::PathBuf {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", None);
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     path
 }
@@ -286,6 +287,7 @@ fn test_audit_legacy_log_accepts_bound_appends() {
         .append(
             &McpLikeToolCall::new("t", None),
             &ForwardDecision::Allow,
+            None,
             None,
         )
         .expect("append");

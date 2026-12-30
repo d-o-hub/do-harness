@@ -21,6 +21,7 @@ use crate::client_error::{
     GOVERNANCE_UNAVAILABLE, MEDIATOR_ERROR, UPSTREAM_READ_FAILED, UPSTREAM_UNREACHABLE, log_detail,
     transport_detail,
 };
+use crate::grants::CORRELATION_HEADER;
 use crate::{AuditLog, McpLikeToolCall, ProxyMediator, state::AppState};
 
 /// Maximum accepted request body (JSON tool call): one mebibyte.
@@ -199,6 +200,13 @@ async fn health_handler(State(state): State<AppState>) -> Response {
         (Some(_), true) => "ok",
         (Some(_), false) => "failing",
     };
+    // Enforcement is reported whether or not it is on: a deployment that
+    // expects a grant requirement must be able to see it is actually loaded.
+    let grants = if state.grants_enforced {
+        "enforced"
+    } else {
+        "off"
+    };
     let refusing = state.audit_required && audit == "failing";
     let (code, status) = if refusing {
         (StatusCode::SERVICE_UNAVAILABLE, "audit_failing")
@@ -209,6 +217,7 @@ async fn health_handler(State(state): State<AppState>) -> Response {
         "status": status,
         "governance": governance,
         "audit": audit,
+        "grants": grants,
     });
     (code, Json(body)).into_response()
 }
@@ -227,17 +236,28 @@ async fn tool_call_handler(
 ) -> Response {
     if state.init_error.is_some() {
         let body = serde_json::json!({"error": GOVERNANCE_UNAVAILABLE});
-        return tag_response((StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response());
+        return tag_response(
+            (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response(),
+            None,
+        );
     }
     let Some(mediator) = &state.mediator else {
         let body = serde_json::json!({"error": "mediator unavailable"});
-        return tag_response((StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response());
+        return tag_response(
+            (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response(),
+            None,
+        );
     };
     let call = call.with_caller(caller_from_headers(&headers));
+    // The trusted context travels with the request, not the body: the grant is
+    // read from the gateway's header and verified before the decision, so a
+    // client cannot mint scope by putting anything in `params`.
+    let scope = mediator.request_scope(&headers, &call);
+    let correlation = scope.correlation_id();
 
     // Decision mapping is explicit and fail-closed: only an explicit Allow is
     // forwarded; denials and errors are returned as 403.
-    let decision = match mediator.decide(&call) {
+    let decision = match mediator.decide_with(&call, &scope) {
         Ok(d) => d,
         Err(e) => {
             let denied = crate::ForwardDecision::Deny {
@@ -245,10 +265,13 @@ async fn tool_call_handler(
             };
             state.metrics.inc_mediator_error();
             state.metrics.inc_deny();
-            record_audit(&state, &call, &denied).await;
+            record_audit(&state, &call, &denied, Some(correlation)).await;
             log_detail(MEDIATOR_ERROR, &e);
             let body = serde_json::json!({"error": MEDIATOR_ERROR});
-            return tag_response((StatusCode::FORBIDDEN, Json(body)).into_response());
+            return tag_response(
+                (StatusCode::FORBIDDEN, Json(body)).into_response(),
+                Some(correlation),
+            );
         }
     };
 
@@ -259,7 +282,7 @@ async fn tool_call_handler(
         crate::ForwardDecision::Allow => state.metrics.inc_allow(),
         crate::ForwardDecision::Deny { .. } => state.metrics.inc_deny(),
     }
-    let outcome = record_audit(&state, &call, &decision).await;
+    let outcome = record_audit(&state, &call, &decision, Some(correlation)).await;
 
     let response = match decision {
         crate::ForwardDecision::Deny { reason } => {
@@ -272,7 +295,7 @@ async fn tool_call_handler(
         }
         crate::ForwardDecision::Allow => forward_to_upstream(&state, &call, &headers).await,
     };
-    tag_response(response)
+    tag_response(response, Some(correlation))
 }
 
 /// Extracts the caller identity attribute from the [`CALLER_HEADER`] request
@@ -292,7 +315,7 @@ pub(crate) fn caller_from_headers(headers: &HeaderMap) -> Option<String> {
 /// one an un-migrated client keeps calling, and an operator needs the removal
 /// target in the proxy's own log, not only in a response header the client may
 /// discard.
-fn tag_response(mut response: Response) -> Response {
+fn tag_response(mut response: Response, correlation_id: Option<&str>) -> Response {
     eprintln!(
         "{}",
         serde_json::json!({
@@ -314,6 +337,13 @@ fn tag_response(mut response: Response) -> Response {
         SUCCESSOR_LINK_HEADER,
         HeaderValue::from_static(SUCCESSOR_LINK),
     );
+    // The client learns the opaque id its decision was recorded under, so a
+    // report can be matched to a ledger line without either carrying the scope.
+    if let Some(correlation_id) = correlation_id {
+        if let Ok(value) = HeaderValue::from_str(correlation_id) {
+            response.headers_mut().insert(CORRELATION_HEADER, value);
+        }
+    }
     response
 }
 

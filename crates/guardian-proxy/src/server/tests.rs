@@ -21,6 +21,7 @@ fn test_mediator_with_upstream(upstream: &str) -> Arc<ProxyMediator> {
         policy_file: None,
         allowed_origins: vec![],
         audit_required: false,
+        grant_key_file: None,
     };
     Arc::new(ProxyMediator::new(cfg).expect("mediator"))
 }
@@ -261,6 +262,7 @@ async fn test_metrics_counts_allow_deny_and_upstream_failure() {
         ingress_token: None,
         allowed_origins: vec![],
         audit_required: false,
+        grants_enforced: false,
         audit_last_ok: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         audit_deadline: crate::audit_gate::AUDIT_DEADLINE,
         audit_slots: Arc::new(tokio::sync::Semaphore::new(
@@ -448,6 +450,8 @@ async fn test_legacy_route_advertises_deprecation() {
 }
 
 mod policy_tests;
+
+mod grants;
 
 mod auth;
 

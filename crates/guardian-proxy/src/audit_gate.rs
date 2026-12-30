@@ -60,16 +60,20 @@ pub(crate) fn refuse_unaudited(state: &AppState, outcome: AuditOutcome) -> bool 
 /// cause is logged server-side by [`record_audit`].
 pub(crate) const AUDIT_REFUSED_MESSAGE: &str = "audit unavailable; call refused";
 
+/// Appends the decision for `call`, carrying the request's opaque correlation
+/// id (never the grant, token, or principal it came from).
 pub(crate) async fn record_audit(
     state: &AppState,
     call: &McpLikeToolCall,
     decision: &ForwardDecision,
+    correlation_id: Option<&str>,
 ) -> AuditOutcome {
     let Some(audit) = state.audit.clone() else {
         return AuditOutcome::NotConfigured;
     };
     let call = call.clone();
     let decision = decision.clone();
+    let correlation_id = correlation_id.map(str::to_string);
     let policy_sha256 = state
         .mediator
         .as_ref()
@@ -89,7 +93,13 @@ pub(crate) async fn record_audit(
         let joined = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let mut guard = audit.blocking_lock();
-            guard.append_within(&call, &decision, policy_sha256.as_deref(), Some(expiry))
+            guard.append_within(
+                &call,
+                &decision,
+                policy_sha256.as_deref(),
+                correlation_id.as_deref(),
+                Some(expiry),
+            )
         })
         .await;
         match joined {

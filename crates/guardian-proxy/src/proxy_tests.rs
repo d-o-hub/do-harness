@@ -18,6 +18,7 @@ fn test_config() -> ProxyConfig {
         policy_file: None,
         allowed_origins: vec![],
         audit_required: false,
+        grant_key_file: None,
     }
 }
 
