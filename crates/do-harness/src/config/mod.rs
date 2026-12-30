@@ -392,14 +392,27 @@ pub async fn load_raw(root: &Path, explicit: Option<&Path>) -> Result<(Config, O
     let text = tokio::fs::read_to_string(&path)
         .await
         .with_context(|| format!("failed to read config file {}", path.display()))?;
-    let cfg =
-        parse_at(root, &text).with_context(|| format!("invalid config file {}", path.display()))?;
+    let cfg = parse_at(root, &text).with_context(|| invalid_config_message(&path))?;
     Ok((cfg, Some(text.into_bytes())))
 }
 
 mod validate;
 
 pub(crate) use validate::validate_contract_version;
+
+/// Names an unusable configuration file and the command that explains it.
+///
+/// A file written for a layout this binary does not have fails on an unknown
+/// key, and the parse error alone reads as a typo rather than as schema skew;
+/// the hint names the command that answers whether a mechanical upgrade exists
+/// (#971). It is a hint, not a promise: `migrate` still refuses a layout it
+/// cannot rewrite.
+pub(crate) fn invalid_config_message(path: &Path) -> String {
+    format!(
+        "invalid config file {}; run `do-harness migrate --diff` to check whether a schema upgrade applies",
+        path.display()
+    )
+}
 
 /// Returns the built-in Rust configuration with the full sensor pack and the
 /// feedback/verification/main/release signal sets.

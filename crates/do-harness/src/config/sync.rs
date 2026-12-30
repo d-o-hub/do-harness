@@ -16,7 +16,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 
-use super::{Config, parse_at, rust_default};
+use super::{Config, invalid_config_message, parse_at, rust_default};
 
 /// The configuration file's name inside a workspace root.
 const FILE: &str = "do-harness.toml";
@@ -45,8 +45,7 @@ pub(crate) fn read(root: &Path) -> Result<Option<String>> {
 ///
 /// Returns an error when the text is not valid TOML or fails validation.
 pub(crate) fn parse(root: &Path, text: &str) -> Result<Config> {
-    parse_at(root, text)
-        .with_context(|| format!("invalid config file {}", root.join(FILE).display()))
+    parse_at(root, text).with_context(|| invalid_config_message(&root.join(FILE)))
 }
 
 /// Loads the workspace configuration without entering a runtime.
