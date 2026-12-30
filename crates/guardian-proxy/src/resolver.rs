@@ -12,7 +12,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
-use crate::proxy::{is_always_denied, is_private_or_loopback, normalize_host_literal};
+use crate::ssrf::{is_always_denied, is_private_or_loopback, normalize_host_literal};
 
 /// Resolver that refuses to hand out addresses the proxy must never dial.
 pub(crate) struct GuardedResolver {

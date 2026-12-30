@@ -1,0 +1,19 @@
+# A grant valid until `t` is expired at `t`: the boundary itself denies.
+name: deny-merge-grant-expired-at-boundary
+now: 1700000060
+grant:
+  principal: ci-bot
+  request_id: req-42
+  action: merge
+  repository: acme/widget
+  resource: "123"
+  revision: a1b2c3d
+  expires_at: 1700000060
+request:
+  tool: repo.merge_pull_request
+  params:
+    repository: acme/widget
+    number: 123
+    sha: a1b2c3d
+expected: deny
+reason: grant expired

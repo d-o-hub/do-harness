@@ -414,7 +414,7 @@ fn test_committed_example_policy_and_fixtures_pass() {
     let policy = root.join("guardian-policy.example.yaml");
     let fixtures = root.join("tests/fixtures/policy");
     let summary = run_fixtures(&policy, &fixtures).expect("run");
-    assert_eq!(summary.total, 4);
-    assert_eq!(summary.passed, 4);
+    assert_eq!(summary.total, 17);
+    assert_eq!(summary.passed, 17);
     assert_eq!(summary.failures, Vec::<String>::new());
 }

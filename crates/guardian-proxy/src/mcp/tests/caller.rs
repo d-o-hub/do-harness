@@ -46,6 +46,7 @@ fn mediator_with_policy(upstream: &str, policy_yaml: &str) -> Arc<ProxyMediator>
         policy_file: Some(policy_path.display().to_string()),
         allowed_origins: crate::default_allowed_origins(),
         audit_required: false,
+        grant_key_file: None,
     };
     Arc::new(ProxyMediator::new(config).expect("mediator"))
 }

@@ -1,0 +1,9 @@
+{
+  "name": "deny-merge-without-a-grant",
+  "request": {
+    "tool": "repo.merge_pull_request",
+    "params": {"repository": "acme/widget", "number": 123, "sha": "a1b2c3d"}
+  },
+  "expected": "deny",
+  "reason": "grant missing"
+}

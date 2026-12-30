@@ -43,6 +43,12 @@ pub struct AuditRecord {
     /// into the chain; `None` marks a record written before that binding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_version: Option<u32>,
+    /// Opaque id correlating every record and response of one request.
+    ///
+    /// It is a truncated digest, so the ledger holds no token, principal, or
+    /// request id while an operator can still tie a client report to a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correlation_id: Option<String>,
 }
 
 /// Current hash-payload version: binds `seq` and `created_at` into the chain.
@@ -55,6 +61,7 @@ impl AuditRecord {
         call: &McpLikeToolCall,
         decision: &ForwardDecision,
         policy_sha256: Option<&str>,
+        correlation_id: Option<&str>,
     ) -> Result<Self> {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -63,15 +70,16 @@ impl AuditRecord {
             ForwardDecision::Allow => ("allow".to_string(), None),
             ForwardDecision::Deny { reason } => ("deny".to_string(), Some(reason.clone())),
         };
-        let payload_for_hash = decision_payload(
-            &call.tool,
-            call.params.as_ref(),
-            call.caller.as_deref(),
-            &decision_str,
-            reason.as_deref(),
+        let payload_for_hash = decision_payload(&DecisionPayload {
+            tool: &call.tool,
+            params: call.params.as_ref(),
+            caller: call.caller.as_deref(),
+            decision: &decision_str,
+            reason: reason.as_deref(),
             policy_sha256,
-            Some((seq, now)),
-        );
+            correlation_id,
+            position: Some((seq, now)),
+        });
         let canonical = canonical_value(&payload_for_hash)?;
         let hash = chain_hash(Some(&prev_hash), &canonical);
         Ok(Self {
@@ -86,57 +94,62 @@ impl AuditRecord {
             reason,
             policy_sha256: policy_sha256.map(str::to_string),
             chain_version: Some(CHAIN_VERSION),
+            correlation_id: correlation_id.map(str::to_string),
         })
     }
 }
 
-/// Builds the canonical payload binding a decision to its tool call and,
-/// when present, the policy digest.
-///
-/// The `policy_sha256` key is omitted when the digest is `None`, and the
-/// `chain_version`/`seq`/`created_at` keys when `position` is `None`, so
-/// records written before either binding keep verifying unchanged.
-fn decision_payload(
-    tool: &str,
-    params: Option<&serde_json::Value>,
-    caller: Option<&str>,
-    decision: &str,
-    reason: Option<&str>,
-    policy_sha256: Option<&str>,
+/// The fields bound into a record's chain hash.
+struct DecisionPayload<'a> {
+    tool: &'a str,
+    params: Option<&'a serde_json::Value>,
+    caller: Option<&'a str>,
+    decision: &'a str,
+    reason: Option<&'a str>,
+    policy_sha256: Option<&'a str>,
+    correlation_id: Option<&'a str>,
     position: Option<(u64, i64)>,
-) -> serde_json::Value {
+}
+
+/// Builds the canonical payload binding a decision to its tool call and to the
+/// policy digest and correlation id when either is present.
+///
+/// Each optional key is omitted when its value is `None`, and the
+/// `chain_version`/`seq`/`created_at` keys when `position` is `None`, so
+/// records written before a binding keep verifying unchanged.
+fn decision_payload(fields: &DecisionPayload<'_>) -> serde_json::Value {
     let mut payload = serde_json::Map::new();
     payload.insert(
         "tool".to_string(),
-        serde_json::Value::String(tool.to_string()),
+        serde_json::Value::String(fields.tool.to_string()),
     );
     payload.insert(
         "params".to_string(),
-        params.cloned().unwrap_or(serde_json::Value::Null),
+        fields.params.cloned().unwrap_or(serde_json::Value::Null),
     );
     payload.insert(
         "decision".to_string(),
-        serde_json::Value::String(decision.to_string()),
+        serde_json::Value::String(fields.decision.to_string()),
     );
     payload.insert(
         "reason".to_string(),
-        reason.map_or(serde_json::Value::Null, |r| {
+        fields.reason.map_or(serde_json::Value::Null, |r| {
             serde_json::Value::String(r.to_string())
         }),
     );
-    if let Some(caller) = caller {
-        payload.insert(
-            "caller".to_string(),
-            serde_json::Value::String(caller.to_string()),
-        );
+    for (key, value) in [
+        ("caller", fields.caller),
+        ("policy_sha256", fields.policy_sha256),
+        ("correlation_id", fields.correlation_id),
+    ] {
+        if let Some(value) = value {
+            payload.insert(
+                key.to_string(),
+                serde_json::Value::String(value.to_string()),
+            );
+        }
     }
-    if let Some(digest) = policy_sha256 {
-        payload.insert(
-            "policy_sha256".to_string(),
-            serde_json::Value::String(digest.to_string()),
-        );
-    }
-    if let Some((seq, created_at)) = position {
+    if let Some((seq, created_at)) = fields.position {
         payload.insert("chain_version".to_string(), CHAIN_VERSION.into());
         payload.insert("seq".to_string(), seq.into());
         payload.insert("created_at".to_string(), created_at.into());
@@ -161,15 +174,16 @@ fn expected_hash(record: &AuditRecord, prev: &str, bound_seen: &mut bool) -> Res
             });
         }
     };
-    let payload = decision_payload(
-        &record.tool,
-        record.params.as_ref(),
-        record.caller.as_deref(),
-        &record.decision,
-        record.reason.as_deref(),
-        record.policy_sha256.as_deref(),
+    let payload = decision_payload(&DecisionPayload {
+        tool: &record.tool,
+        params: record.params.as_ref(),
+        caller: record.caller.as_deref(),
+        decision: &record.decision,
+        reason: record.reason.as_deref(),
+        policy_sha256: record.policy_sha256.as_deref(),
+        correlation_id: record.correlation_id.as_deref(),
         position,
-    );
+    });
     Ok(chain_hash(Some(prev), &canonical_value(&payload)?))
 }
 
@@ -309,8 +323,9 @@ impl AuditLog {
         call: &McpLikeToolCall,
         decision: &ForwardDecision,
         policy_sha256: Option<&str>,
+        correlation_id: Option<&str>,
     ) -> Result<AuditRecord> {
-        self.append_within(call, decision, policy_sha256, None)?
+        self.append_within(call, decision, policy_sha256, correlation_id, None)?
             .ok_or_else(|| GuardianError::AuditIo {
                 path: self.path.display().to_string(),
                 io: std::io::Error::other("an append without a deadline released its lock"),
@@ -335,6 +350,7 @@ impl AuditLog {
         call: &McpLikeToolCall,
         decision: &ForwardDecision,
         policy_sha256: Option<&str>,
+        correlation_id: Option<&str>,
         deadline: Option<std::time::Instant>,
     ) -> Result<Option<AuditRecord>> {
         let mut file = std::fs::OpenOptions::new()
@@ -359,8 +375,14 @@ impl AuditLog {
                 return Err(err);
             }
         };
-        let record =
-            AuditRecord::new(tail.next_seq, tail.prev_hash, call, decision, policy_sha256)?;
+        let record = AuditRecord::new(
+            tail.next_seq,
+            tail.prev_hash,
+            call,
+            decision,
+            policy_sha256,
+            correlation_id,
+        )?;
         let line = serde_json::to_string(&record)?;
         let io_err = |io: std::io::Error| GuardianError::AuditIo {
             path: self.path.display().to_string(),

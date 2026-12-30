@@ -40,6 +40,10 @@ pub struct AppState {
     pub allowed_origins: Vec<String>,
     /// Refuse an allowed call whose audit write fails (`audit_required`).
     pub audit_required: bool,
+    /// Whether the loaded policy protects any tool, so a request-scoped grant
+    /// is required for it. `/health` reports it: a deployment must be able to
+    /// see that enforcement is on.
+    pub grants_enforced: bool,
     /// Outcome of the most recent audit write; `/health` reports it, and the
     /// next successful write clears it, so it recovers with the disk.
     pub audit_last_ok: Arc<AtomicBool>,
@@ -61,6 +65,7 @@ impl AppState {
         let upstream = mediator.upstream().to_string();
         let allowed_origins = mediator.allowed_origins().to_vec();
         let audit_required = mediator.audit_required();
+        let grants_enforced = mediator.protects_tools();
         Self {
             mediator: Some(mediator),
             upstream,
@@ -72,6 +77,7 @@ impl AppState {
             ingress_token: None,
             allowed_origins,
             audit_required,
+            grants_enforced,
             audit_last_ok: Arc::new(AtomicBool::new(true)),
             audit_deadline: AUDIT_DEADLINE,
             audit_slots: Arc::new(tokio::sync::Semaphore::new(AUDIT_MAX_IN_FLIGHT)),
@@ -88,6 +94,7 @@ impl AppState {
         let upstream = mediator.upstream().to_string();
         let allowed_origins = mediator.allowed_origins().to_vec();
         let audit_required = mediator.audit_required();
+        let grants_enforced = mediator.protects_tools();
         Self {
             mediator: Some(mediator),
             upstream,
@@ -99,6 +106,7 @@ impl AppState {
             ingress_token: None,
             allowed_origins,
             audit_required,
+            grants_enforced,
             audit_last_ok: Arc::new(AtomicBool::new(true)),
             audit_deadline: AUDIT_DEADLINE,
             audit_slots: Arc::new(tokio::sync::Semaphore::new(AUDIT_MAX_IN_FLIGHT)),
@@ -119,6 +127,7 @@ impl AppState {
             ingress_token: None,
             allowed_origins: crate::default_allowed_origins(),
             audit_required: false,
+            grants_enforced: false,
             audit_last_ok: Arc::new(AtomicBool::new(true)),
             audit_deadline: AUDIT_DEADLINE,
             audit_slots: Arc::new(tokio::sync::Semaphore::new(AUDIT_MAX_IN_FLIGHT)),
