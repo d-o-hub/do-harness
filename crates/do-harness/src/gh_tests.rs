@@ -40,7 +40,7 @@ fn run_with_watchdog(command: Command, body: Option<&str>, timeout: Duration) ->
 }
 
 fn fixture_command(mode: &str) -> Command {
-    let mut command = Command::new(env::current_exe().expect("test binary path"));
+    let mut command = Command::new(crate::shell::self_executable().expect("test binary path"));
     command.args(["--nocapture", "--ignored", "--exact", FIXTURE_TEST]);
     command.env(FIXTURE_MODE, mode);
     command
