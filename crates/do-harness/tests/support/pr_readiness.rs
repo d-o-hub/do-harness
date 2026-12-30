@@ -104,6 +104,15 @@ if [ "$1" = "api" ]; then
     done
     case "$endpoint" in
         *annotations*)
+            # Record every annotation read and, on request, make each one cost
+            # wall clock so a test can prove the reads overlap instead of
+            # running one after another (#972).
+            if [ -f "$MOCK_DIR/record_annotations" ]; then
+                printf '%s\n' "$endpoint" >> "$MOCK_DIR/annotations_calls.txt"
+            fi
+            if [ -f "$MOCK_DIR/annotations_sleep" ]; then
+                sleep "$(cat "$MOCK_DIR/annotations_sleep")"
+            fi
             if [ -f "$MOCK_DIR/fail_annotations" ]; then
                 echo "HTTP 403: permission denied" >&2
                 exit 1
