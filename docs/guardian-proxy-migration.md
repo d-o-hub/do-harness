@@ -103,3 +103,109 @@ transports: run the proxy behind an authenticating gateway that strips
 untrusted caller headers. The MCP surface reads the same header as the
 deprecated flat route, so caller-specific rules behave identically on both;
 a call without the header is unnamed.
+
+## Migrating to request-scoped grants
+
+A policy rule is static: `allow repo.merge_pull_request` describes a tool, not
+the pull request an operator approved. Once a deployment mediates a privileged
+write, that gap is the whole risk — an approval for `owner/repo` PR #123 at head
+SHA `X` says nothing about PR #124, another repository, or a head that moved
+after the approval.
+
+### What changes
+
+- **Configuration:** `ProxyConfig.grant_key_file` names a file holding the
+  shared HMAC key (at least 32 bytes; surrounding whitespace is trimmed).
+  Nothing else about the config changes, and a deployment that protects no tool
+  keeps its previous behaviour.
+- **Policy:** the policy file may declare `protected_tools`, one entry per
+  protected tool pattern, mapping the call's arguments to the grant scope:
+
+  <!-- example: id=guardian_proxy_grant_policy classification=illustrative reason="Protected-tool declaration reference; not executed" -->
+  ```yaml
+  version: 1
+  protected_tools:
+    - tool: "repo.merge_pull_request"
+      action: "merge"
+      repository: "repository"
+      resource: "number"
+      revision: "sha"
+      revision_enforcement: "upstream"
+  rules:
+    - action: allow
+      tool: "repo.merge_pull_request"
+  ```
+
+- **Request:** the orchestrator or authenticating gateway adds an
+  `x-do-harness-grant` header carrying a token it signs with the shared key.
+  The token is `v1.<hex payload>.<hex HMAC-SHA256 over "v1.<hex payload>">`; the
+  payload is the JSON grant (`principal`, `request_id`, `action`, `repository`,
+  `resource`, optional `revision`, `expires_at`). `guardian-proxy grant sign`
+  produces one.
+- **Decision:** rules are evaluated first, exactly as before. Only an explicit
+  `allow` reaches the grant check, which requires the grant's action,
+  repository, resource, approved revision and expiry to match the arguments
+  about to be forwarded. A grant can therefore only narrow permission: a `deny`
+  or `ask` rule, the governance gate, and the audit gate all still apply.
+- **Evidence:** the returned reason is a stable code (`grant missing`,
+  `grant malformed`, `grant expired`, `grant context conflict`,
+  `grant signature invalid`, `grant scope mismatch: <field>`,
+  `grant argument unmapped: <field>`), and every decision records an opaque
+  `correlation_id` in the audit record — bound into the chain hash like the
+  policy digest, so older logs still verify. The token, the principal, and the
+  request id never reach an audit field.
+- **Observability:** `GET /health` reports `grants: enforced` when the loaded
+  policy protects any tool, and `grants: off` otherwise.
+
+### The trust boundary
+
+The grant is trusted because of its signature, not because of the header. That
+only holds while the proxy is reachable through the party that holds the key:
+bind it to loopback behind the orchestrator, or set `ingress_token` so the
+gateway is the only caller. A client that can reach the proxy directly cannot
+mint a grant; it can, at most, replay one for the identical call it was issued
+for, inside its expiry — which is precisely the call that was approved.
+
+`X-Do-Harness-Caller-Id` is unchanged and still only a policy attribute: it feeds
+`caller` rules, it never establishes a principal, and it cannot satisfy a
+protected call's grant. Keep stripping it at the gateway so a client cannot even
+claim a caller identity.
+
+### Revision-sensitive writes
+
+A protected tool that maps `revision` must declare
+`revision_enforcement: "upstream"`: the upstream has to refuse the mutation when
+the revision it is asked to write is no longer the approved one (a conditional
+update). A preflight lookup is recognized and rejected at load time, because the
+race between the check and the write stays open. When the head moves after the
+approval, the proxy forwards the approved revision once and the upstream refuses
+it; no mutation happens. A call that arrives with a different revision is denied
+before contact (`grant scope mismatch: revision`).
+
+### Enabling
+
+1. Generate a key of at least 32 bytes and mount it where the proxy reads it
+   (never in the policy file, which is a reviewed artifact).
+2. Set `grant_key_file` in the proxy config.
+3. Declare `protected_tools` in the policy and keep an `allow` rule for the
+   tool; a protected tool with no matching rule is already denied.
+4. Have the orchestrator sign a grant per approved request and send it in
+   `x-do-harness-grant`, with an expiry short enough that a replayed token is
+   worthless.
+5. Check `/health` — `grants: enforced` — and exercise both transports: the MCP
+   surface and the deprecated flat route read the same header and share one
+   decision path.
+
+### Disabling
+
+Remove `protected_tools` from the policy **and** `grant_key_file` from the
+config. Both are required: protection without a key could never verify a grant,
+and a key with nothing protected would silently do nothing, so startup refuses
+either half. Removing only the policy entry leaves `grant_key_file` set, which
+fails closed with a configuration error rather than running unprotected by
+accident. A deployment with neither field behaves exactly as it did before
+grants existed.
+
+Alternatively, keep protection but deny every protected call: a `deny` rule
+placed before the tool's `allow` rule wins over any grant, and needs no
+configuration change.
