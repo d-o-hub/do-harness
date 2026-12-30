@@ -56,10 +56,10 @@ pub(crate) async fn read_capped(
 /// Response header advertising whether governance is enforced or stubbed.
 const GOVERNANCE_HEADER: &str = "x-do-harness-governance";
 /// Request header carrying the caller identity attribute used by policy
-/// `caller` rules on the deprecated flat route. The value is client-supplied
-/// and should be stripped/replaced by an authenticating gateway in front of
-/// the proxy.
-const CALLER_HEADER: &str = "x-do-harness-caller-id";
+/// `caller` rules on the deprecated flat route and the MCP ingress. The value
+/// is client-supplied and should be stripped/replaced by an authenticating
+/// gateway in front of the proxy.
+pub(crate) const CALLER_HEADER: &str = "x-do-harness-caller-id";
 /// Response header marking the flat REST route as deprecated.
 const DEPRECATION_HEADER: &str = "deprecation";
 /// Successor link header name, advertised while `mcp-surface` is enabled.
@@ -275,9 +275,10 @@ async fn tool_call_handler(
     tag_response(response)
 }
 
-/// Extracts the caller identity attribute from the `X-Do-Harness-Caller-Id`
-/// request header, if present and non-empty.
-fn caller_from_headers(headers: &HeaderMap) -> Option<String> {
+/// Extracts the caller identity attribute from the [`CALLER_HEADER`] request
+/// header, if present and non-empty. Shared by both mediation transports so a
+/// policy `caller` rule sees the same identity attribute regardless of route.
+pub(crate) fn caller_from_headers(headers: &HeaderMap) -> Option<String> {
     headers
         .get(CALLER_HEADER)
         .and_then(|value| value.to_str().ok())

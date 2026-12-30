@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::audit_gate::{AUDIT_REFUSED_MESSAGE, record_audit, refuse_unaudited};
 use crate::client_error::{GOVERNANCE_UNAVAILABLE, INTERNAL_ERROR, MEDIATOR_ERROR, log_detail};
-use crate::server::MAX_REQUEST_BYTES;
+use crate::server::{MAX_REQUEST_BYTES, caller_from_headers};
 use crate::state::AppState;
 use crate::{ForwardDecision, McpLikeToolCall};
 
@@ -32,6 +32,19 @@ fn internal(what: &str, detail: &dyn std::fmt::Display) -> McpError {
 
 /// Protocol revision served on the MCP endpoint.
 pub(crate) const MCP_PROTOCOL_VERSION: &str = "2026-07-28";
+
+/// Extracts the caller identity attribute (the `X-Do-Harness-Caller-Id`
+/// request header, [`crate::server::CALLER_HEADER`]) from the per-request HTTP
+/// parts the Streamable HTTP transport injects into the request context,
+/// mirroring the flat route: policy `caller` rules see the same identity
+/// attribute on both transports, and the header's trust still depends on an
+/// authenticating gateway stripping client-supplied values.
+fn caller_from_context(context: &RequestContext<RoleServer>) -> Option<String> {
+    context
+        .extensions
+        .get::<axum::http::request::Parts>()
+        .and_then(|parts| caller_from_headers(&parts.headers))
+}
 
 /// Protocol revisions served on the MCP endpoint.
 static SUPPORTED_VERSIONS: [ProtocolVersion; 1] = [ProtocolVersion::V_2026_07_28];
@@ -150,7 +163,8 @@ impl ServerHandler for McpIngress {
         let call = McpLikeToolCall::new(
             request.name.to_string(),
             request.arguments.clone().map(Value::Object),
-        );
+        )
+        .with_caller(caller_from_context(&context));
         if let Some(denial) = self.mediate(&call).await? {
             return Ok(denial);
         }
@@ -172,7 +186,7 @@ impl ServerHandler for McpIngress {
     async fn on_custom_request(
         &self,
         request: CustomRequest,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CustomResult, McpError> {
         self.ensure_ready()?;
         // Default-deny: no policy rule can describe what an unmediated method
@@ -181,7 +195,8 @@ impl ServerHandler for McpIngress {
             "MCP method `{}` is not mediated; denied by default",
             request.method
         );
-        let call = McpLikeToolCall::new(request.method, request.params);
+        let call = McpLikeToolCall::new(request.method, request.params)
+            .with_caller(caller_from_context(&context));
         let denied = ForwardDecision::Deny {
             reason: reason.clone(),
         };

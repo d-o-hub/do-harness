@@ -359,6 +359,7 @@ async fn denied_call_maps_to_tool_error_with_audit() {
 }
 
 mod audit_required;
+mod caller;
 mod generic_errors;
 mod security;
 mod upstream_replies;

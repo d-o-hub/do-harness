@@ -98,7 +98,8 @@ test, and shipping alongside application code.
    decision.
 
 Caller-based rules (`caller` patterns) rely on the
-`X-Do-Harness-Caller-Id` request header on the deprecated flat transport,
-which is client-supplied: run the proxy behind an authenticating gateway that
-strips untrusted caller headers. The MCP surface does not currently set a
-caller identity, so caller-specific rules treat MCP calls as unnamed.
+`X-Do-Harness-Caller-Id` request header, which is client-supplied on both
+transports: run the proxy behind an authenticating gateway that strips
+untrusted caller headers. The MCP surface reads the same header as the
+deprecated flat route, so caller-specific rules behave identically on both;
+a call without the header is unnamed.
