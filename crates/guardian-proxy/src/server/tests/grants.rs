@@ -403,10 +403,15 @@ async fn audit_records_the_decision_without_the_grant_or_the_credential() {
         contents.contains(r#""reason":"grant scope mismatch: resource""#),
         "{contents}"
     );
-    // Neither the credential nor the grant's identity reaches a new field.
+    // Neither the credential nor the grant's identity reaches a new field. The
+    // message names the property, never the value: a failing assertion must not
+    // print the token, the principal, the request id, or the key.
     let key_text = std::str::from_utf8(KEY).expect("key text");
     for secret in [signed.as_str(), "ci-bot", "req-1", key_text] {
-        assert!(!contents.contains(secret), "leaked {secret}");
+        assert!(
+            !contents.contains(secret),
+            "the audit ledger must not carry the token, principal, request id or key"
+        );
     }
 }
 

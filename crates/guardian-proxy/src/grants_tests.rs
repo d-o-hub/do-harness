@@ -314,8 +314,13 @@ fn the_correlation_id_is_opaque_stable_and_scope_dependent() {
             .chars()
             .all(|c| c.is_ascii_hexdigit())
     );
+    // The message names the property, never the value: a failing assertion must
+    // not print the scope it is proving opaque.
     for secret in ["ci-bot", "req-1", "acme/widget", "a1b2c3"] {
-        assert!(!scoped.correlation_id().contains(secret), "{secret}");
+        assert!(
+            !scoped.correlation_id().contains(secret),
+            "the correlation id must not embed the grant scope"
+        );
     }
     let unscoped = RequestScope::without_grant(&call);
     assert_ne!(scoped.correlation_id(), unscoped.correlation_id());
