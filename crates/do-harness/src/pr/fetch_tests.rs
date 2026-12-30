@@ -15,14 +15,14 @@ use std::time::Duration;
 
 use super::{
     DEEPEN_INCREMENT, FETCH_TIMEOUT, MAX_DEPTHEN_STEPS, PrefetchOutcome, REF_PREFIX, Step,
-    head_available, head_present, parse_timeout, plan,
+    format_diagnostic, head_available, head_present, parse_timeout, plan,
 };
 
 #[cfg(unix)]
 use std::time::Instant;
 
 #[cfg(unix)]
-use super::{STDERR_CAP, drain_pipe_bounded, format_diagnostic, run_command_bounded};
+use super::{STDERR_CAP, drain_pipe_bounded, run_command_bounded};
 
 /// Builds a repository with one commit and returns its SHA.
 fn repo_with_commit(dir: &Path) -> String {
@@ -332,7 +332,7 @@ fn sh(script: &str) -> Command {
 
 /// A verbose transport that exits zero must succeed, not time out.
 ///
-/// Before the fix, the 1 MiB write filled the pipe, the child blocked on
+/// Before the fix, the 1 `MiB` write filled the pipe, the child blocked on
 /// write, and the wait loop hit the deadline. With a concurrent drain the
 /// write completes and the exit is observed.
 #[cfg(unix)]
