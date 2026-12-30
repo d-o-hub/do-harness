@@ -24,6 +24,13 @@ replaces the deprecated `allow_failure` alias with `severity = "warn"`.
 `migrate` refuses ambiguous blocks and refuses files from a newer binary;
 `doctor` reports either skew and names the fix.
 
+A layout that no released schema ever had is not version 0 in disguise: a
+top-level `[harness]` table, `signal_sets`/`workspace_dependencies`, or
+`[sensors.<name>]` tables are refused as a conflict (`applicable: false`) with
+the file untouched, because rewriting keys the harness no longer defines would
+be a guess. Such a file needs a hand edit against the current schema, and
+`migrate --diff` names the keys the parser rejects.
+
 **Bump:** `CONFIG_SCHEMA_VERSION` 0 → 1.
 
 ## Template for new notes
