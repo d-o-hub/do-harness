@@ -10,6 +10,21 @@
 # string expectations are globs, anything else compares for JSON equality.
 # An absent parameter never matches.
 version: 1
+
+# Tools that require a request-scoped grant, with the arguments that carry
+# their scope. A rule below can `allow` the tool in general; only a grant the
+# orchestrator signed for this exact repository, resource and approved revision
+# lets one call through. Requires `grant_key_file` in the proxy config.
+protected_tools:
+  - tool: "repo.merge_pull_request"
+    action: "merge"
+    repository: "repository"
+    resource: "number"
+    # A merge writes at a head revision, so the approval names it and the
+    # upstream must refuse the merge once the head has moved.
+    revision: "sha"
+    revision_enforcement: "upstream"
+
 rules:
   # Never remove files under /etc, whatever the caller claims.
   - action: deny
@@ -29,3 +44,24 @@ rules:
   # Explicit allow for the read path used by every caller.
   - action: allow
     tool: "data.read"
+
+  # Infrastructure merges stay a human decision: a valid grant cannot override
+  # a rule's deny (or ask), because rules decide before the grant is consulted.
+  - action: deny
+    tool: "repo.merge_pull_request"
+    params:
+      repository: "acme/infrastructure"
+    reason: "infrastructure merges need a human"
+
+  # Release merges are mediated but need a human: the grant narrows who may
+  # call, it does not turn an ask into an allow.
+  - action: ask
+    tool: "repo.merge_pull_request"
+    params:
+      repository: "acme/release"
+    reason: "release merges need a human"
+
+  # The merge rule allows the tool in general; the grant above is what narrows
+  # it to one approved pull request at one approved head SHA.
+  - action: allow
+    tool: "repo.merge_pull_request"

@@ -58,6 +58,7 @@ pub(super) async fn fixture(audit_required: bool) -> Fixture {
         policy_file: None,
         allowed_origins: vec![],
         audit_required,
+        grant_key_file: None,
     };
     let mediator = Arc::new(ProxyMediator::new(config).expect("mediator"));
     let audit = AuditLog::open(&log).expect("audit");
@@ -233,6 +234,7 @@ fn audit_required_without_a_log_is_a_config_error() {
         policy_file: None,
         allowed_origins: vec![],
         audit_required: true,
+        grant_key_file: None,
     };
     let error = match ProxyMediator::new(config) {
         Ok(_) => panic!("audit_required without audit_log must be rejected"),

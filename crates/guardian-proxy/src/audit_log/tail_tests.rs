@@ -28,7 +28,7 @@ fn record_lines(count: usize) -> Vec<String> {
     let mut log = AuditLog::open(&path).expect("open");
     for index in 0..count {
         let call = McpLikeToolCall::new("data.read", Some(json!({"index": index})));
-        log.append(&call, &ForwardDecision::Allow, None)
+        log.append(&call, &ForwardDecision::Allow, None, None)
             .expect("append");
     }
     std::fs::read_to_string(&path)
@@ -59,7 +59,7 @@ fn test_tail_matches_reference_parser() {
             "\u{5de5}\u{5177}.\u{8bfb}\u{53d6}",
             Some(json!({"p\u{e4}d": "stra\u{df}e"})),
         );
-        log.append(&call, &ForwardDecision::Allow, None)
+        log.append(&call, &ForwardDecision::Allow, None, None)
             .expect("append");
         std::fs::read_to_string(&path).expect("read")
     };
@@ -69,7 +69,7 @@ fn test_tail_matches_reference_parser() {
         let mut log = AuditLog::open(&path).expect("open");
         let padding = "x".repeat(TAIL_BLOCK * 2);
         let call = McpLikeToolCall::new("data.read", Some(json!({ "pad": padding })));
-        log.append(&call, &ForwardDecision::Allow, None)
+        log.append(&call, &ForwardDecision::Allow, None, None)
             .expect("append");
         std::fs::read_to_string(&path).expect("read")
     };
@@ -132,7 +132,7 @@ fn test_tail_reassembles_split_multibyte_boundary() {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("工具.读取", Some(json!({"k": "v"})));
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     let line = std::fs::read_to_string(&path).expect("read");
     let line = line.trim_end_matches('\n');
@@ -174,7 +174,7 @@ fn test_append_terminates_unterminated_tail() {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", None);
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     let trimmed = std::fs::read_to_string(&path)
         .expect("read")
@@ -184,7 +184,7 @@ fn test_append_terminates_unterminated_tail() {
 
     let mut log = AuditLog::open(&path).expect("reopen");
     let second = log
-        .append(&call, &ForwardDecision::Allow, None)
+        .append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     assert_eq!(second.seq, 2);
     let content = std::fs::read_to_string(&path).expect("read");
@@ -200,7 +200,7 @@ fn test_failed_tail_read_leaves_file_unchanged() {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", None);
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
 
     let mut corruptions = vec![
@@ -223,7 +223,7 @@ fn test_failed_tail_read_leaves_file_unchanged() {
         std::fs::write(&path, &corruption).expect("write");
         let before = std::fs::read(&path).expect("read");
         let err = log
-            .append(&call, &ForwardDecision::Allow, None)
+            .append(&call, &ForwardDecision::Allow, None, None)
             .expect_err("malformed tail must fail the append");
         assert!(
             err.to_string().contains("serialization"),
@@ -251,7 +251,7 @@ fn test_two_writers_across_block_boundaries() {
             &mut second
         };
         let record = log
-            .append(&call, &ForwardDecision::Allow, None)
+            .append(&call, &ForwardDecision::Allow, None, None)
             .expect("append");
         assert_eq!(record.seq, index + 1);
     }
@@ -310,7 +310,7 @@ fn test_tail_reads_do_not_grow_with_the_prefix() {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", Some(json!({"final": true})));
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     let record = std::fs::read_to_string(&path).expect("read");
     let bound = record.len() + TAIL_BLOCK;
@@ -349,7 +349,7 @@ fn test_whole_file_verify_detects_prefix_that_tail_read_cannot() {
     let path = dir.path().join("audit.jsonl");
     let mut log = AuditLog::open(&path).expect("open");
     let call = McpLikeToolCall::new("data.read", None);
-    log.append(&call, &ForwardDecision::Allow, None)
+    log.append(&call, &ForwardDecision::Allow, None, None)
         .expect("append");
     let record = std::fs::read_to_string(&path).expect("read");
 
