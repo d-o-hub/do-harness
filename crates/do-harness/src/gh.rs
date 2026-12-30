@@ -262,9 +262,14 @@ pub fn run_bounded(
         }
         thread::sleep(GH_POLL.min(deadline.saturating_duration_since(Instant::now())));
     }
+    let leader_exited = results.status.is_some();
     let result = results.finish(failure, what);
     if result.is_err() {
-        shell::kill_tree(&mut child);
+        if leader_exited {
+            shell::kill_tree_after_exit(&mut child);
+        } else {
+            shell::kill_tree(&mut child);
+        }
     }
     let workers_result = workers.join(what);
     match result {
