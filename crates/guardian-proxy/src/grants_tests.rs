@@ -2,7 +2,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::token::hmac_sha256;
 use super::*;
 use serde_json::json;
 
@@ -39,14 +38,15 @@ fn protection(yaml: &str) -> ProtectedTool {
 
 fn merge_protection() -> ProtectedTool {
     protection(
-        r"
+        r#"
 tool: repo.merge_pull_request
 action: merge
+principal: "ci-*"
 repository: repository
 resource: number
 revision: sha
 revision_enforcement: upstream
-",
+"#,
     )
 }
 
@@ -60,132 +60,24 @@ fn denied_reason(decision: PolicyDecision) -> String {
 /// RFC 4231 test case 1: HMAC-SHA256 over SHA-256 must match the published
 /// vector, which is what proves the hand-rolled MAC is HMAC at all.
 #[test]
-fn hmac_sha256_matches_rfc_4231_case_one() {
-    let key = [0x0b_u8; 20];
-    let mac = hmac_sha256(&key, b"Hi There");
-    assert_eq!(
-        hex::encode(mac),
-        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
-    );
-}
-
-#[test]
-fn signed_grant_round_trips() {
-    let token = grant().sign(&key()).expect("sign");
-    let resolved = verify_token(&token, &key(), NOW);
-    assert_eq!(resolved, GrantOutcome::Verified(grant()));
-}
-
-#[test]
-fn every_token_shape_that_is_not_a_grant_is_malformed() {
-    for token in [
-        "",
-        "v1",
-        "v1.abc",
-        "v1.abc.def.ghi",
-        "v2.00.00",
-        "v1.zz.00",
-        "v1.00.zz",
-    ] {
-        assert_eq!(
-            verify_token(token, &key(), NOW),
-            GrantOutcome::Rejected(GRANT_MALFORMED),
-            "{token}"
-        );
-    }
-}
-
-#[test]
-fn a_tampered_payload_or_foreign_key_fails_closed() {
-    let grant = grant();
-    let token = grant.sign(&key()).expect("sign");
-    let mut parts: Vec<String> = token.split('.').map(str::to_string).collect();
-    let widened = hex::encode(
-        serde_json::to_vec(&Grant {
-            resource: "999".to_string(),
-            ..grant.clone()
-        })
-        .expect("serialize"),
-    );
-    parts[1] = widened;
-    let tampered = parts.join(".");
-    assert_eq!(
-        verify_token(&tampered, &key(), NOW),
-        GrantOutcome::Rejected(GRANT_UNVERIFIED)
-    );
-    assert_eq!(
-        verify_token(&token, b"ffffffffffffffffffffffffffffffff", NOW),
-        GrantOutcome::Rejected(GRANT_UNVERIFIED)
-    );
-    // A well-formed MAC of the wrong length is a failed signature, not a
-    // malformed token: the payload never reaches the parser.
-    assert_eq!(
-        verify_token("v1.7b7d.00", &key(), NOW),
-        GrantOutcome::Rejected(GRANT_UNVERIFIED)
-    );
-}
-
-#[test]
-fn a_grant_expires_exactly_at_its_expiry() {
-    let grant = grant();
-    assert_eq!(grant.check(grant.expires_at - 1), Ok(()));
-    assert_eq!(grant.check(grant.expires_at), Err(GRANT_EXPIRED));
-    assert_eq!(grant.check(grant.expires_at + 1), Err(GRANT_EXPIRED));
-    let token = grant.sign(&key()).expect("sign");
-    assert_eq!(
-        verify_token(&token, &key(), grant.expires_at),
-        GrantOutcome::Rejected(GRANT_EXPIRED)
-    );
-}
-
-#[test]
-fn a_grant_with_an_empty_field_is_malformed() {
-    for empty in [
-        Grant {
-            principal: " ".to_string(),
-            ..grant()
-        },
-        Grant {
-            request_id: String::new(),
-            ..grant()
-        },
-        Grant {
-            action: String::new(),
-            ..grant()
-        },
-        Grant {
-            repository: String::new(),
-            ..grant()
-        },
-        Grant {
-            resource: String::new(),
-            ..grant()
-        },
-        Grant {
-            revision: Some(String::new()),
-            ..grant()
-        },
-    ] {
-        assert_eq!(empty.check(NOW), Err(GRANT_MALFORMED));
-    }
-}
-
-#[test]
 fn resolve_distinguishes_absent_conflicting_and_verified_grants() {
     let policy = GrantPolicy::new(&key(), vec![merge_protection()]).expect("policy");
-    assert_eq!(policy.resolve(&[], NOW), GrantOutcome::NotSupplied);
-    assert_eq!(policy.resolve(&["", "  "], NOW), GrantOutcome::NotSupplied);
+    assert_eq!(policy.resolve(&[], None, NOW), GrantOutcome::NotSupplied);
+    assert_eq!(
+        policy.resolve(&["", "  "], None, NOW),
+        GrantOutcome::NotSupplied
+    );
     let token = grant().sign(&key()).expect("sign");
     assert_eq!(
-        policy.resolve(&[token.as_str()], NOW),
+        policy.resolve(&[token.as_str()], None, NOW),
         GrantOutcome::Verified(grant())
     );
     assert_eq!(
-        policy.resolve(&[token.as_str(), "v1.00.00"], NOW),
+        policy.resolve(&[token.as_str(), "v1.00.00"], None, NOW),
         GrantOutcome::Rejected(GRANT_CONFLICTING)
     );
     assert_eq!(
-        policy.resolve(&[token.as_str(), token.as_str()], NOW),
+        policy.resolve(&[token.as_str(), token.as_str()], None, NOW),
         GrantOutcome::Verified(grant())
     );
 }
@@ -282,7 +174,7 @@ fn every_changed_scope_field_denies_with_a_stable_reason() {
                 principal: "other-bot".to_string(),
                 ..grant()
             },
-            None,
+            Some(GRANT_PRINCIPAL_REJECTED),
         ),
         (
             Grant {
@@ -330,9 +222,9 @@ fn every_changed_scope_field_denies_with_a_stable_reason() {
     for (issued, want) in cases {
         let scope = RequestScope::from_grant(&call, issued.clone(), NOW);
         match want {
-            // A different principal or request id is a different request, not a
-            // different scope: the grant still covers this call, and the audit
-            // correlation id is what separates the two.
+            // A different request id is a different request, not a different
+            // scope: the grant still covers this call, and the audit correlation
+            // id is what separates the two (see `a_foreign_request_id`).
             None => assert_eq!(protected.authorize(&call, &scope), PolicyDecision::Allow),
             Some(want) => {
                 let before = scope.correlation_id().to_string();
@@ -450,7 +342,7 @@ fn a_key_file_is_trimmed_and_read() {
     let policy = GrantPolicy::load(&path, vec![merge_protection()]).expect("load");
     let token = grant().sign(&key()).expect("sign");
     assert_eq!(
-        policy.resolve(&[token.as_str()], NOW),
+        policy.resolve(&[token.as_str()], None, NOW),
         GrantOutcome::Verified(grant())
     );
     assert_eq!(policy.protected().len(), 1);
@@ -462,4 +354,74 @@ fn a_key_file_is_trimmed_and_read() {
     let error =
         GrantPolicy::load(&dir.path().join("absent.key"), vec![]).expect_err("missing key file");
     assert!(error.to_string().contains("grant_key_file"), "{error}");
+}
+
+#[test]
+fn a_grant_for_another_principal_is_rejected() {
+    let call = merge_call();
+    let protected = merge_protection();
+    // "ci-*" accepts the fixture's "ci-bot".
+    assert_eq!(
+        protected.authorize(&call, &RequestScope::from_grant(&call, grant(), NOW)),
+        PolicyDecision::Allow
+    );
+    // A grant issued to anyone else cannot invoke the tool, whatever else it
+    // names, because the deployment declared which principals it accepts.
+    let foreign = RequestScope::from_grant(
+        &call,
+        Grant {
+            principal: "intern-bot".to_string(),
+            ..grant()
+        },
+        NOW,
+    );
+    assert_eq!(
+        denied_reason(protected.authorize(&call, &foreign)),
+        GRANT_PRINCIPAL_REJECTED
+    );
+    // The default protection accepts any verified principal.
+    let open = protection(
+        "tool: repo.merge_pull_request\naction: merge\nrepository: repository\nresource: number\n",
+    );
+    assert_eq!(open.principal, "*");
+    assert_eq!(open.authorize(&call, &foreign), PolicyDecision::Allow);
+}
+
+#[test]
+fn an_empty_principal_pattern_is_rejected_at_load_time() {
+    let error = protection("tool: t\nprincipal: ' '\nrepository: a\nresource: b\n")
+        .validate()
+        .expect_err("empty principal");
+    assert!(error.contains("principal pattern"), "{error}");
+}
+
+#[test]
+fn a_foreign_request_id_is_a_conflict() {
+    let policy = GrantPolicy::new(&key(), vec![merge_protection()]).expect("policy");
+    let token = grant().sign(&key()).expect("sign");
+    // The asserted id agrees, or nothing is asserted: the grant stands.
+    assert_eq!(
+        policy.resolve(&[token.as_str()], Some("req-1"), NOW),
+        GrantOutcome::Verified(grant())
+    );
+    assert_eq!(
+        policy.resolve(&[token.as_str()], None, NOW),
+        GrantOutcome::Verified(grant())
+    );
+    assert_eq!(
+        policy.resolve(&[token.as_str()], Some(""), NOW),
+        GrantOutcome::Verified(grant())
+    );
+    // A grant belongs to exactly one request: an asserted id that disagrees is
+    // a conflict, and it denies the protected call.
+    assert_eq!(
+        policy.resolve(&[token.as_str()], Some("req-2"), NOW),
+        GrantOutcome::Rejected(GRANT_CONFLICTING)
+    );
+    let scope =
+        RequestScope::from_grant(&merge_call(), grant(), NOW).with_request_id(Some("req-2"));
+    assert_eq!(
+        denied_reason(merge_protection().authorize(&merge_call(), &scope)),
+        GRANT_CONFLICTING
+    );
 }

@@ -320,7 +320,7 @@ mod grant_signing_tests {
         )
         .expect("parse protection");
         let policy = GrantPolicy::load(&path, vec![protection]).expect("policy");
-        match policy.resolve(&[token.as_str()], 1_700_000_000) {
+        match policy.resolve(&[token.as_str()], None, 1_700_000_000) {
             GrantOutcome::Verified(grant) => {
                 assert_eq!(grant.principal, "ci-bot");
                 assert_eq!(grant.repository, "acme/widget");

@@ -189,3 +189,7 @@ fn trim_ascii(raw: &[u8]) -> Vec<u8> {
         .map_or(start, |index| index + 1);
     raw[start..end].to_vec()
 }
+
+#[cfg(test)]
+#[path = "token_tests.rs"]
+mod tests;

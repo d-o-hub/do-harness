@@ -127,6 +127,7 @@ after the approval.
   protected_tools:
     - tool: "repo.merge_pull_request"
       action: "merge"
+      principal: "ci-*"
       repository: "repository"
       resource: "number"
       revision: "sha"
@@ -144,9 +145,17 @@ after the approval.
   produces one.
 - **Decision:** rules are evaluated first, exactly as before. Only an explicit
   `allow` reaches the grant check, which requires the grant's action,
-  repository, resource, approved revision and expiry to match the arguments
-  about to be forwarded. A grant can therefore only narrow permission: a `deny`
-  or `ask` rule, the governance gate, and the audit gate all still apply.
+  principal, repository, resource, approved revision and expiry to match the
+  call about to be forwarded. A grant can therefore only narrow permission: a
+  `deny` or `ask` rule, the governance gate, and the audit gate all still apply.
+- **Principal and request:** the protection's `principal` pattern declares which
+  verified principals may invoke the tool (default `"*"`), so an approval issued
+  to anyone else is `grant principal rejected`. The gateway may also assert the
+  request id in `x-do-harness-request-id`; when it does, it must equal the
+  grant's `request_id`, because a grant belongs to exactly one request and a
+  pair that disagrees is `grant context conflict`. The proxy keeps no grant
+  registry: the signature is the authorization, and these two bindings keep a
+  valid grant tied to the one request it was issued for.
 - **Evidence:** the returned reason is a stable code (`grant missing`,
   `grant malformed`, `grant expired`, `grant context conflict`,
   `grant signature invalid`, `grant scope mismatch: <field>`,

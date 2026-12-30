@@ -14,7 +14,10 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 use super::*;
-use crate::grants::{GRANT_EXPIRED, GRANT_HEADER, GRANT_MISSING, Grant};
+use crate::grants::{
+    GRANT_CONFLICTING, GRANT_EXPIRED, GRANT_HEADER, GRANT_MISSING, GRANT_PRINCIPAL_REJECTED, Grant,
+    REQUEST_ID_HEADER,
+};
 use crate::test_support::{MergeUpstream, spawn_merge_upstream};
 
 /// Shared key the test signs grants with.
@@ -29,6 +32,7 @@ version: 1
 protected_tools:
   - tool: "repo.merge_pull_request"
     action: "merge"
+    principal: "ci-*"
     repository: "repository"
     resource: "number"
     revision: "sha"
@@ -426,3 +430,5 @@ async fn a_protected_deployment_reports_enforcement_on_health() {
     let body: Value = serde_json::from_slice(&bytes).expect("json");
     assert_eq!(body["grants"], json!("enforced"));
 }
+
+mod context;

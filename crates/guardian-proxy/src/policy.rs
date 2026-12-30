@@ -140,6 +140,11 @@ pub struct Fixture {
     /// Trusted context: the grant the orchestrator issued for this request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grant: Option<Grant>,
+    /// Trusted context: the request id the gateway asserted for this request
+    /// (the `x-do-harness-request-id` header). When declared it must equal the
+    /// grant's `request_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
     /// The request to evaluate.
     pub request: McpLikeToolCall,
     /// Expected decision kind: `allow`, `deny`, or `ask`.
@@ -418,16 +423,19 @@ fn evaluate_fixture(policy: &Policy, path: &Path) -> std::result::Result<(), Str
 /// run and a fixture cannot assert an outcome a live request could not reach.
 fn fixture_scope(fixture: &Fixture) -> std::result::Result<RequestScope, String> {
     match &fixture.grant {
-        None => Ok(RequestScope::without_grant(&fixture.request)),
+        // A fixture may still declare the asserted request id without a grant,
+        // which is exactly the case a protected call must fail closed on; it is
+        // inert here because no grant can be contradicted.
+        None => Ok(RequestScope::without_grant(&fixture.request)
+            .with_request_id(fixture.request_id.as_deref())),
         Some(grant) => {
             let now = fixture.now.ok_or_else(|| {
                 "a fixture with a grant must declare the evaluation clock `now`".to_string()
             })?;
-            Ok(RequestScope::from_grant(
-                &fixture.request,
-                grant.clone(),
-                now,
-            ))
+            Ok(
+                RequestScope::from_grant(&fixture.request, grant.clone(), now)
+                    .with_request_id(fixture.request_id.as_deref()),
+            )
         }
     }
 }

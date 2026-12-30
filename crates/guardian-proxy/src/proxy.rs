@@ -5,7 +5,9 @@ use std::path::Path;
 use axum::http::HeaderMap;
 
 use crate::error::{GuardianError, Result};
-use crate::grants::{GRANT_HEADER, GRANT_MALFORMED, GrantPolicy, RequestScope};
+use crate::grants::{
+    GRANT_CONFLICTING, GRANT_HEADER, GRANT_MALFORMED, GrantPolicy, REQUEST_ID_HEADER, RequestScope,
+};
 use crate::policy::{LoadedPolicy, PolicyDecision, load_policy};
 use crate::ssrf::validate_upstream;
 #[cfg(test)]
@@ -190,7 +192,9 @@ impl ProxyMediator {
     /// Resolves the trusted request scope at an explicit clock.
     ///
     /// A header value that is not valid UTF-8 is malformed context, not an
-    /// absent one: it fails closed rather than being skipped.
+    /// absent one: it fails closed rather than being skipped. Two distinct
+    /// values of either trusted header are a conflict, and an asserted request
+    /// id must agree with the grant's.
     #[must_use]
     pub fn request_scope_at(
         &self,
@@ -201,14 +205,19 @@ impl ProxyMediator {
         let Some(grants) = &self.grants else {
             return RequestScope::without_grant(call);
         };
-        let mut values = Vec::new();
-        for value in headers.get_all(GRANT_HEADER) {
-            match value.to_str() {
-                Ok(text) => values.push(text),
-                Err(_) => return RequestScope::rejected(call, GRANT_MALFORMED),
-            }
+        let values = match distinct_headers(headers, GRANT_HEADER) {
+            Ok(values) => values,
+            Err(reason) => return RequestScope::rejected(call, reason),
+        };
+        let request_ids = match distinct_headers(headers, REQUEST_ID_HEADER) {
+            Ok(values) => values,
+            Err(reason) => return RequestScope::rejected(call, reason),
+        };
+        if request_ids.len() > 1 {
+            return RequestScope::rejected(call, GRANT_CONFLICTING);
         }
-        RequestScope::from_outcome(call, grants.resolve(&values, now))
+        let request_id = request_ids.first().copied();
+        RequestScope::from_outcome(call, grants.resolve(&values, request_id, now))
     }
 
     /// Decides whether to allow the call with no trusted request context.
@@ -313,6 +322,26 @@ fn load_grants(config: &ProxyConfig, policy: Option<&LoadedPolicy>) -> Result<Op
         )
     })?;
     GrantPolicy::load(Path::new(path), protected.protected_tools.clone()).map(Some)
+}
+
+/// The distinct non-empty values of every `name` header, in sorted order.
+///
+/// A value that is not valid UTF-8 fails closed with [`GRANT_MALFORMED`]: it is
+/// unusable context, never an absent one.
+fn distinct_headers<'a>(
+    headers: &'a HeaderMap,
+    name: &str,
+) -> std::result::Result<Vec<&'a str>, &'static str> {
+    let mut values = std::collections::BTreeSet::new();
+    for value in headers.get_all(name) {
+        let Ok(text) = value.to_str() else {
+            return Err(GRANT_MALFORMED);
+        };
+        if !text.trim().is_empty() {
+            values.insert(text.trim());
+        }
+    }
+    Ok(values.into_iter().collect())
 }
 
 /// Seconds since the Unix epoch, saturating at the bounds of `i64`.
