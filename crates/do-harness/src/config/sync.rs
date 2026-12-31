@@ -21,31 +21,23 @@ use super::{Config, invalid_config_message, parse_at, rust_default};
 /// The configuration file's name inside a workspace root.
 const FILE: &str = "do-harness.toml";
 
-/// Reads the workspace configuration text; `None` when the optional file is absent.
-///
-/// One read, so every caller of a single command sees one snapshot of the file.
-///
-/// # Errors
-///
-/// Returns an error for any failure other than a missing file, naming the path.
-pub(crate) fn read(root: &Path) -> Result<Option<String>> {
-    let path = root.join(FILE);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => {
-            Err(error).with_context(|| format!("failed to read config file {}", path.display()))
+/// Read and validate a single snapshot, retaining the text for policy provenance.
+/// Only a missing implicit file may select the built-in defaults.
+pub(crate) fn read(root: &Path, explicit: Option<&Path>) -> Result<Option<(Config, String)>> {
+    let default = root.join(FILE);
+    let path = explicit.unwrap_or(&default);
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && explicit.is_none() => {
+            return Ok(None);
         }
-    }
-}
-
-/// Parses configuration text under `root`, naming the file on failure.
-///
-/// # Errors
-///
-/// Returns an error when the text is not valid TOML or fails validation.
-pub(crate) fn parse(root: &Path, text: &str) -> Result<Config> {
-    parse_at(root, text).with_context(|| invalid_config_message(&root.join(FILE)))
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("failed to read config file {}", path.display()));
+        }
+    };
+    let cfg = parse_at(root, &text).with_context(|| invalid_config_message(path))?;
+    Ok(Some((cfg, text)))
 }
 
 /// Loads the workspace configuration without entering a runtime.
@@ -54,10 +46,10 @@ pub(crate) fn parse(root: &Path, text: &str) -> Result<Config> {
 ///
 /// Returns an error when `do-harness.toml` exists but cannot be read or parsed.
 pub fn load_sync(root: &Path) -> Result<Config> {
-    let Some(text) = read(root)? else {
+    let Some((cfg, _)) = read(root, None)? else {
         return Ok(rust_default());
     };
-    parse(root, &text)
+    Ok(cfg)
 }
 
 #[cfg(test)]

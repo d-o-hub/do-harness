@@ -368,7 +368,7 @@ pub(crate) fn parse_at(root: &Path, text: &str) -> Result<Config> {
 mod sync;
 
 pub use sync::load_sync;
-pub(crate) use sync::{parse as parse_sync, read as read_sync};
+pub(crate) use sync::read as read_sync;
 
 /// Loads configuration plus the raw file bytes for policy fingerprinting.
 ///

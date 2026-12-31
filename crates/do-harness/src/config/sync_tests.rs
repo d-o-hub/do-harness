@@ -42,7 +42,7 @@ fn a_directory_named_like_the_file_is_a_reading_error() {
         format!("{error:#}").contains("failed to read config file"),
         "{error:#}"
     );
-    assert!(read(dir.path()).is_err());
+    assert!(read(dir.path(), None).is_err());
 }
 
 /// Malformed text keeps the diagnostic the async loader already gives.
@@ -68,5 +68,5 @@ fn a_valid_file_is_loaded() {
     .unwrap();
     let cfg = load_sync(dir.path()).unwrap();
     assert_eq!(cfg.pr.author_policy.as_str(), "owned-or-external-green");
-    assert!(read(dir.path()).unwrap().is_some());
+    assert!(read(dir.path(), None).unwrap().is_some());
 }
