@@ -73,7 +73,12 @@ pub fn resolve_root(explicit: Option<&Path>) -> Result<PathBuf> {
 /// [`CliError::Verify`] when the verdict cannot be determined; an analysis
 /// error is never reported as "no effect".
 #[allow(clippy::too_many_lines)]
-pub fn run(root: &Path, action: PrAction, dry_run: bool) -> Result<(), CliError> {
+pub fn run(
+    root: &Path,
+    action: PrAction,
+    dry_run: bool,
+    config: Option<&Path>,
+) -> Result<(), CliError> {
     match action {
         PrAction::NoEffect {
             pr,
@@ -163,6 +168,7 @@ pub fn run(root: &Path, action: PrAction, dry_run: bool) -> Result<(), CliError>
         } => super::sweep::run(
             root,
             super::sweep::SweepArgs {
+                config,
                 all,
                 pr,
                 dry_run: dry_run || subcommand_dry_run,

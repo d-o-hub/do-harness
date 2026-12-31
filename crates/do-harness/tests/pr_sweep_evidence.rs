@@ -117,3 +117,63 @@ fn a_policy_tightened_mid_sweep_stops_the_merge_and_writes_nothing() {
         "no branch update, no comment, no merge: {stdout}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn explicit_config_overrides_legacy_root_through_merge_recheck() {
+    let (dir, bin) = setup();
+    let root = dir.path();
+    support::pr_sweep::external_green_pr(root, 2);
+    std::fs::write(root.join("do-harness.toml"), "[harness]\n").unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let file = other.path().join("migrated.toml");
+    std::fs::write(
+        &file,
+        "schema-version = 1\nlanguage = \"rust\"\n[pr]\nauthor_policy = \"owned-or-external-green\"\n",
+    )
+    .unwrap();
+
+    for mode in [&["--dry-run"][..], &["--execute", "--merge"]] {
+        let mut args = vec!["pr", "sweep", "--pr", "2", "--format", "json"];
+        args.extend_from_slice(mode);
+        args.extend(["--config", file.to_str().unwrap()]);
+        let (code, stdout, stderr) = run_sweep(root, &bin, &args);
+        assert_eq!(code, Some(0), "{stderr} {stdout}");
+        let report: Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(report["author_policy"], "owned-or-external-green");
+        if mode.contains(&"--execute") {
+            assert_eq!(report["prs"][0]["outcome"], "merged", "{stdout}");
+        } else {
+            assert_eq!(mutations(root), [] as [String; 0]);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn missing_or_invalid_explicit_config_fails_before_inventory() {
+    let (dir, bin) = setup();
+    let root = dir.path();
+    write_author_policy_config(root, "owned");
+    let file = root.join("override.toml");
+    for contents in [None, Some("[pr]\nauthor_policy = \"typo\"\n")] {
+        if let Some(text) = contents {
+            std::fs::write(&file, text).unwrap();
+        }
+        let (code, _, stderr) = run_sweep(
+            root,
+            &bin,
+            &[
+                "pr",
+                "sweep",
+                "--all",
+                "--dry-run",
+                "--config",
+                file.to_str().unwrap(),
+            ],
+        );
+        assert_eq!(code, Some(2), "{stderr}");
+        assert!(stderr.contains("override.toml"), "{stderr}");
+        assert!(!root.join("gh_calls.txt").exists());
+    }
+}

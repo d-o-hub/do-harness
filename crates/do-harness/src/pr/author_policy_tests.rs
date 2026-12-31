@@ -18,7 +18,7 @@ use super::{
 
 /// The policy-only shape the table below reads best in.
 fn resolve(root: &Path, flag: Option<AuthorPolicy>) -> anyhow::Result<AuthorPolicy> {
-    Ok(resolve_with_source(root, flag)?.policy)
+    Ok(resolve_with_source(root, None, flag)?.policy)
 }
 
 /// The compiled-in default keeps today's behaviour.

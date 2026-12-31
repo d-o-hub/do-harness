@@ -30,7 +30,9 @@ use crate::pr::author_policy::{self, AuthorPolicy};
 /// Arguments for `pr sweep` as parsed by the CLI.
 #[derive(Debug, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)]
-pub struct SweepArgs {
+pub struct SweepArgs<'a> {
+    /// Explicit policy file, independent of the checkout used for Git and state.
+    pub config: Option<&'a Path>,
     /// Sweep all open PRs.
     pub all: bool,
     /// Sweep exactly one PR.
@@ -60,7 +62,7 @@ pub struct SweepArgs {
 /// regression halt. Per-PR blockers are reported in the report, not as
 /// process failures.
 #[allow(clippy::too_many_lines)]
-pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
+pub fn run(root: &Path, args: SweepArgs<'_>) -> Result<(), CliError> {
     if args.all == args.pr.is_some() {
         return Err(CliError::Usage(anyhow::anyhow!(
             "pr sweep requires exactly one target: --all or --pr N"
@@ -85,8 +87,8 @@ pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
     // `gh` call (#519). The source is kept with the rule, because the merge
     // evidence has to name the authority that established it (#891) and the
     // write boundary re-reads that same authority (#880).
-    let author_policy =
-        author_policy::resolve_with_source(root, args.author_policy).map_err(CliError::Usage)?;
+    let author_policy = author_policy::resolve_with_source(root, args.config, args.author_policy)
+        .map_err(CliError::Usage)?;
 
     // LIST: one read-only inventory.
     let entries = if let Some(number) = args.pr {
@@ -107,6 +109,7 @@ pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
     sweep_state.reconcile(root, &open_numbers);
 
     let mut drive_input = machine::DriveInput {
+        config: args.config,
         mode: mode.clone(),
         author_policy,
         wait_seconds: args.wait,
@@ -146,5 +149,5 @@ pub fn run(root: &Path, args: SweepArgs) -> Result<(), CliError> {
 /// Ensures the module is reachable from the crate root.
 #[allow(dead_code)]
 fn _assert_dispatch() {
-    let _ = run as fn(&Path, SweepArgs) -> Result<(), CliError>;
+    let _ = run as fn(&Path, SweepArgs<'_>) -> Result<(), CliError>;
 }

@@ -67,7 +67,7 @@ impl EvidenceScope {
     pub fn merge(root: &Path) -> Result<Self> {
         Ok(Self::from_resolved(
             MERGE_OPERATION,
-            author_policy::resolve_with_source(root, None)?,
+            author_policy::resolve_with_source(root, None, None)?,
         ))
     }
 
@@ -93,14 +93,14 @@ impl EvidenceScope {
     ///
     /// Returns an error when the declaration now exists but cannot be read or
     /// parsed, or when it declares a value the typed configuration rejects.
-    pub fn recheck(self, root: &Path) -> Result<Self> {
+    pub fn recheck(self, root: &Path, config: Option<&Path>) -> Result<Self> {
         let flag = match self.author_policy_source {
             PolicySource::Flag => Some(self.author_policy),
             PolicySource::Repository | PolicySource::Default => None,
         };
         Ok(Self::from_resolved(
             self.operation,
-            author_policy::resolve_with_source(root, flag)?,
+            author_policy::resolve_with_source(root, config, flag)?,
         ))
     }
 

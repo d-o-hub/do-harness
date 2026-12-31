@@ -133,11 +133,15 @@ pub struct Resolved {
 /// returns before the file is read, so a broken declaration cannot block a
 /// deliberately narrow invocation (#519); [`declaration`] is what a diagnostic
 /// calls when it must validate the file anyway.
-pub fn resolve_with_source(root: &Path, flag: Option<AuthorPolicy>) -> Result<Resolved> {
+pub fn resolve_with_source(
+    root: &Path,
+    config: Option<&Path>,
+    flag: Option<AuthorPolicy>,
+) -> Result<Resolved> {
     if let Some(policy) = flag {
         return Ok(Resolved::from_flag(policy));
     }
-    Ok(declaration(root)?.resolved(flag))
+    Ok(declaration_from(root, config)?.resolved(flag))
 }
 
 impl Resolved {
@@ -203,12 +207,15 @@ impl Declaration {
 ///
 /// Returns an error when `do-harness.toml` exists but cannot be read or parsed.
 pub fn declaration(root: &Path) -> Result<Declaration> {
-    let Some(text) = crate::config::read_sync(root)? else {
+    declaration_from(root, None)
+}
+
+fn declaration_from(root: &Path, config: Option<&Path>) -> Result<Declaration> {
+    let Some((cfg, text)) = crate::config::read_sync(root, config)? else {
         return Ok(Declaration::default());
     };
-    let policy = crate::config::parse_sync(root, &text)?.pr.author_policy;
     Ok(Declaration {
-        policy,
+        policy: cfg.pr.author_policy,
         declared: raw_token(&text).is_some(),
     })
 }

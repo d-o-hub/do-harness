@@ -14,7 +14,9 @@ pub(crate) async fn route(
         | Command::Compliance { .. }
         | Command::Completions { .. }
         | Command::Man { .. } => unreachable!("version/compliance/completions/man handled above"),
-        Command::Pr { action } => pr::command::run(root, action, cli.dry_run),
+        Command::Pr { action } => {
+            pr::command::run(root, action, cli.dry_run, cli.config.as_deref())
+        }
         Command::DesignReview { action } => {
             design_review::run(root, action).map_err(CliError::Usage)
         }

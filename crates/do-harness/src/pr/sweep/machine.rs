@@ -31,6 +31,8 @@ use utils::{
 
 /// Everything the machine needs for one drive.
 pub struct DriveInput<'a> {
+    /// Re-read the same policy file at the merge boundary.
+    pub config: Option<&'a Path>,
     /// Mode of the run.
     pub mode: ModeRecord,
     /// Wait bound for CI and post-merge verification.
@@ -318,7 +320,7 @@ fn finish_and_merge(
     // Re-read the eligibility rule from its authority immediately before the
     // write (#880).
     let scope = EvidenceScope::from_resolved(MERGE_OPERATION, input.author_policy);
-    match recheck_scope(root, scope) {
+    match recheck_scope(root, input.config, scope) {
         Recheck::Unchanged => {}
         Recheck::Changed(reason) => {
             ctx.finish_blocked(vec![reason]);
@@ -432,8 +434,8 @@ enum Recheck {
 /// decided that this merge may not happen. The refusal names the rule that was
 /// applied and the one now in force, and its next step is a new run: an earlier
 /// approval is never carried onto a different rule.
-fn recheck_scope(root: &Path, scope: EvidenceScope) -> Recheck {
-    match scope.recheck(root) {
+fn recheck_scope(root: &Path, config: Option<&Path>, scope: EvidenceScope) -> Recheck {
+    match scope.recheck(root, config) {
         Ok(current) if current == scope => Recheck::Unchanged,
         Ok(current) => Recheck::Changed(
             AuthorizationReason::new(
