@@ -117,7 +117,7 @@ pub(crate) fn check_rules(
     findings: &mut Vec<PolicyFinding>,
 ) {
     check_status_checks(policy, detail, findings);
-    check_pull_request(policy, detail, findings);
+    super::reviews::check_pull_request(policy, detail, findings);
     check_code_scanning(policy, detail, findings);
     check_code_quality(policy, detail, findings);
     check_other_rules(policy, detail, findings);
@@ -188,12 +188,22 @@ fn check_status_checks(
     let actual_checks = params
         .and_then(|p| p.get("required_status_checks"))
         .and_then(|v| v.as_array());
+    check_contexts(
+        policy,
+        actual_checks.map_or(&[][..], Vec::as_slice),
+        findings,
+    );
+}
+
+fn check_contexts(
+    policy: &PrMergePolicy,
+    checks: &[serde_json::Value],
+    findings: &mut Vec<PolicyFinding>,
+) {
     let mut actual_contexts = BTreeSet::new();
-    if let Some(checks) = actual_checks {
-        for c in checks {
-            if let Some(ctx) = c.get("context").and_then(|v| v.as_str()) {
-                actual_contexts.insert(ctx.to_owned());
-            }
+    for check in checks {
+        if let Some(ctx) = check.get("context").and_then(serde_json::Value::as_str) {
+            actual_contexts.insert(ctx.to_owned());
         }
     }
 
@@ -207,6 +217,21 @@ fn check_status_checks(
                 actual: "context missing from ruleset".to_owned(),
                 remediation: format!("Add required status check '{}' to ruleset", exp.context),
             });
+        } else {
+            for check in checks.iter().filter(|c| c["context"] == exp.context) {
+                let publisher = check["integration_id"].as_i64();
+                if publisher != exp.integration_id {
+                    findings.push(PolicyFinding {
+                        rule_id: Some(policy.ruleset_id),
+                        rule_type: "required_status_checks".to_owned(),
+                        field: format!("required[{}].integration_id", exp.context),
+                        expected: format!("{:?}", exp.integration_id),
+                        actual: format!("{publisher:?}"),
+                        remediation: "Pin the trusted publisher in GitHub and the overlay"
+                            .to_owned(),
+                    });
+                }
+            }
         }
     }
 
@@ -226,66 +251,6 @@ fn check_status_checks(
                 remediation: format!("Remove obsolete required check '{act}' from ruleset"),
             });
         }
-    }
-}
-
-fn check_pull_request(
-    policy: &PrMergePolicy,
-    detail: &RulesetDetail,
-    findings: &mut Vec<PolicyFinding>,
-) {
-    let rule = detail.rules.iter().find(|r| r.rule_type == "pull_request");
-    let Some(rule) = rule else {
-        findings.push(PolicyFinding {
-            rule_id: Some(policy.ruleset_id),
-            rule_type: "pull_request".to_owned(),
-            field: "rule".to_owned(),
-            expected: "pull_request rule present".to_owned(),
-            actual: "rule missing".to_owned(),
-            remediation: "Add pull_request rule to ruleset".to_owned(),
-        });
-        return;
-    };
-
-    let params = rule.parameters.as_ref();
-    let thread_res = params
-        .and_then(|p| p.get("required_review_thread_resolution"))
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false);
-    if thread_res != policy.pull_request.required_review_thread_resolution {
-        findings.push(PolicyFinding {
-            rule_id: Some(policy.ruleset_id),
-            rule_type: "pull_request".to_owned(),
-            field: "required_review_thread_resolution".to_owned(),
-            expected: policy
-                .pull_request
-                .required_review_thread_resolution
-                .to_string(),
-            actual: thread_res.to_string(),
-            remediation: "Enable required_review_thread_resolution in ruleset".to_owned(),
-        });
-    }
-
-    let approvals = params
-        .and_then(|p| p.get("required_approving_review_count"))
-        .and_then(serde_json::Value::as_u64)
-        .and_then(|v| u32::try_from(v).ok())
-        .unwrap_or(0);
-    if approvals != policy.pull_request.required_approving_review_count {
-        findings.push(PolicyFinding {
-            rule_id: Some(policy.ruleset_id),
-            rule_type: "pull_request".to_owned(),
-            field: "required_approving_review_count".to_owned(),
-            expected: policy
-                .pull_request
-                .required_approving_review_count
-                .to_string(),
-            actual: approvals.to_string(),
-            remediation: format!(
-                "Set required_approving_review_count to {}",
-                policy.pull_request.required_approving_review_count
-            ),
-        });
     }
 }
 
@@ -398,6 +363,24 @@ pub(crate) fn check_branch_rules(
     branch_rules: &[BranchRule],
     findings: &mut Vec<PolicyFinding>,
 ) {
+    for kind in ["pull_request", "required_status_checks"] {
+        if !branch_rules
+            .iter()
+            .any(|r| r.ruleset_id == Some(policy.ruleset_id) && r.rule_type == kind)
+        {
+            findings.push(PolicyFinding {
+                rule_id: Some(policy.ruleset_id),
+                rule_type: kind.to_owned(),
+                field: "applicable_ruleset".to_owned(),
+                expected: format!(
+                    "ruleset {} applies {kind} to the target branch",
+                    policy.ruleset_id
+                ),
+                actual: "rule absent from active branch rules".to_owned(),
+                remediation: "Verify the target branch and ruleset inclusion conditions".to_owned(),
+            });
+        }
+    }
     for rule in branch_rules {
         if rule.ruleset_id != Some(policy.ruleset_id) {
             findings.push(PolicyFinding {

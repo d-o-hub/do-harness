@@ -434,8 +434,11 @@ fn the_resolved_required_set_fills_only_an_undetermined_policy() {
         ok: true,
         revision: None,
         identity: None,
-        rules: None,
-        required: Some(vec!["CI / Required".to_owned()]),
+        approvals: 0,
+        required: Some(vec![crate::pr::rules::RequiredContext {
+            context: "CI / Required".to_owned(),
+            integration_id: None,
+        }]),
         warnings: Vec::new(),
     };
 
@@ -461,7 +464,7 @@ fn an_unreadable_source_leaves_the_required_set_unknown() {
         ok: false,
         revision: None,
         identity: None,
-        rules: None,
+        approvals: 0,
         required: None,
         warnings: Vec::new(),
     };

@@ -164,7 +164,7 @@ fn a_required_context_from_the_named_app_is_satisfied() {
         entry("CI / Required", Some(15368)),
         entry("Codacy Static Code Analysis", Some(56611)),
     ];
-    assert_eq!(rules.gate(&entries), Vec::new());
+    assert_eq!(gate(&rules.required, &entries), Vec::new());
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn a_same_named_check_from_another_app_is_a_mismatch() {
         entry("CI / Required", Some(99999)),
         entry("Codacy Static Code Analysis", Some(56611)),
     ];
-    let violations = rules.gate(&entries);
+    let violations = gate(&rules.required, &entries);
     assert_eq!(violations.len(), 1);
     assert_eq!(violations[0].context, "CI / Required");
     assert_eq!(violations[0].code, codes::REQUIRED_CHECK_APP_MISMATCH);
@@ -192,7 +192,7 @@ fn a_passing_check_alongside_an_impersonated_one_satisfies_the_context() {
     ];
     // One passing run from the right app is enough; the gate is not a
     // "no other app may publish this name" rule.
-    assert_eq!(rules.gate(&entries), Vec::new());
+    assert_eq!(gate(&rules.required, &entries), Vec::new());
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn a_run_without_an_app_id_fails_closed() {
         entry("CI / Required", None),
         entry("Codacy Static Code Analysis", Some(56611)),
     ];
-    let violations = rules.gate(&entries);
+    let violations = gate(&rules.required, &entries);
     assert_eq!(violations.len(), 1);
     assert_eq!(violations[0].code, codes::REQUIRED_CHECK_APP_MISMATCH);
     assert!(violations[0].detail.contains("no app id"));
@@ -212,7 +212,7 @@ fn a_run_without_an_app_id_fails_closed() {
 fn an_absent_required_context_is_a_failure_not_a_pass() {
     let rules = MergeRules::from_payloads(&required_rules(), &repo_all_methods());
     let entries = vec![entry("Codacy Static Code Analysis", Some(56611))];
-    let violations = rules.gate(&entries);
+    let violations = gate(&rules.required, &entries);
     assert_eq!(violations.len(), 1);
     assert_eq!(violations[0].context, "CI / Required");
     assert_eq!(violations[0].code, codes::REQUIRED_CHECK_MISSING);
@@ -224,7 +224,7 @@ fn a_required_context_that_is_present_but_failing_is_reported() {
     let mut failing = entry("CI / Required", Some(15368));
     failing.verdict = crate::pr::checks::Verdict::Fail;
     let entries = vec![failing, entry("Codacy Static Code Analysis", Some(56611))];
-    let violations = rules.gate(&entries);
+    let violations = gate(&rules.required, &entries);
     assert_eq!(violations.len(), 1);
     assert_eq!(violations[0].code, codes::REQUIRED_CHECK_FAILING);
 }
@@ -241,7 +241,7 @@ fn a_ruleset_naming_no_app_matches_on_the_context_alone() {
         &repo_all_methods(),
     );
     let entries = vec![entry("build", Some(99999))];
-    assert_eq!(rules.gate(&entries), Vec::new());
+    assert_eq!(gate(&rules.required, &entries), Vec::new());
 }
 
 #[test]
@@ -285,4 +285,37 @@ fn a_reported_but_empty_repository_set_is_still_a_contradiction() {
     );
     assert_eq!(rules.repository_methods, Some(Vec::new()));
     assert!(rules.merge_method_unavailable());
+}
+
+#[test]
+fn overlapping_review_requirements_keep_the_strictest_minimum_and_bind_constraints() {
+    let mut rules = payload(serde_json::json!([
+        {"type":"pull_request","parameters":{"required_approving_review_count":2}},
+        {"type":"pull_request","parameters":{"required_approving_review_count":1}}
+    ]));
+    let before = MergeRules::from_payloads(&rules, &repo_all_methods());
+    assert_eq!(before.approvals, 2);
+    assert!(!before.review_constraints.requires_approval());
+    rules.extend(payload(serde_json::json!([
+        {"type":"pull_request","parameters":{"require_code_owner_review":true}}
+    ])));
+    let after = MergeRules::from_payloads(&rules, &repo_all_methods());
+    assert!(after.review_constraints.requires_approval());
+    assert_ne!(before.digest, after.digest);
+    rules.reverse();
+    assert_eq!(
+        after,
+        MergeRules::from_payloads(&rules, &repo_all_methods())
+    );
+}
+
+#[test]
+fn malformed_review_and_sensor_references_cannot_become_permissive_defaults() {
+    for invalid in [
+        serde_json::json!({"type":"pull_request","parameters":{"required_approving_review_count":"one"}}),
+        serde_json::json!({"type":"required_status_checks","parameters":{"required_status_checks":[{"integration_id":1}]}}),
+        serde_json::json!({"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"build","integration_id":"unknown"}]}}),
+    ] {
+        assert!(serde_json::from_value::<RawRule>(invalid).is_err());
+    }
 }

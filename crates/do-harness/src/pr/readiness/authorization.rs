@@ -19,6 +19,9 @@ use super::model::{CheckSummary, ConversationSummary, FindingsSummary, MergeStat
 use super::scope::EvidenceScope;
 use crate::pr::ancestry::{AncestryDecision, AncestryProof};
 
+const REVIEW_STEP: &str =
+    "obtain the required GitHub reviews for this head and rerun `do-harness pr ready`";
+
 /// Everything the authorization needs, already collected and classified.
 pub struct SnapshotInputs<'a> {
     /// PR number.
@@ -35,18 +38,8 @@ pub struct SnapshotInputs<'a> {
     pub findings: &'a FindingsSummary,
     /// The operation and CLI eligibility rule this snapshot is evidence for.
     pub scope: &'a EvidenceScope,
-    /// Merge policy revision, or `None` when the policy is absent/drifted.
-    pub policy_revision: Option<String>,
-    /// Digest of the required policy content, or `None` when the policy could
-    /// not decide. Bound into the receipt so a changed required include stops a
-    /// write while an advisory edit does not (#880).
-    pub policy_identity: Option<String>,
-    /// Whether the merge policy matched the server ruleset.
-    pub policy_ok: bool,
-    /// Whether the policy could be evaluated at all.
-    pub policy_known: bool,
-    /// Which source produced the policy decision.
-    pub policy_source: crate::pr::policy_source::PolicySource,
+    /// One policy snapshot for classification, authorization and the receipt.
+    pub policy: &'a crate::pr::policy_source::ResolvedPolicy,
     /// Ways the head's checks fail the derived ruleset.
     pub rule_violations: &'a [crate::pr::rules::RuleViolation],
     /// Ancestry proof, or `None` when it could not be collected.
@@ -146,16 +139,36 @@ pub fn authorize(inputs: &SnapshotInputs<'_>) -> Authorization {
         ));
     }
 
-    if inputs
-        .view
-        .review_decision
-        .as_deref()
-        .is_some_and(|decision| decision == "CHANGES_REQUESTED")
-    {
-        blocked.push(AuthorizationReason::new(
+    match view.review_decision.as_deref() {
+        Some("CHANGES_REQUESTED") => blocked.push(AuthorizationReason::new(
             codes::REVIEW_CHANGES_REQUESTED,
             "a reviewer requested changes",
-        ));
+        )),
+        Some("REVIEW_REQUIRED") => blocked.push(
+            AuthorizationReason::new(
+                codes::REVIEW_REQUIRED,
+                "GitHub requires review before merge",
+            )
+            .with_next_step(REVIEW_STEP),
+        ),
+        Some("APPROVED") => {}
+        _ if inputs.policy.approvals > 0 => {
+            let source = match inputs.policy.source {
+                crate::pr::policy_source::PolicySource::Overlay => "plans/pr-merge-policy.toml",
+                crate::pr::policy_source::PolicySource::Derived => "server branch rules",
+            };
+            unknown.push(
+                AuthorizationReason::new(
+                    codes::APPROVAL_UNAVAILABLE,
+                    format!(
+                        "{source} requires {} approval(s), but GitHub did not confirm APPROVED",
+                        inputs.policy.approvals
+                    ),
+                )
+                .with_next_step(REVIEW_STEP),
+            );
+        }
+        _ => {}
     }
     if !inputs.conversations.unresolved_threads.is_empty() {
         blocked.push(AuthorizationReason::new(
@@ -194,15 +207,23 @@ pub fn authorize(inputs: &SnapshotInputs<'_>) -> Authorization {
         ));
     }
 
-    if !inputs.policy_known {
-        unknown.push(AuthorizationReason::new(
-            codes::POLICY_UNAVAILABLE,
-            "the merge policy could not be evaluated against the server ruleset",
-        ));
-    } else if !inputs.policy_ok {
+    if !inputs.policy.known {
+        unknown.push(
+            AuthorizationReason::new(
+                codes::POLICY_UNAVAILABLE,
+                inputs.policy.warnings.first().map_or(
+                    "the merge policy could not be evaluated against the server ruleset",
+                    String::as_str,
+                ),
+            )
+            .with_next_step(
+                "verify policy access with `do-harness doctor pr-policy` and rerun readiness",
+            ),
+        );
+    } else if !inputs.policy.ok {
         // The message names the source, because "drifts from
         // plans/pr-merge-policy.toml" is wrong when no such file exists.
-        let detail = match inputs.policy_source {
+        let detail = match inputs.policy.source {
             crate::pr::policy_source::PolicySource::Overlay => {
                 "server ruleset drifts from plans/pr-merge-policy.toml"
             }
@@ -210,17 +231,27 @@ pub fn authorize(inputs: &SnapshotInputs<'_>) -> Authorization {
                 "the server ruleset permits no merge method the repository enables"
             }
         };
-        blocked.push(AuthorizationReason::new(codes::POLICY_DRIFT, detail));
+        let message = inputs.policy.warnings.first().map_or_else(
+            || detail.to_owned(),
+            |finding| format!("{detail}: {finding}"),
+        );
+        blocked.push(AuthorizationReason::new(codes::POLICY_DRIFT, message)
+            .with_next_step("run `do-harness doctor pr-policy` and reconcile the rules without weakening host protection"));
     }
 
-    // The derived ruleset's own check gate: a missing context, a failing one,
+    // The mandatory check gate: a missing context, a failing one,
     // or one published by an app it did not name. The last is the
     // impersonation case — the ruleset names an app for a reason.
     for violation in inputs.rule_violations {
-        blocked.push(AuthorizationReason::new(
-            violation.code,
-            format!("{}: {}", violation.context, violation.detail),
-        ));
+        blocked.push(
+            AuthorizationReason::new(
+                violation.code,
+                format!("{}: {}", violation.context, violation.detail),
+            )
+            .with_next_step(
+                "verify the required check and its publisher on this head, then rerun readiness",
+            ),
+        );
     }
 
     if inputs.findings.introduced > 0 || inputs.findings.regressed > 0 {

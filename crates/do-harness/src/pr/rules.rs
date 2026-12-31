@@ -77,6 +77,10 @@ pub struct RequiredContext {
 pub struct MergeRules {
     /// Required status checks, with the app identity that may satisfy each.
     pub required: Vec<RequiredContext>,
+    /// Highest minimum across applicable pull request rules.
+    pub approvals: u64,
+    /// Additional review constraints enforced by the provider.
+    pub review_constraints: ReviewConstraints,
     /// Whether the head must be up to date with the base before merging.
     pub strict_up_to_date: bool,
     /// Merge methods the ruleset permits, in a stable order.
@@ -120,11 +124,62 @@ pub mod codes {
 
 /// Raw rule as returned by `GET /repos/{owner}/{repo}/rules/branches/{base}`.
 #[derive(Debug, Deserialize)]
-pub(crate) struct RawRule {
-    #[serde(rename = "type")]
-    rule_type: String,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub(crate) enum RawRule {
+    RequiredStatusChecks {
+        parameters: CheckParameters,
+    },
+    PullRequest {
+        parameters: ReviewParameters,
+    },
+    RequiredLinearHistory,
+    MergeQueue,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct CheckParameters {
+    required_status_checks: Vec<RequiredContext>,
     #[serde(default)]
-    parameters: Option<serde_json::Value>,
+    strict_required_status_checks_policy: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct ReviewParameters {
+    required_approving_review_count: u64,
+    #[serde(flatten)]
+    constraints: ReviewConstraints,
+    required_review_thread_resolution: bool,
+    allowed_merge_methods: Vec<String>,
+}
+
+/// Independent `GitHub` review constraints, combined across active rulesets.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+#[serde(default)]
+pub struct ReviewConstraints {
+    dismiss_stale_reviews_on_push: bool,
+    require_code_owner_review: bool,
+    require_last_push_approval: bool,
+    require_extra_approval_for_unattributed_changes: bool,
+}
+
+impl ReviewConstraints {
+    fn include(&mut self, other: &Self) {
+        self.dismiss_stale_reviews_on_push |= other.dismiss_stale_reviews_on_push;
+        self.require_code_owner_review |= other.require_code_owner_review;
+        self.require_last_push_approval |= other.require_last_push_approval;
+        self.require_extra_approval_for_unattributed_changes |=
+            other.require_extra_approval_for_unattributed_changes;
+    }
+
+    pub(super) fn requires_approval(&self) -> bool {
+        self.require_code_owner_review
+            || self.require_last_push_approval
+            || self.require_extra_approval_for_unattributed_changes
+    }
 }
 
 /// Repository settings that bound which merge methods can actually be used.
@@ -195,58 +250,30 @@ impl MergeRules {
         let mut methods: Vec<MergeMethod> = Vec::new();
         let mut linear_history = false;
         let mut merge_queue = false;
+        let mut approvals = 0;
+        let mut review_constraints = ReviewConstraints::default();
         let mut thread_resolution = false;
 
         for rule in rules {
-            match rule.rule_type.as_str() {
-                "required_status_checks" => {
-                    let Some(params) = &rule.parameters else {
-                        continue;
-                    };
-                    strict_up_to_date = params
-                        .get("strict_required_status_checks_policy")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false);
-                    if let Some(checks) = params
-                        .get("required_status_checks")
-                        .and_then(serde_json::Value::as_array)
-                    {
-                        for check in checks {
-                            let Some(context) = check.get("context").and_then(|v| v.as_str())
-                            else {
-                                continue;
-                            };
-                            required.push(RequiredContext {
-                                context: context.to_owned(),
-                                integration_id: check
-                                    .get("integration_id")
-                                    .and_then(serde_json::Value::as_u64),
-                            });
-                        }
-                    }
+            match rule {
+                RawRule::RequiredStatusChecks { parameters } => {
+                    strict_up_to_date |= parameters.strict_required_status_checks_policy;
+                    required.extend(parameters.required_status_checks.iter().cloned());
                 }
-                "pull_request" => {
-                    let Some(params) = &rule.parameters else {
-                        continue;
-                    };
-                    thread_resolution = params
-                        .get("required_review_thread_resolution")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false);
-                    if let Some(list) = params
-                        .get("allowed_merge_methods")
-                        .and_then(serde_json::Value::as_array)
-                    {
-                        for name in list.iter().filter_map(serde_json::Value::as_str) {
-                            if let Some(method) = MergeMethod::parse(name) {
-                                methods.push(method);
-                            }
-                        }
-                    }
+                RawRule::PullRequest { parameters } => {
+                    approvals = approvals.max(parameters.required_approving_review_count);
+                    review_constraints.include(&parameters.constraints);
+                    thread_resolution |= parameters.required_review_thread_resolution;
+                    methods.extend(
+                        parameters
+                            .allowed_merge_methods
+                            .iter()
+                            .filter_map(|name| MergeMethod::parse(name)),
+                    );
                 }
-                "required_linear_history" => linear_history = true,
-                "merge_queue" => merge_queue = true,
-                _ => {}
+                RawRule::RequiredLinearHistory => linear_history = true,
+                RawRule::MergeQueue => merge_queue = true,
+                RawRule::Other => {}
             }
         }
 
@@ -275,6 +302,8 @@ impl MergeRules {
             allowed_methods: methods,
             linear_history,
             merge_queue,
+            approvals,
+            review_constraints,
             thread_resolution,
             repository_methods,
             digest: String::new(),
@@ -318,69 +347,72 @@ impl MergeRules {
             && !self.allowed_methods.is_empty()
             && self.usable_methods().is_empty()
     }
+}
 
-    /// Every way the head's checks fail the ruleset, or an empty vector.
-    ///
-    /// Three independent failures, all reported rather than short-circuited so
-    /// one run tells the whole story:
-    ///
-    /// * **presence** — the required context has no check run at all;
-    /// * **verdict** — a run publishes it but is not passing;
-    /// * **identity** — a run publishes it and passes, but from an app the
-    ///   ruleset did not name. A name-only gate lets any app publish
-    ///   `CI / Required` and satisfy it, so this comparison fails closed when
-    ///   the run carries no app id.
-    ///
-    /// A required context the ruleset names no app for is matched on the
-    /// context alone, because that is all the server asked for.
-    #[must_use]
-    pub fn gate(&self, entries: &[super::checks::CheckEntry]) -> Vec<RuleViolation> {
-        let mut violations = Vec::new();
-        for required in &self.required {
-            let matching: Vec<&super::checks::CheckEntry> = entries
-                .iter()
-                .filter(|entry| entry.name == required.context)
-                .collect();
-            if matching.is_empty() {
-                violations.push(RuleViolation {
-                    code: codes::REQUIRED_CHECK_MISSING,
-                    context: required.context.clone(),
-                    detail: "no check run publishes this required context".to_owned(),
-                });
-                continue;
-            }
-            let passing: Vec<&&super::checks::CheckEntry> = matching
-                .iter()
-                .filter(|entry| entry.verdict == super::checks::Verdict::Pass)
-                .collect();
-            if passing.is_empty() {
-                violations.push(RuleViolation {
-                    code: codes::REQUIRED_CHECK_FAILING,
-                    context: required.context.clone(),
-                    detail: "the required context is not passing".to_owned(),
-                });
-                continue;
-            }
-            let Some(expected) = required.integration_id else {
-                continue;
-            };
-            if passing.iter().any(|entry| entry.app_id == Some(expected)) {
-                continue;
-            }
-            let observed = passing.iter().find_map(|entry| entry.app_id);
+/// Every way the head's checks fail the ruleset, or an empty vector.
+///
+/// Three independent failures, all reported rather than short-circuited so
+/// one run tells the whole story:
+///
+/// * **presence** — the required context has no check run at all;
+/// * **verdict** — a run publishes it but is not passing;
+/// * **identity** — a run publishes it and passes, but from an app the
+///   ruleset did not name. A name-only gate lets any app publish
+///   `CI / Required` and satisfy it, so this comparison fails closed when
+///   the run carries no app id.
+///
+/// A required context the ruleset names no app for is matched on the
+/// context alone, because that is all the server asked for.
+#[must_use]
+pub fn gate(
+    required_checks: &[RequiredContext],
+    entries: &[super::checks::CheckEntry],
+) -> Vec<RuleViolation> {
+    let mut violations = Vec::new();
+    for required in required_checks {
+        let matching: Vec<&super::checks::CheckEntry> = entries
+            .iter()
+            .filter(|entry| entry.name == required.context)
+            .collect();
+        if matching.is_empty() {
             violations.push(RuleViolation {
-                code: codes::REQUIRED_CHECK_APP_MISMATCH,
+                code: codes::REQUIRED_CHECK_MISSING,
                 context: required.context.clone(),
-                detail: match observed {
-                    Some(id) => format!(
-                        "a passing run publishes this context from app {id}, not {expected}"
-                    ),
-                    None => "the passing run publishes this context with no app id".to_owned(),
-                },
+                detail: "no check run publishes this required context".to_owned(),
             });
+            continue;
         }
-        violations
+        let passing: Vec<&&super::checks::CheckEntry> = matching
+            .iter()
+            .filter(|entry| entry.verdict == super::checks::Verdict::Pass)
+            .collect();
+        if passing.is_empty() {
+            violations.push(RuleViolation {
+                code: codes::REQUIRED_CHECK_FAILING,
+                context: required.context.clone(),
+                detail: "the required context is not passing".to_owned(),
+            });
+            continue;
+        }
+        let Some(expected) = required.integration_id else {
+            continue;
+        };
+        if passing.iter().any(|entry| entry.app_id == Some(expected)) {
+            continue;
+        }
+        let observed = passing.iter().find_map(|entry| entry.app_id);
+        violations.push(RuleViolation {
+            code: codes::REQUIRED_CHECK_APP_MISMATCH,
+            context: required.context.clone(),
+            detail: match observed {
+                Some(id) => {
+                    format!("a passing run publishes this context from app {id}, not {expected}")
+                }
+                None => "the passing run publishes this context with no app id".to_owned(),
+            },
+        });
     }
+    violations
 }
 
 /// Canonical digest over the normalised rules.
@@ -405,6 +437,22 @@ fn canonical_digest(rules: &MergeRules) -> String {
     hasher.update(format!("methods={}\n", methods.join(",")).as_bytes());
     hasher.update(format!("linear={}\n", rules.linear_history).as_bytes());
     hasher.update(format!("queue={}\n", rules.merge_queue).as_bytes());
+    let review = &rules.review_constraints;
+    if review != &ReviewConstraints::default() {
+        hasher.update(
+            format!(
+                "owner={} last_push={} extra={} dismiss={}\n",
+                review.require_code_owner_review,
+                review.require_last_push_approval,
+                review.require_extra_approval_for_unattributed_changes,
+                review.dismiss_stale_reviews_on_push
+            )
+            .as_bytes(),
+        );
+    }
+    if rules.approvals > 0 {
+        hasher.update(format!("approvals={}\n", rules.approvals).as_bytes());
+    }
     hasher.update(format!("threads={}\n", rules.thread_resolution).as_bytes());
     format!("sha256:{}", hex::encode(hasher.finalize()))
 }

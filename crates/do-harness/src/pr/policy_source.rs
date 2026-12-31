@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 
 use super::policy::POLICY_ABSENT_HINT;
 use super::policy::{self, PolicyDecision};
-use super::rules::MergeRules;
+use super::rules::{MergeRules, RequiredContext};
 
 /// Which source produced the decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -57,15 +57,15 @@ pub struct ResolvedPolicy {
     /// document — leaves it valid (#880). It identifies policy content and can
     /// never grant authority.
     pub identity: Option<String>,
-    /// The derived rules, when the derived source decided.
-    pub rules: Option<MergeRules>,
+    /// Minimum number of approvals enforced by the host.
+    pub approvals: u64,
     /// Required check contexts from the deciding source, or `None` when the
     /// source could not be read.
     ///
     /// This is what makes a non-required skip a *skip* rather than a failure.
     /// `None` is not "nothing is required" — it is "unknown", and the CI
     /// classifier refuses to wave a skip through on it.
-    pub required: Option<Vec<String>>,
+    pub required: Option<Vec<RequiredContext>>,
     /// Non-fatal observations worth surfacing (for example a ruleset that
     /// requires no checks at all).
     pub warnings: Vec<String>,
@@ -79,54 +79,58 @@ impl ResolvedPolicy {
             ok: false,
             revision: None,
             identity: None,
-            rules: None,
+            approvals: 0,
             required: None,
             warnings: Vec::new(),
         }
     }
 }
 
-/// What the overlay decides with, read from one snapshot of the file.
-struct OverlaySummary {
-    required: Vec<String>,
-    identity: String,
-}
-
-impl OverlaySummary {
-    /// Hashes the typed policy, in a stable field order.
-    ///
-    /// Serializing the parsed value means comments, whitespace and key order in
-    /// the file cannot move the digest, while every field the typed
-    /// configuration accepts — required contexts with their pinned app ids
-    /// included — does. `#[serde(deny_unknown_fields)]` on the type turns a
-    /// misspelled key into a parse error instead of a silently wider policy,
-    /// so this covers everything the overlay can require.
-    fn from_text(text: &str) -> Option<Self> {
-        let policy: policy::PrMergePolicy = toml::from_slice(text.as_bytes()).ok()?;
-        let canonical = serde_json::to_string(&policy).ok()?;
-        let identity = hex::encode(Sha256::digest(canonical.as_bytes()));
-        Some(Self {
-            required: policy
-                .required_status_checks
-                .required
-                .iter()
-                .map(|item| item.context.clone())
-                .collect(),
-            identity,
+fn resolve_overlay(root: &Path, base: &str, bytes: &[u8]) -> anyhow::Result<ResolvedPolicy> {
+    let declaration: policy::PrMergePolicy = toml::from_slice(bytes)?;
+    let revision = hex::encode(Sha256::digest(bytes));
+    let report = policy::evaluate_snapshot(root, &declaration, revision, base)?;
+    let known = report.decision != PolicyDecision::Unknown;
+    let identity = hex::encode(Sha256::digest(serde_json::to_vec(&declaration)?));
+    let review = &declaration.pull_request;
+    let specific = review.require_code_owner_review
+        || review.require_last_push_approval
+        || review.require_extra_approval_for_unattributed_changes;
+    let required = declaration
+        .required_status_checks
+        .required
+        .into_iter()
+        .map(|item| {
+            Ok(RequiredContext {
+                context: item.context,
+                integration_id: item.integration_id.map(u64::try_from).transpose()?,
+            })
         })
-    }
-}
-
-/// The required contexts and content digest the overlay declares, when it can
-/// be read.
-///
-/// Separate from [`policy::evaluate`] because that function answers "does the
-/// server still match this file", which is a different question from "which
-/// contexts does this file require". A file that exists but cannot be parsed has
-/// no answer, hence the `Option`.
-fn overlay_summary(root: &Path) -> Option<OverlaySummary> {
-    let text = std::fs::read_to_string(root.join(policy::POLICY_PATH)).ok()?;
-    OverlaySummary::from_text(&text)
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let warnings = report
+        .findings
+        .iter()
+        .map(|finding| {
+            format!(
+                "{}: {} expects {}, server reports {}. {}",
+                policy::POLICY_PATH,
+                finding.field,
+                finding.expected,
+                finding.actual,
+                finding.remediation
+            )
+        })
+        .collect();
+    Ok(ResolvedPolicy {
+        source: PolicySource::Overlay,
+        known,
+        ok: report.decision == PolicyDecision::Pass,
+        revision: report.policy_sha256,
+        identity: known.then_some(identity),
+        approvals: u64::from(review.required_approving_review_count).max(u64::from(specific)),
+        required: known.then_some(required),
+        warnings,
+    })
 }
 
 /// Decides from the overlay when it exists, and from the server otherwise.
@@ -137,48 +141,17 @@ fn overlay_summary(root: &Path) -> Option<OverlaySummary> {
 /// case. API failures are reported inside [`ResolvedPolicy`] as `known = false`
 /// so the caller keeps its existing fail-closed verdict.
 pub fn resolve(root: &Path, base: &str) -> ResolvedPolicy {
-    if root.join(policy::POLICY_PATH).exists() {
-        // Overlay present: today's behaviour, unchanged, drift gate included.
-        return match policy::evaluate(root) {
-            Ok(report) => {
-                // The overlay's own required list is the decision when it has
-                // one; a drift/unknown decision means the file and the server
-                // disagree, so the required set is not established either.
-                let known = report.decision != PolicyDecision::Unknown;
-                let summary = if known {
-                    overlay_summary(root).unwrap_or_else(|| OverlaySummary {
-                        required: Vec::new(),
-                        identity: String::new(),
-                    })
-                } else {
-                    OverlaySummary {
-                        required: Vec::new(),
-                        identity: String::new(),
-                    }
-                };
-                ResolvedPolicy {
-                    source: PolicySource::Overlay,
-                    known,
-                    ok: report.decision == PolicyDecision::Pass,
-                    revision: report.policy_sha256,
-                    identity: known.then_some(summary.identity),
-                    rules: None,
-                    required: known.then_some(summary.required),
-                    warnings: Vec::new(),
-                }
-            }
-            Err(err) => {
-                // Carry the reason instead of dropping it: an overlay that
-                // exists but cannot be evaluated is `policy_unavailable`, and a
-                // report that says only "unavailable" leaves the reader with no
-                // way to tell a permission problem from a malformed file.
-                let mut resolved = ResolvedPolicy::unavailable();
-                resolved
-                    .warnings
-                    .push(format!("the merge policy could not be evaluated: {err:#}"));
-                resolved
-            }
-        };
+    let overlay = match std::fs::read(root.join(policy::POLICY_PATH)) {
+        Ok(bytes) => Some(resolve_overlay(root, base, &bytes)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => Some(Err(err.into())),
+    };
+    if let Some(result) = overlay {
+        return result.unwrap_or_else(|err| ResolvedPolicy {
+            source: PolicySource::Overlay,
+            warnings: vec![format!("cannot evaluate {}: {err:#}", policy::POLICY_PATH)],
+            ..ResolvedPolicy::unavailable()
+        });
     }
 
     match MergeRules::load(root, base) {
@@ -200,8 +173,10 @@ pub fn resolve(root: &Path, base: &str) -> ResolvedPolicy {
                 ok: !rules.merge_method_unavailable(),
                 revision: Some(rules.digest.clone()),
                 identity: Some(rules.digest.clone()),
-                required: Some(rules.required.iter().map(|c| c.context.clone()).collect()),
-                rules: Some(rules),
+                required: Some(rules.required),
+                approvals: rules
+                    .approvals
+                    .max(u64::from(rules.review_constraints.requires_approval())),
                 warnings,
             }
         }

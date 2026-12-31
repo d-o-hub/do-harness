@@ -169,31 +169,25 @@ pub fn evaluate_with_receipt(
         }
 
         // 3. Checks, 4. conversations, 5. findings
+        let resolved_policy = policy_source::resolve(root, &view.base_ref_name);
         let checks = evaluate_checks(
             root,
             number,
             &view.head_ref_oid,
             conflicts,
-            &view.base_ref_name,
+            &resolved_policy,
             &mut blockers,
         )?;
         let (conversations, codecov) =
             evaluate_conversations(root, number, &view, &checks, &mut blockers)?;
         let findings = evaluate_findings_block(root, &view, &mut blockers);
 
-        // 6. Server policy and ancestry proof
-        let resolved_policy = policy_source::resolve(root, &view.base_ref_name);
+        // 6. Enforce pinned publishers even when local check settings omit them.
         let policy_warnings = resolved_policy.warnings.clone();
-        let (policy_known, policy_ok, policy_revision) = (
-            resolved_policy.known,
-            resolved_policy.ok,
-            resolved_policy.revision.clone(),
+        let rule_violations = crate::pr::rules::gate(
+            resolved_policy.required.as_deref().unwrap_or_default(),
+            &checks.entries,
         );
-        let policy_identity = resolved_policy.identity.clone();
-        let rule_violations = match &resolved_policy.rules {
-            Some(rules) => rules.gate(checks.entries.as_slice()),
-            None => Vec::new(),
-        };
         let ancestry_proof = ancestry::compare(root, &view.base_ref_oid, &view.head_ref_oid).ok();
 
         // 7. Re-read the mutable refs: a snapshot that moved is not a snapshot.
@@ -201,11 +195,20 @@ pub fn evaluate_with_receipt(
             .context("failed to recheck PR state after metadata collection")?;
         let moved = recheck.head_ref_oid != view.head_ref_oid
             || recheck.base_ref_oid != view.base_ref_oid
+            || recheck.review_decision != view.review_decision
+            || recheck.base_ref_name != view.base_ref_name
+            || recheck.head_ref_name != view.head_ref_name
+            || recheck.url != view.url
+            || recheck.auto_merge_request != view.auto_merge_request
             || recheck.state != view.state
             || recheck.is_draft != view.is_draft
             || recheck.merge_state_status != view.merge_state_status
             || recheck.mergeable != view.mergeable
-            || recheck.labels.len() != view.labels.len();
+            || recheck
+                .labels
+                .iter()
+                .map(|l| &l.name)
+                .ne(view.labels.iter().map(|l| &l.name));
         if moved {
             let message = format!(
                 "PR state moved during inspection (head {} -> {}, base {} -> {})",
@@ -244,11 +247,7 @@ pub fn evaluate_with_receipt(
             conversations: &conversations,
             findings: &findings,
             scope,
-            policy_revision,
-            policy_identity,
-            policy_ok,
-            policy_known,
-            policy_source: resolved_policy.source,
+            policy: &resolved_policy,
             rule_violations: &rule_violations,
             ancestry: ancestry_proof.as_ref(),
             now_unix,
