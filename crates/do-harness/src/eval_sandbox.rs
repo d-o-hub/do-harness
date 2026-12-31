@@ -110,6 +110,18 @@ impl Sandbox {
         name: &str,
         inputs: &InputPolicy,
     ) -> Result<Sandbox> {
+        Self::for_subject(real_root, skill_dir, skill_dir, name, inputs)
+    }
+
+    /// Keep declared and derived inputs on the controller revision while
+    /// substituting only the guidance under test.
+    pub(super) fn for_subject(
+        real_root: &Path,
+        skill_dir: &Path,
+        subject: &Path,
+        name: &str,
+        inputs: &InputPolicy,
+    ) -> Result<Sandbox> {
         let dir = tempfile::tempdir().context("failed to create eval sandbox")?;
         let root = dir.path().to_path_buf();
         let skills_root = root.join(".agents").join("skills");
@@ -131,9 +143,9 @@ impl Sandbox {
             }
         }
         if is_root_skill(real_root, skill_dir) {
-            copy_guidance(skill_dir, &dest_skill)?;
+            copy_guidance(subject, &dest_skill)?;
         } else {
-            copy_dir_without(skill_dir, &dest_skill, &GRADER_PRIVATE)?;
+            copy_dir_without(subject, &dest_skill, &GRADER_PRIVATE)?;
         }
         Ok(Sandbox { _dir: dir, root })
     }

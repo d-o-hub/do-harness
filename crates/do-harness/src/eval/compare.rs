@@ -30,7 +30,7 @@ use anyhow::Result;
 
 use crate::report::Format;
 
-use self::execute::{CaseReading, Execution, FixtureError, execute_skill};
+use self::execute::{CaseReading, Execution, FixtureError, inspect_skill, measure};
 use self::report::{
     CaseTransition, CompareReport, PairVerdict, Revision, SkillComparison, print_report,
 };
@@ -125,7 +125,20 @@ async fn compare_snapshots(
     skill: Option<&str>,
 ) -> Result<CompareReport> {
     let base_skills = resolve_skills_lenient(base.path, root_selection, skill)?;
-    let head_skills = resolve_skills_lenient(head.path, root_selection, skill)?;
+    // A directory alias belongs to the base checkout. Follow its logical
+    // identity even if head renames the directory or reuses the old alias.
+    if skill.is_some() && base_skills.len() > 1 {
+        return Err(usage_error(
+            "ambiguous --skill: directory and identity select different skills".into(),
+        ));
+    }
+    let identity = skill
+        .and_then(|_| base_skills.first())
+        .map(|s| s.name.as_str());
+    let mut head_skills = resolve_skills_lenient(head.path, root_selection, identity.or(skill))?;
+    if let Some(name) = identity {
+        head_skills.retain(|candidate| candidate.name == name);
+    }
 
     if base_skills.is_empty() && head_skills.is_empty() {
         return Err(usage_error(format!(
@@ -139,6 +152,7 @@ async fn compare_snapshots(
     let mut report = CompareReport {
         schema: COMPARE_SCHEMA,
         status: "compared",
+        verdict: "pass",
         executor: EXECUTOR,
         arm: ARM,
         base: Revision {
@@ -169,6 +183,7 @@ async fn compare_snapshots(
                 origin: base_skill.origin.as_str(),
                 head_origin: None,
                 paired: false,
+                evidence: None,
                 base_case_set_sha256: None,
                 head_case_set_sha256: None,
                 frozen_case_set: false,
@@ -192,6 +207,19 @@ async fn compare_snapshots(
     if !report.inconclusive_reasons.is_empty() {
         report.status = "inconclusive";
     }
+    report.verdict = if report.regressions() > 0 {
+        "regression"
+    } else if !report.inconclusive_reasons.is_empty() || report.transitions.is_empty() {
+        "inconclusive"
+    } else if report
+        .transitions
+        .iter()
+        .any(|t| t.verdict == PairVerdict::UnchangedFailure)
+    {
+        "unchanged_failure"
+    } else {
+        "pass"
+    };
     Ok(report)
 }
 
@@ -203,8 +231,8 @@ async fn pair_skill(
     head: &Snapshot<'_>,
     head_skill: &ResolvedSkill,
 ) -> Result<()> {
-    let base_exec = executed(base, base_skill).await?;
-    let head_exec = executed(head, head_skill).await?;
+    let mut base_exec = inspected(base, base_skill).await?;
+    let mut head_exec = inspected(head, head_skill).await?;
     for (snapshot, execution) in [(base, &base_exec), (head, &head_exec)] {
         if execution.problem == Some(FixtureError::Absent) {
             report.inconclusive_reasons.push(format!(
@@ -220,8 +248,8 @@ async fn pair_skill(
         && base_exec.walkthrough_sha == head_exec.walkthrough_sha;
     if !frozen_case_set {
         report.inconclusive_reasons.push(format!(
-            "skill '{}' ran a different case set or walkthrough at {} and {}: scores from \
-             different graders are not comparable",
+            "skill '{}' declares a different case set or walkthrough at {} and {}: \
+             only base expectations are eligible",
             base_skill.name,
             base.short(),
             head.short()
@@ -235,6 +263,19 @@ async fn pair_skill(
             base_skill.origin.as_str(),
             head_skill.origin.as_str()
         ));
+    }
+
+    let measurable = base_skill.origin == head_skill.origin
+        && base_exec.problem.is_none()
+        && head_exec.problem.is_none();
+    if measurable && !frozen_case_set && base_exec.subject_sha == head_exec.subject_sha {
+        report.inconclusive_reasons.push(format!(
+            "skill '{}': grader changed with unchanged guidance; missing retained trial evidence (executor status and assertion inputs) for replay",
+            base_skill.name
+        ));
+    } else if measurable {
+        measure(base.path, base_skill, base_skill, &mut base_exec).await?;
+        measure(base.path, base_skill, head_skill, &mut head_exec).await?;
     }
 
     let transitions = pair_cases(report, &base_exec, &head_exec, base_skill, head_skill);
@@ -260,6 +301,14 @@ async fn pair_skill(
         origin: base_skill.origin.as_str(),
         head_origin: Some(head_skill.origin.as_str()),
         paired: true,
+        evidence: Some(report::Evidence {
+            base_subject_sha256: base_exec.subject_sha,
+            head_subject_sha256: head_exec.subject_sha,
+            base_walkthrough_sha256: base_exec.walkthrough_sha,
+            head_walkthrough_sha256: head_exec.walkthrough_sha,
+            base_attempts: base_exec.attempts,
+            head_attempts: head_exec.attempts,
+        }),
         base_case_set_sha256: Some(base_exec.case_set_sha.clone()),
         head_case_set_sha256: Some(head_exec.case_set_sha.clone()),
         frozen_case_set,
@@ -269,13 +318,13 @@ async fn pair_skill(
     Ok(())
 }
 
-/// Executes a skill in one revision, refusing a fixture that cannot be run.
+/// Inspect the declared fixture without invoking revision code.
 ///
 /// A fixture that does not parse, declares duplicate case ids or fails the
 /// structure gate makes the revision unmeasurable, so the comparison fails with
 /// that reason instead of publishing a partial verdict.
-async fn executed(snapshot: &Snapshot<'_>, skill: &ResolvedSkill) -> Result<Execution> {
-    let execution = execute_skill(snapshot.path, skill).await?;
+async fn inspected(snapshot: &Snapshot<'_>, skill: &ResolvedSkill) -> Result<Execution> {
+    let execution = inspect_skill(skill).await?;
     match &execution.problem {
         Some(FixtureError::Invalid(reason)) => Err(usage_error(format!(
             "cannot compare skill '{}' at {}: {reason}",

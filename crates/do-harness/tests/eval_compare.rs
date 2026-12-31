@@ -600,3 +600,6 @@ fn compare_without_root_skill_is_actionable() {
     );
     assert!(stderr.contains("SKILL.md"), "{stderr}");
 }
+
+#[path = "eval_compare/frozen.rs"]
+mod frozen;

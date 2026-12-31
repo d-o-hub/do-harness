@@ -96,6 +96,18 @@ pub(super) async fn check_skill_trials(
     gate_script: &Path,
     trials: usize,
 ) -> Result<(SkillReport, TrialCounts)> {
+    check_subject_trials(real_root, entry, entry, name, gate_script, trials).await
+}
+
+/// Run the controller's fixture with a separately selected subject payload.
+pub(super) async fn check_subject_trials(
+    real_root: &Path,
+    entry: &Path,
+    subject: &Path,
+    name: &str,
+    gate_script: &Path,
+    trials: usize,
+) -> Result<(SkillReport, TrialCounts)> {
     let requested = trials.max(1);
     let mut counts = TrialCounts::new(requested);
 
@@ -131,7 +143,7 @@ pub(super) async fn check_skill_trials(
 
     for trial in 1..=requested {
         counts.attempted += 1;
-        let sandbox = Sandbox::for_skill(real_root, entry, name, &inputs)?;
+        let sandbox = Sandbox::for_subject(real_root, entry, subject, name, &inputs)?;
         let root = sandbox.root().to_path_buf();
 
         let started = Instant::now();
@@ -154,7 +166,7 @@ pub(super) async fn check_skill_trials(
     }
 
     let warnings = fixture_diagnostics(&suite, AgentMode::Deterministic);
-    let mut report = report_from_outcome(name, &structure, pooled, skill_words(entry), warnings);
+    let mut report = report_from_outcome(name, &structure, pooled, skill_words(subject), warnings);
     report.lift = None;
     report.trials = counts;
     report.fixture_inputs = Some(FixtureInputs::new(suite.fixture_version, &inputs));
