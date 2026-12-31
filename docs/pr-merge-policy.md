@@ -314,13 +314,43 @@ the required policy content, and the eligibility rule it resolved from the
 repository declaration. It verifies that a supplied receipt still describes that
 same snapshot, policy, and operation.
 
-The CLI does not, and cannot, verify that a human approved the merge, that
-branch protection is enabled, or that the required check suite is honest:
-`reviewDecision`, required reviewers, and branch protection are the host's
-authority, and they are recorded as separate fields. A permissive
-`[pr] author_policy` therefore grants nothing on the host, and an approval on the
-host never widens what this tool may merge. Set both; neither substitutes for
-the other. The drill for an adopter is the same one the repository runs on
-itself: require `pr-required`, resolve every thread, keep `bypass_actors` empty,
-and let `do-harness doctor pr-policy` prove the server still matches the
-declared policy.
+GitHub decides whether a review counts. The CLI reads its aggregate
+`reviewDecision` twice per snapshot and repeats collection before merging.
+`REVIEW_REQUIRED` blocks even an eligible author on a clean head. With a
+positive approval minimum, only `APPROVED` satisfies the gate. Missing evidence
+returns `approval_unavailable` and no receipt. A zero minimum still permits
+solo-maintainer workflows. The CLI cannot independently identify the human
+behind an account or establish whether a check suite is honest.
+
+The overlay and the active ruleset must agree. For example, if one requires
+two approvals and the other requires one, `policy_drift` reports both counts.
+Reconcile them at the stricter minimum after independent review. Without an
+overlay, the highest applicable server minimum wins. Both paths check required
+contexts against the publishing app. A local skip list cannot supply missing
+evidence. The head precondition protects the commit during the final request.
+GitHub must enforce any review or ruleset change after the last read.
+
+### Downstream example
+
+Consider a Standard adopter updating a pinned shared skill as described in
+[template issue #1238](https://github.com/d-o-hub/github-template-ai-agents/issues/1238).
+Compare the old pin, the local copy and the proposed update, preserving local
+commands, `AGENTS.md` and policy. The shared skill may suggest
+`--author-policy owned-or-external-green`. That flag can make an external PR
+eligible for automation. It cannot provide the one maintainer review required
+by the adopter's protected branch.
+
+Require that review in GitHub, protect the policy files with code owners,
+dismiss stale approvals on push and disable bypass. If using the overlay, match
+the server settings there and run `do-harness doctor pr-policy` from a trusted
+checkout. Use `pr explain` for offline eligibility and `pr ready <PR>` for live
+evidence. A proposed change to policy must pass the existing host rules.
+Markdown roles and local `required_reviewers` names cannot authenticate a
+reviewer. A nonempty local list is unsupported and blocks the merge.
+
+| Operation | Executor and intent | Approval authority |
+| --- | --- | --- |
+| Branch update | Sweep with update enabled and the expected head | GitHub branch permissions and protections |
+| Merge | Sweep with `--execute --merge`, eligible author and fresh receipt | GitHub required reviews and protected checks |
+| Release | Release workflow with the verified candidate SHA | Host permissions and configured environment reviewers |
+| Policy edit | Contributor proposes a PR under the existing rules | Existing protected branch and required code owners. The CLI cannot enforce independent review on an unprotected branch |

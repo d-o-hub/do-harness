@@ -28,6 +28,10 @@ pub mod codes {
     pub const CHECKS_PENDING: &str = "checks_pending";
     /// A check's state could not be classified.
     pub const CHECKS_UNKNOWN: &str = "checks_unknown";
+    /// The provider explicitly requires review.
+    pub const REVIEW_REQUIRED: &str = "review_required";
+    /// Mandatory approval could not be established.
+    pub const APPROVAL_UNAVAILABLE: &str = "approval_unavailable";
     /// Reviews request changes.
     pub const REVIEW_CHANGES_REQUESTED: &str = "review_changes_requested";
     /// A review thread is unresolved, including outdated ones.

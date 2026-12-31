@@ -18,8 +18,7 @@ use super::gh::{CheckRun, CommitStatus};
 
 #[path = "checks_eval.rs"]
 mod eval;
-#[allow(unused_imports)]
-pub use eval::evaluate_for_head_with_base;
+pub use eval::evaluate_with_policy;
 pub use eval::{evaluate_for_head, run};
 
 /// How many times a moving head is re-read before the snapshot is declared

@@ -317,20 +317,7 @@ fn finish_and_merge(
         ctx.audit.outcome = Some("deferred".to_owned());
         return Ok(());
     }
-    // Re-read the eligibility rule from its authority immediately before the
-    // write (#880).
     let scope = EvidenceScope::from_resolved(MERGE_OPERATION, input.author_policy);
-    match recheck_scope(root, input.config, scope) {
-        Recheck::Unchanged => {}
-        Recheck::Changed(reason) => {
-            ctx.finish_blocked(vec![reason]);
-            return Ok(());
-        }
-        Recheck::Unreadable(detail) => {
-            ctx.finish_unknown(crate::pr::readiness::codes::POLICY_UNAVAILABLE, &detail);
-            return Ok(());
-        }
-    }
     let receipt_path = receipt_path(input.state_path, number);
     let receipt =
         serde_json::to_string_pretty(&snapshot).context("serialize readiness snapshot")?;
@@ -358,6 +345,18 @@ fn finish_and_merge(
     }
     let head_sha = final_snapshot.head_ref_oid.clone();
 
+    // Re-read eligibility after the final network calls (#880).
+    match recheck_scope(root, input.config, scope) {
+        Recheck::Unchanged => {}
+        Recheck::Changed(reason) => {
+            ctx.finish_blocked(vec![reason]);
+            return Ok(());
+        }
+        Recheck::Unreadable(detail) => {
+            ctx.finish_unknown(crate::pr::readiness::codes::POLICY_UNAVAILABLE, &detail);
+            return Ok(());
+        }
+    }
     // DIRECT_MERGE: the single pinned command.
     let merge_sha = match gh::merge(root, number, &head_sha) {
         Ok(()) => merge_commit_after(root, number),

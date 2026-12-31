@@ -12,6 +12,7 @@ use crate::report::Format;
 
 pub mod check;
 pub mod model;
+mod reviews;
 
 #[allow(unused_imports)]
 pub use model::{
@@ -94,6 +95,17 @@ pub fn evaluate(root: &Path) -> Result<PrPolicyReport> {
         }
     };
 
+    evaluate_snapshot(root, &policy, policy_sha256, "main")
+}
+
+/// Compare the exact declaration used for check classification and authorization.
+#[allow(clippy::unnecessary_wraps)]
+pub(super) fn evaluate_snapshot(
+    root: &Path,
+    policy: &PrMergePolicy,
+    policy_sha256: String,
+    base: &str,
+) -> Result<PrPolicyReport> {
     let rulesets: Vec<RulesetSummary> = match crate::gh::json(
         root,
         &["api", "repos/{owner}/{repo}/rulesets"],
@@ -155,7 +167,10 @@ pub fn evaluate(root: &Path) -> Result<PrPolicyReport> {
 
     let branch_rules: Vec<BranchRule> = match crate::gh::json(
         root,
-        &["api", "repos/{owner}/{repo}/rules/branches/main"],
+        &[
+            "api",
+            &format!("repos/{{owner}}/{{repo}}/rules/branches/{base}"),
+        ],
         "api branch rules",
     ) {
         Ok(rules) => rules,
@@ -167,7 +182,7 @@ pub fn evaluate(root: &Path) -> Result<PrPolicyReport> {
                     rule_id: Some(policy.ruleset_id),
                     rule_type: "branch_rules".to_owned(),
                     field: "api".to_owned(),
-                    expected: "accessible branch rules for main".to_owned(),
+                    expected: format!("accessible branch rules for {base}"),
                     actual: format!("{err:#}"),
                     remediation: "Verify branch protection and ruleset query access".to_owned(),
                 },
@@ -176,11 +191,11 @@ pub fn evaluate(root: &Path) -> Result<PrPolicyReport> {
     };
 
     let mut findings = Vec::new();
-    check_metadata(&policy, &detail, &mut findings);
-    check_conditions(&policy, &detail, &mut findings);
-    check_bypass(&policy, &detail, &mut findings);
-    check_rules(&policy, &detail, &mut findings);
-    check_branch_rules(&policy, &branch_rules, &mut findings);
+    check_metadata(policy, &detail, &mut findings);
+    check_conditions(policy, &detail, &mut findings);
+    check_bypass(policy, &detail, &mut findings);
+    check_rules(policy, &detail, &mut findings);
+    check_branch_rules(policy, &branch_rules, &mut findings);
 
     let decision = if findings.is_empty() {
         PolicyDecision::Pass
@@ -243,6 +258,7 @@ fn run_derived(root: &Path, format: Format) -> Result<(), CliError> {
     println!("=========================================");
     println!("Source: server ruleset (no {POLICY_PATH} present)");
     println!("Rules SHA-256: {}", rules.digest);
+    println!("Required approvals: {}", rules.approvals);
     println!(
         "Strict up-to-date: {}",
         if rules.strict_up_to_date { "yes" } else { "no" }

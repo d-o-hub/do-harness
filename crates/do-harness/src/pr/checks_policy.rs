@@ -108,7 +108,7 @@ pub fn with_resolved_required(
         return policy;
     }
     if let Some(required) = &resolved.required {
-        policy.required.clone_from(required);
+        policy.required = required.iter().map(|item| item.context.clone()).collect();
         policy.required_known = true;
     }
     policy

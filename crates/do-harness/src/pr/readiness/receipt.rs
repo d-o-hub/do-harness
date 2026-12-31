@@ -49,11 +49,13 @@ pub(super) fn build_receipt(inputs: &SnapshotInputs<'_>) -> MergeReceipt {
     let conversations_sha256 = conversations_digest(inputs.conversations);
     let findings_sha256 = findings_digest(inputs.findings);
     let policy_revision = inputs
-        .policy_revision
+        .policy
+        .revision
         .clone()
         .unwrap_or_else(|| "absent".to_owned());
     let policy_identity = inputs
-        .policy_identity
+        .policy
+        .identity
         .clone()
         .unwrap_or_else(|| "absent".to_owned());
     let operation = inputs.scope.operation.to_owned();
@@ -110,7 +112,7 @@ pub(super) fn build_receipt(inputs: &SnapshotInputs<'_>) -> MergeReceipt {
         ("author_policy_source", author_policy_source.clone()),
         (
             "policy_source",
-            match inputs.policy_source {
+            match inputs.policy.source {
                 crate::pr::policy_source::PolicySource::Overlay => "overlay".to_owned(),
                 crate::pr::policy_source::PolicySource::Derived => "derived".to_owned(),
             },
@@ -126,7 +128,7 @@ pub(super) fn build_receipt(inputs: &SnapshotInputs<'_>) -> MergeReceipt {
 
     let generation_seconds = inputs.generation_seconds.max(0);
     let lifetime = receipt_lifetime_seconds(generation_seconds);
-    let policy_source = match inputs.policy_source {
+    let policy_source = match inputs.policy.source {
         crate::pr::policy_source::PolicySource::Overlay => "overlay".to_owned(),
         crate::pr::policy_source::PolicySource::Derived => "derived".to_owned(),
     };

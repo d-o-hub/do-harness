@@ -24,33 +24,22 @@ pub fn evaluate_for_head(
     conflicts: bool,
 ) -> Result<ChecksReport> {
     let base = gh::base_ref_name(root, pr)?;
-    evaluate_for_head_with_base(root, pr, head_sha, conflicts, &base)
+    let mut policy = load_policy(root)?;
+    if !policy.required_known {
+        policy =
+            checks_policy::with_resolved_required(policy, &policy_source::resolve(root, &base));
+    }
+    evaluate_with_policy(root, pr, head_sha, conflicts, &policy)
 }
 
-/// Evaluates the checks, taking the base branch from the caller.
-///
-/// Split out so a caller that already knows the base does not pay for another
-/// `gh pr view`, and so the required set is resolved against the same base the
-/// merge decision will use.
-///
-/// # Errors
-///
-/// Returns an error when the policy, check runs, or statuses cannot be read.
-pub fn evaluate_for_head_with_base(
+/// Classify against the same required checks the caller will authorize.
+pub fn evaluate_with_policy(
     root: &Path,
     pr: u64,
     head_sha: &str,
     conflicts: bool,
-    base: &str,
+    policy: &checks_policy::ChecksPolicy,
 ) -> Result<ChecksReport> {
-    let mut policy = load_policy(root)?;
-    // The server's required set decides when the local policy does not. A
-    // ruleset that cannot be read leaves `required_known` false, and the
-    // classifier then refuses to wave through an optional-looking skip.
-    if !policy.required_known {
-        let resolved = policy_source::resolve(root, base);
-        policy = checks_policy::with_resolved_required(policy, &resolved);
-    }
     let runs = gh::check_runs_page(root, head_sha).context("could not read check runs")?;
     let statuses =
         gh::commit_statuses_page(root, head_sha).context("could not read commit statuses")?;
@@ -85,7 +74,7 @@ pub fn evaluate_for_head_with_base(
         head_sha,
         runs.check_runs,
         statuses.statuses,
-        &policy,
+        policy,
         conflicts,
     ))
 }

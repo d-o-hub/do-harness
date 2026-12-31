@@ -381,3 +381,17 @@ fn the_head_sha_of_the_fixture_is_the_one_the_receipt_records() {
         "the receipt records the head it judged"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn same_commit_on_another_head_ref_cannot_reuse_the_receipt() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let bin = ready_pr(root, 5007);
+    let document = issue_receipt(root, &bin, 5007);
+    write_view(root, 5007, &json!({ "headRefName": "other-topic" }));
+    let (code, stdout, stderr) = revalidate(root, &bin, 5007, &document);
+    assert_eq!(code, Some(2), "{stderr} {stdout}");
+    assert_eq!(first_reason(&stdout)["code"], "receipt_changed", "{stdout}");
+    assert_eq!(mutations(root), [] as [String; 0]);
+}
