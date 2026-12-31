@@ -139,6 +139,8 @@ async function history() {
   );
   const root = fixture(fix, "rs");
   const hook = handler(root);
+  // False positive: the caller awaits history() inside the top-level try.
+  // eslint-disable-next-line security-node/detect-unhandled-async-errors
   for (const [body, lines, expected] of [
     [inline, 506, fail],
     [production, 215, ok],
@@ -155,6 +157,14 @@ async function history() {
     }
     verify(root, true, expected);
   }
+}
+
+function sum(list) {
+  return list.reduce((a, b) => a + b);
+}
+
+function percentile(sorted, p) {
+  return sorted[Math.ceil(p * sorted.length) - 1].toFixed(2);
 }
 
 const times = new Map();
@@ -287,17 +297,11 @@ try {
       for (const mode of ["commit", "direct", "hook"]) await sequence(ext, mode);
     for (const [mode, { latency, first, wall, runs, failures }] of times) {
       latency.sort((a, b) => a - b);
-      function sum(list) {
-        return list.reduce((a, b) => a + b);
-      }
-      function percentile(p) {
-        return latency[Math.ceil(p * latency.length) - 1].toFixed(2);
-      }
       console.log(mode, {
         runs,
         failures,
-        p50: percentile(0.5),
-        p95: percentile(0.95),
+        p50: percentile(latency, 0.5),
+        p95: percentile(latency, 0.95),
         meanFirstMs: (sum(first) / first.length).toFixed(2),
         totalMs: sum(wall).toFixed(2),
       });
