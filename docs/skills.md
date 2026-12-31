@@ -35,7 +35,7 @@ to prevent the fire. See `docs/cli.md` for the command reference
 | `event-modeler` | Type-safe event-sourced slices (commands, events, projections) |
 | `eval-maintenance` | Read-only drift triage and reviewed fixture proposals around behavior changes |
 | `fail-closed-proxy` | Fail-closed tool-call mediation with audit and metrics |
-| `harness` | Feedforward guides + feedback sensors, self-correction and steering loops |
+| `harness` | Feedforward guides + feedback sensors, self-correction, steering loops and the [edit feedback pilot](edit-feedback.md) |
 | `htn-planner` | Decompose objectives into task networks with precondition guards |
 | `issue-to-pr` | Turn open issues and pending plan tasks into focused pull requests |
 | `move-only-decomposition` | Split files at the line ceiling without behavior change |

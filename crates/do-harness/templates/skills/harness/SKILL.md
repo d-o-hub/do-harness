@@ -89,6 +89,13 @@ before paying for them. It rejects `--record`, `--bless`, and `--evidence`
 because it writes nothing. `verify --format junit` reports the same run as a
 JUnit suite for CI test tabs; unrunnable sensors stay `<error>` and keep exit 2.
 
+At a logical edit boundary, inspect `do-harness revalidate --set feedback --changed`
+and run `do-harness verify --set feedback --changed` after reviewing the selected
+commands. For a declared native LOC gate, `do-harness loc --strict` gives early
+feedback without writing evidence. Refresh from the worktree even after an
+identical event. Treat missing, deferred or ambiguous feedback as unknown.
+Keep strict verification and status independent of client hooks.
+
 Strikes are scoped per workstream — `branch:<name>`, `task:<id>`, or `global` —
 so `--task <id>` records the beats a task-scoped `task done` gate reads; an
 unscoped run lands in the current branch (or `global` on a detached HEAD).
@@ -141,6 +148,14 @@ signature, never hand-written) plus a failing fixture, and emits an event naming
 the tracked guide it created. The generator refuses to overwrite an existing
 skill. Its defaults reuse the fail-fast threshold, so a guide defect is
 scaffolded at the same count that halts the sensor.
+
+For repeated review findings, keep only confirmed, independent occurrences.
+Record issue IDs and pinned fixes, collapse retries, and leave subjective or
+unresolved judgments to review. Compare `do-harness learn --draft` and existing
+tests and sensors first. Replay each parent, fix and legitimate near-match with
+the same native check. Record misses, false positives and elapsed time. Ask the
+owner to approve any policy change. Prefer extending a fixture over scaffolding
+a sensor. Keep raw comments, credentials and model calls out of the replay.
 
 Distilled learnings land in tracked artifacts: SKILL.md, `references/`,
 repository documentation, or the roadmap under `plans/`. The event tree
