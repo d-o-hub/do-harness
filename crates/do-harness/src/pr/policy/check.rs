@@ -217,20 +217,19 @@ fn check_contexts(
                 actual: "context missing from ruleset".to_owned(),
                 remediation: format!("Add required status check '{}' to ruleset", exp.context),
             });
-        } else {
-            for check in checks.iter().filter(|c| c["context"] == exp.context) {
-                let publisher = check["integration_id"].as_i64();
-                if publisher != exp.integration_id {
-                    findings.push(PolicyFinding {
-                        rule_id: Some(policy.ruleset_id),
-                        rule_type: "required_status_checks".to_owned(),
-                        field: format!("required[{}].integration_id", exp.context),
-                        expected: format!("{:?}", exp.integration_id),
-                        actual: format!("{publisher:?}"),
-                        remediation: "Pin the trusted publisher in GitHub and the overlay"
-                            .to_owned(),
-                    });
-                }
+            continue;
+        }
+        for check in checks.iter().filter(|c| c["context"] == exp.context) {
+            let publisher = check["integration_id"].as_i64();
+            if publisher != exp.integration_id {
+                findings.push(PolicyFinding {
+                    rule_id: Some(policy.ruleset_id),
+                    rule_type: "required_status_checks".to_owned(),
+                    field: format!("required[{}].integration_id", exp.context),
+                    expected: format!("{:?}", exp.integration_id),
+                    actual: format!("{publisher:?}"),
+                    remediation: "Pin the trusted publisher in GitHub and the overlay".to_owned(),
+                });
             }
         }
     }
