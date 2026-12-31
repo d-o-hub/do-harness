@@ -1,4 +1,5 @@
 // Run from the repository root with a built binary. Only writes to scratch trees.
+import { scoped } from "./paths.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -9,6 +10,10 @@ import install from "./extension.mjs";
 
 const bin = resolve(process.argv[2]);
 const scratch = mkdtempSync(join(tmpdir(), "feedback "));
+const move = scoped(scratch, renameSync, 2);
+const write = scoped(scratch, writeFileSync);
+const read = scoped(scratch, readFileSync);
+const makeDir = scoped(scratch, mkdirSync);
 const lock = join(scratch, "lock");
 const env = { ...process.env, DO_HARNESS_BIN: bin };
 const fail = "loc exceeds 500 lines";
@@ -22,10 +27,10 @@ function run(cwd, command, argv, status = 0) {
 
 function fixture(label, ext) {
   const root = join(scratch, label);
-  mkdirSync(join(root, "src"), { recursive: true });
-  writeFileSync(join(root, ".gitignore"), ".do-harness/\n");
-  writeFileSync(join(root, "src", "base." + ext), "control\n");
-  writeFileSync(
+  makeDir(join(root, "src"), { recursive: true });
+  write(join(root, ".gitignore"), ".do-harness/\n");
+  write(join(root, "src", "base." + ext), "control\n");
+  write(
     join(root, "do-harness.toml"),
     `language = "generic"
 [loc]
@@ -115,7 +120,7 @@ async function history() {
     ]) {
       const body = run(process.cwd(), "git", ["show", rev + suffix + ":crates/do-harness/src/" + path]);
       assert.equal(body.trimEnd().split("\n").length, length);
-      writeFileSync(join(root, "src", "source.rs"), body);
+      write(join(root, "src", "source.rs"), body);
       check(root, expected);
       await hook(expected);
       verify(root, true, expected);
@@ -124,7 +129,9 @@ async function history() {
   // PR #787 documents the intermediate length. Reverse just the module
   // extraction using the committed bodies, never execute historical code.
   const fix = "734aba9f96ed5876f457503f24d869db0ee06bc7";
-  const source = (file) => run(process.cwd(), "git", ["show", fix + ":crates/do-harness/src/" + file]);
+  function source(file) {
+    return run(process.cwd(), "git", ["show", fix + ":crates/do-harness/src/" + file]);
+  }
   const production = source("hook_script.rs");
   const tests = source("hook_script_tests.rs").split("\n").slice(2, -1);
   const inline = production.replace('#[path = "hook_script_tests.rs"]\nmod tests;', () =>
@@ -137,32 +144,39 @@ async function history() {
     [production, 215, ok],
   ]) {
     assert.equal(body.trimEnd().split("\n").length, lines);
-    writeFileSync(join(root, "src/hook_script.rs"), body);
+    write(join(root, "src/hook_script.rs"), body);
     if (expected === ok)
-      writeFileSync(join(root, "src/hook_script_tests.rs"), source("hook_script_tests.rs"));
+      write(join(root, "src/hook_script_tests.rs"), source("hook_script_tests.rs"));
     check(root, expected);
-    await hook(expected);
+    try {
+      await hook(expected);
+    } catch (error) {
+      throw new Error("Hook mismatch for reconstructed case at " + lines + " lines", { cause: error });
+    }
     verify(root, true, expected);
   }
 }
 
-const times = {};
+const times = new Map();
 async function sequence(ext, mode) {
   const root = fixture(mode + ext, ext);
   const hook = handler(root);
   const file = join(root, "src", "source ." + ext);
   const moved = join(root, "src", "- $(touch INJECTED) ; ." + ext);
-  const rows = (n) => "// line\n".repeat(n);
+  function rows(n) {
+    return "// line\n".repeat(n);
+  }
   const edits = [
-    [() => writeFileSync(file, rows(500)), ok],
-    [() => writeFileSync(file, rows(501)), fail],
-    [() => writeFileSync(file, rows(501)), fail],
-    [() => writeFileSync(join(root, "README.md"), rows(600)), fail],
-    [() => renameSync(file, moved), fail],
+    [() => write(file, rows(500)), ok],
+    [() => write(file, rows(501)), fail],
+    [() => write(file, rows(501)), fail],
+    [() => write(join(root, "README.md"), rows(600)), fail],
+    [() => move(file, moved), fail],
     [() => rmSync(moved), ok],
-    [() => writeFileSync(file, rows(502)), fail],
+    [() => write(file, rows(502)), fail],
   ];
-  const stats = (times[mode] ??= { latency: [], first: [], wall: [], runs: 0, failures: 0 });
+  if (!times.has(mode)) times.set(mode, { latency: [], first: [], wall: [], runs: 0, failures: 0 });
+  const stats = times.get(mode);
   const start = performance.now();
   let first;
   for (const [edit, expected] of edits) {
@@ -185,15 +199,19 @@ async function sequence(ext, mode) {
   const total = performance.now() - start;
   stats.wall.push(total);
   stats.first.push(first ?? total);
-  assert.throws(() => readFileSync(join(root, "INJECTED")), { code: "ENOENT" });
+  assert.throws(() => read(join(root, "INJECTED")), { code: "ENOENT" });
 }
 
 async function failures() {
   const root = fixture("failures", "rs");
   const opts = { bin, root, lock };
+  assert.throws(() => read(join(scratch, "..", "outside")), RangeError);
+  assert.equal(await observe({ ...opts, lock: join(root, "bad-lock") }), "disabled");
   await handler(root)(ok, 8);
   assert.equal(await observe({ ...opts, bin: join(root, "absent") }), "missing tool");
-  assert.equal(await observe({ ...opts, timeout: 1 }), "timeout");
+  // Node treats the fixed first argument ("loc") as a script in the fixture.
+  write(join(root, "loc"), "setTimeout(() => {}, 10000)\n");
+  assert.equal(await observe({ ...opts, bin: process.execPath, timeout: 100 }), "timeout");
   assert.equal(await observe({ ...opts, signal: AbortSignal.abort() }), "interrupted");
   process.env.LOC_FEEDBACK_ACTIVE = "1";
   assert.equal(await observe(opts), "recursive");
@@ -210,7 +228,7 @@ async function failures() {
 async function independence() {
   const root = fixture("independence", "rs");
   const input = join(scratch, "inventory.json");
-  writeFileSync(
+  write(
     input,
     JSON.stringify({ schema_version: 1, changed_paths: ["README.md"], changed_paths_complete: false }),
   );
@@ -222,13 +240,15 @@ async function independence() {
 
   const set = ["--set", "verification", "--format", "json"];
   const gate = ["verify", ...set, "--strict"];
-  const state = () => JSON.parse(run(root, bin, ["status", ...set], 1)).state;
+  function state() {
+    return JSON.parse(run(root, bin, ["status", ...set], 1)).state;
+  }
   run(root, bin, gate);
   const path = join(root, "src", "base.rs");
-  writeFileSync(path, "// violation\n".repeat(501));
+  write(path, "// violation\n".repeat(501));
   assert.equal(state(), "stale");
   const evidence = join(root, ".do-harness", "evidence.verification.json");
-  const prior = readFileSync(evidence);
+  const prior = read(evidence);
 
   // An unsupported route, a failed load and a host clearing its handlers.
   await assert.rejects(import("./absent-extension.mjs"), { code: "ERR_MODULE_NOT_FOUND" });
@@ -237,11 +257,11 @@ async function independence() {
   assert.equal(handlers.has("after_save"), false);
   handlers.clear();
   assert.equal(handlers.get("tool_result"), undefined);
-  assert.deepEqual(readFileSync(evidence), prior);
+  assert.deepEqual(read(evidence), prior);
   assert.deepEqual(JSON.parse(run(root, bin, gate, 1)).failed, ["loc"]);
 
   // A mandatory refusal survives an advisory handler and later permissive result.
-  const denied = readFileSync(evidence);
+  const denied = read(evidence);
   let callback;
   Object.assign(process.env, { LOC_ROOT: root, LOC_LOCK: lock, LOC_BIN: bin });
   install({
@@ -251,10 +271,10 @@ async function independence() {
   });
   const event = Object.freeze({ toolName: "edit", isError: true, deny: true });
   assert.equal(await callback(event, { cwd: root }), undefined);
-  writeFileSync(path, "// corrected\n");
+  write(path, "// corrected\n");
   await handler(root)(ok);
   assert.equal(event.deny, true);
-  assert.deepEqual(readFileSync(evidence), denied);
+  assert.deepEqual(read(evidence), denied);
   assert.notEqual(state(), "green");
 }
 
@@ -265,10 +285,14 @@ try {
     await independence();
     for (const ext of ["rs", "go", "ts", "txt"])
       for (const mode of ["commit", "direct", "hook"]) await sequence(ext, mode);
-    for (const [mode, { latency, first, wall, runs, failures }] of Object.entries(times)) {
+    for (const [mode, { latency, first, wall, runs, failures }] of times) {
       latency.sort((a, b) => a - b);
-      const sum = (list) => list.reduce((a, b) => a + b);
-      const percentile = (p) => latency[Math.ceil(p * latency.length) - 1].toFixed(2);
+      function sum(list) {
+        return list.reduce((a, b) => a + b);
+      }
+      function percentile(p) {
+        return latency[Math.ceil(p * latency.length) - 1].toFixed(2);
+      }
       console.log(mode, {
         runs,
         failures,

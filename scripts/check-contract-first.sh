@@ -128,7 +128,7 @@ changed_contract_files() {
 has_annotation() {
     local root="$1" mbase="$2"
     git -C "$root" log --format=%B "$mbase"..HEAD 2>/dev/null \
-        | grep -Eq '^Contract-schema: +additive-only[[:space:]]*$'
+        | grep -E '^Contract-schema: +additive-only[[:space:]]*$' >/dev/null
 }
 
 # Bump-or-annotation check. A declared version change (constant vs the base's)

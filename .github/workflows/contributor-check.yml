@@ -35,7 +35,7 @@ jobs:
     steps:
       - name: Contributor reputation check (microsoft AGT)
         id: check
-        uses: microsoft/agent-governance-toolkit/.github/actions/contributor-check@c57d9d9a4849556a3c5347d359012d7a85bc3dfb # v5.0.0
+        uses: microsoft/agent-governance-toolkit/.github/actions/contributor-check@5315ada25ed4aade92fd6ba0edaa1e9a2d08ae71 # upstream PR 4103
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           checks: "profile,credential"

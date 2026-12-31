@@ -416,7 +416,7 @@ FACTS
     }
     expect_summary() { # expect_summary <PASS|FAIL|REPORTED> <description>
         local want="$1" description="$2"
-        if printf '%s' "$out" | grep -q "summary	$want	"; then
+        if grep -q "summary	$want	" <<<"$out"; then
             printf 'ok   %s (summary=%s)\n' "$description" "$want"
         else
             printf 'FAIL %s: expected summary %s\n%s\n' "$description" "$want" "$out" >&2
@@ -425,7 +425,7 @@ FACTS
     }
     expect_fail_line() { # expect_fail_line <check> <description>
         local want="$1" description="$2"
-        if printf '%s' "$out" | grep -q "FAIL	$want	"; then
+        if grep -q "FAIL	$want	" <<<"$out"; then
             printf 'ok   %s (FAIL %s)\n' "$description" "$want"
         else
             printf 'FAIL %s: expected a FAIL line for %s\n%s\n' "$description" "$want" "$out" >&2
@@ -437,7 +437,7 @@ FACTS
         # A control that only asserts the exit code can pass for the wrong
         # reason: the check next door may have caught it instead.
         local want="$1" description="$2"
-        if printf '%s' "$out" | grep -qF -- "$want"; then
+        if grep -qF -- "$want" <<<"$out"; then
             printf 'ok   %s\n' "$description"
         else
             printf 'FAIL %s: the verdict never mentions %s\n%s\n' "$description" "$want" "$out" >&2
@@ -606,7 +606,7 @@ MOCK_NPM
         --facts "$facts" 2>&1)"
     got=$?
     set -e
-    if [ "$got" -eq 1 ] && printf '%s' "$out" | grep -q "FAIL	tree	"; then
+    if [ "$got" -eq 1 ] && grep -q "FAIL	tree	" <<<"$out"; then
         printf 'ok   a tag that disagrees with the tree fails\n'
     else
         printf 'FAIL a tag that disagrees with the tree fails (exit=%s)\n%s\n' "$got" "$out" >&2

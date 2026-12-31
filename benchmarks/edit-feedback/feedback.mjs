@@ -1,7 +1,9 @@
 // Advisory only. The caller supplies trusted, absolute paths outside event data.
 import { execFile } from "node:child_process";
 import { mkdir, rmdir, stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+
+import { inside, scoped } from "./paths.mjs";
 
 export const args = ["loc", "--strict", "--format", "json"];
 
@@ -34,9 +36,13 @@ export function verdict(code, output) {
 export async function observe({ bin, root, lock, timeout = 2000, signal }) {
   if (process.env.LOC_FEEDBACK_ACTIVE) return "recursive";
   if (![bin, root, lock].every((p) => typeof p === "string" && isAbsolute(p))) return "disabled";
+  if (inside(root, lock) || inside(lock, root) || root === lock) return "disabled";
+  const configStat = scoped(root, stat);
+  const acquire = scoped(dirname(lock), mkdir);
+  const release = scoped(dirname(lock), rmdir);
   try {
-    if (!(await stat(join(root, "do-harness.toml"))).isFile()) return "unavailable";
-    await mkdir(lock);
+    if (!(await configStat(join(root, "do-harness.toml"))).isFile()) return "unavailable";
+    await acquire(lock);
   } catch (error) {
     return error.code === "EEXIST" ? "busy" : "unavailable";
   }
@@ -66,6 +72,6 @@ export async function observe({ bin, root, lock, timeout = 2000, signal }) {
   } catch {
     return "unavailable";
   } finally {
-    await rmdir(lock);
+    await release(lock);
   }
 }

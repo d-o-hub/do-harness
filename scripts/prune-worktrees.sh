@@ -73,7 +73,7 @@ if command -v gh >/dev/null 2>&1; then
         --jq '.[] | .headRefName' 2>/dev/null || true)"
 fi
 is_merged_pr() {
-    [[ -n "$merged_heads" ]] && printf '%s\n' "$merged_heads" | grep -qxF "$1"
+    [[ -n "$merged_heads" ]] && grep -qxF -- "$1" <<<"$merged_heads"
 }
 
 removed=0

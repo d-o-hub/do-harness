@@ -87,8 +87,8 @@ flags do not guarantee network isolation. The ordinary replay needs neither
 client nor npm dependencies.
 
 For a trusted session explicitly load only `-e /absolute/path/extension.mjs`
-with either pinned client. Keep feedback.mjs beside it outside untrusted
-trees. Set LOC_BIN to an absolute trusted executable, LOC_ROOT to the exact
+with either pinned client. Keep feedback.mjs and paths.mjs beside it outside
+untrusted trees. Set LOC_BIN to an absolute trusted executable, LOC_ROOT to the exact
 working directory and LOC_LOCK to an unused directory name under a private
 existing parent outside the checkout. Use one lock per worktree. Only opt in
 after checking that feedback declares the standard `do-harness loc --strict`

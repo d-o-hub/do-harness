@@ -80,15 +80,15 @@ EOF
     fi
     grep -q '^\* feat(api)!: drop the legacy sensor name by @contributor' "$composed" ||
         fail "self-test: a breaking bullet lost its title, author, or link"
-    if awk '/^### Features$/,/^$/' "$composed" | grep -q 'api)!'; then
+    if awk '/^### Features$/,/^$/' "$composed" | grep 'api)!' >/dev/null; then
         fail "self-test: a breaking change was also listed under its type section"
     fi
     # A contributor line is not a change: it belongs under its own section and
     # nowhere else, and it must still survive the regrouping.
-    if ! awk '/^### New Contributors$/,/^$/' "$composed" | grep -q 'made their first contribution'; then
+    if ! awk '/^### New Contributors$/,/^$/' "$composed" | grep 'made their first contribution' >/dev/null; then
         fail "self-test: a contributor line did not reach the New Contributors section"
     fi
-    if awk '/^### Other changes$/,/^$/' "$composed" | grep -q 'made their first contribution'; then
+    if awk '/^### Other changes$/,/^$/' "$composed" | grep 'made their first contribution' >/dev/null; then
         fail "self-test: a contributor line was filed as a change"
     fi
     if [[ "$(count_bullets "$generated")" != "$(count_bullets "$composed")" ]]; then

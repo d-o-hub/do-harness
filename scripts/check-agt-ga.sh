@@ -131,7 +131,7 @@ if [[ "$prerelease" == "true" ]]; then
     echo "VERDICT=NOT_GA"
     exit 0
 fi
-if echo "$name $body" | grep -qiE "generally available|(^|[^a-z])ga([^a-z]|$)"; then
+if grep -qiE "generally available|(^|[^a-z])ga([^a-z]|$)" <<<"$name $body"; then
     echo "VERDICT=GA"
     exit 0
 fi
