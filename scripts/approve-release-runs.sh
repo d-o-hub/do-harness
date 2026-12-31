@@ -74,7 +74,7 @@ while IFS=$'\t' read -r id name sha; do
         skipped=$((skipped + 1))
         continue
     fi
-    if ! printf '%s\n' "$allowed_workflows" | grep -qxF "$name"; then
+    if ! grep -qxF -- "$name" <<<"$allowed_workflows"; then
         echo "skipped $id ($name): not a release-gate workflow"
         skipped=$((skipped + 1))
         continue

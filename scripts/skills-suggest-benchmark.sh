@@ -102,7 +102,7 @@ pct() {  # <numerator> <denominator>
 
 # In-list test for the top-k prefix of the ranked names.
 has_in_top() {  # <names> <k> <expected>
-  printf '%s\n' "$1" | tr ' ' '\n' | head -"$2" | grep -qx "$3"
+  printf '%s\n' "$1" | tr ' ' '\n' | sed -n "1,${2}p" | grep -x -- "$3" >/dev/null
 }
 
 # Runs one arm, echoing per-task TSV rows and reporting aggregates to fd 2.

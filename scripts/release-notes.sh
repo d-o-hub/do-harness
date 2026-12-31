@@ -247,7 +247,7 @@ check() {
     # The generated trailer names the tag too, so the version is required in the
     # curated part: a reader must see which release they are looking at before
     # the change list starts.
-    if ! awk '/^## Changes$/ { exit } { print }' "$file" | grep -qF "$version"; then
+    if ! awk '/^## Changes$/ { exit } { print }' "$file" | grep -F "$version" >/dev/null; then
         echo "FAIL: the curated header does not name the released version ($version)"
         problems=$((problems + 1))
     fi
@@ -271,7 +271,7 @@ check() {
         if [[ "$section" == "Consumer Impact" ]]; then
             # The matrix is a table with the three fixed columns and at least
             # one data row: a heading alone is the same empty-section failure.
-            if ! printf '%s\n' "$body" | grep -q '^| Consumer group | Impact | Action required |$'; then
+            if ! grep -q '^| Consumer group | Impact | Action required |$' <<<"$body"; then
                 echo "FAIL: '## Consumer Impact' lacks the '| Consumer group | Impact | Action required |' header"
                 problems=$((problems + 1))
             fi
