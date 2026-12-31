@@ -1321,7 +1321,13 @@ selection into a green one.
   extracted with `git archive` into isolated snapshots, so the caller's
   checkout — including uncommitted work — is never moved, cleaned or registered
   as a worktree, and an interrupted run leaves nothing behind. Each paired skill
-  runs one deterministic trial of its case set in both snapshots, and the
+  uses the base revision's assertions, walkthrough, structure validator and
+  fixture inputs for both subjects. Choose a trusted base. Head-only IDs are
+  proposals and have no measured outcome. When the grader changes but the
+  guidance digest is unchanged, comparison launches zero trials and reports
+  missing replay evidence. The history does not retain the executor status and
+  assertion inputs needed for rescoring. Otherwise each eligible side runs one
+  deterministic trial. The
   success rule is the task-level one a normal run reports: the executor's
   evidence is valid and every required assertion passed. Verdicts are
   `regression` (pass→fail), `improvement` (fail→pass), `unchanged_pass`,
@@ -1342,8 +1348,11 @@ selection into a green one.
   revision next to the spelling the caller passed, the executor and the arm
   (`with_skill` — the without-skill baseline never enters a revision
   comparison), and per skill the `evals.json` and `walkthrough.sh` digests of
-  both sides, with `frozen_case_set` false when a changed fixture or grader makes
-  the two scores incomparable. No baseline is written and no state database is
+  both snapshots, the guidance digests and actual attempt counts.
+  `frozen_case_set` describes whether the declared fixtures match.
+  `status` describes coverage. The overall `verdict` gives `regression`
+  precedence over `inconclusive`, then `unchanged_failure`, then `pass`.
+  No baseline is written and no state database is
   opened: comparing revisions changes nothing it reads. Exit `0` for a completed
   comparison, including one that found a regression, because a comparison is a
   finding, not a gate; exit `2` when a revision cannot be resolved, a skill's

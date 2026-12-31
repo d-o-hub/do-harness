@@ -62,6 +62,11 @@ pub async fn run_eval(root: &Path, opts: EvalOpts<'_>) -> Result<()> {
     // revisions and reports per-case transitions (#884). It never touches the
     // caller's working tree or the state database.
     if let Some(request) = &compare {
+        if trials != 1 {
+            bail!(crate::exit::UsageError::msg(
+                "--compare-revisions requires exactly one deterministic trial per side"
+            ));
+        }
         return super::compare::run_compare(root, request, root_selection, skill, format).await;
     }
     if trials == 0 {

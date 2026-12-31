@@ -23,7 +23,7 @@ use crate::eval_integrity::grader_hashes;
 use super::super::grading::{CaseOutcome, load_evals};
 use super::super::resolution::ResolvedSkill;
 use super::super::task::{Outcome, TaskTrial};
-use super::super::trials::check_skill_trials;
+use super::super::trials::check_subject_trials;
 
 /// Why one revision of a skill carries no usable case set.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,35 +77,25 @@ pub(super) struct CaseReading {
 /// One revision's execution of a skill's frozen case set.
 #[derive(Debug, Clone)]
 pub(super) struct Execution {
-    /// Fixture cases in fixture order; empty when the fixture is unusable.
+    pub(super) subject_sha: String,
+    pub(super) attempts: usize,
     pub(super) cases: Vec<CaseReading>,
     /// Actionable reason the fixture could not be executed, when it could not.
     pub(super) problem: Option<FixtureError>,
-    /// Digest of the executed `evals.json`, so a report proves both revisions
-    /// ran the same case set rather than two different ones.
+    /// Digest of the declared `evals.json`.
     pub(super) case_set_sha: String,
-    /// Digest of the executed `walkthrough.sh` (absent sentinel when the
+    /// Digest of the declared `walkthrough.sh` (absent sentinel when the
     /// fixture ships none).
     pub(super) walkthrough_sha: String,
 }
 
-/// Executes `skill`'s frozen case set inside the snapshot rooted at `root`.
-///
-/// The structure gate, the fixture and the walkthrough come from the snapshot
-/// under test, while the workspace the trial may write to is a fresh sandbox
-/// (see [`crate::eval_sandbox`]): the caller's checkout and its working tree
-/// stay untouched, and a root product skill never mirrors the repository into
-/// the trial.
-///
-/// # Errors
-///
-/// Returns an error when the grader hashes cannot be read or the trial fails to
-/// run. An unusable fixture is not an error here: it is reported as
-/// [`Execution::problem`] so the caller can name it with its revision.
-pub(super) async fn execute_skill(root: &Path, skill: &ResolvedSkill) -> Result<Execution> {
+/// Inventory both fixtures before launching any walkthrough.
+pub(super) async fn inspect_skill(skill: &ResolvedSkill) -> Result<Execution> {
     let hashes = grader_hashes(&skill.dir).await?;
     let mut execution = Execution {
         cases: Vec::new(),
+        subject_sha: super::super::identity::subject_digest(&skill.dir).await?,
+        attempts: 0,
         problem: None,
         case_set_sha: hashes.specs_sha,
         walkthrough_sha: hashes.walkthrough_sha,
@@ -120,7 +110,7 @@ pub(super) async fn execute_skill(root: &Path, skill: &ResolvedSkill) -> Result<
         Err(err) => {
             execution.problem = Some(FixtureError::Invalid(format!(
                 "evals/evals.json in '{}' does not parse: {err:#}",
-                skill.dir.display()
+                skill.name
             )));
             return Ok(execution);
         }
@@ -130,38 +120,58 @@ pub(super) async fn execute_skill(root: &Path, skill: &ResolvedSkill) -> Result<
         return Ok(execution);
     }
 
+    execution.cases = suite
+        .evals
+        .iter()
+        .map(|case| CaseReading {
+            id: case.id,
+            passed: None,
+            unmeasured: Some(Unmeasured::Unexecuted),
+        })
+        .collect();
+    Ok(execution)
+}
+
+/// Measure only established IDs. A proposed ID has no reviewed assertion.
+pub(super) async fn measure(
+    root: &Path,
+    controller: &ResolvedSkill,
+    skill: &ResolvedSkill,
+    execution: &mut Execution,
+) -> Result<()> {
     let gate_script = root
         .join(".agents/skills/skill-creator/scripts")
         .join("quick_validate.py");
-    let (report, _counts) =
-        check_skill_trials(root, &skill.dir, &skill.name, &gate_script, 1).await?;
+    let (report, counts) = check_subject_trials(
+        root,
+        &controller.dir,
+        &skill.dir,
+        &skill.name,
+        &gate_script,
+        1,
+    )
+    .await?;
+    execution.attempts = counts.attempted;
     if report.gate_failed || report.fixture.evals_invalid() {
-        execution.problem = Some(FixtureError::Invalid(format!(
+        return Err(super::usage_error(format!(
             "skill '{}' did not execute: {}",
             skill.name,
             report.line.trim_end_matches(':')
         )));
-        return Ok(execution);
     }
-
     let mut measured: BTreeMap<i64, CaseOutcome> = report
         .cases
         .into_iter()
         .map(|case| (case.id, case))
         .collect();
-    execution.cases = suite
-        .evals
-        .iter()
-        .map(|case| match measured.remove(&case.id) {
-            Some(outcome) => reading(case.id, &outcome),
-            None => CaseReading {
-                id: case.id,
-                passed: None,
-                unmeasured: Some(Unmeasured::Unsupported),
-            },
-        })
-        .collect();
-    Ok(execution)
+    for case in &mut execution.cases {
+        if let Some(outcome) = measured.remove(&case.id) {
+            *case = reading(case.id, &outcome);
+        } else {
+            case.unmeasured = Some(Unmeasured::Unsupported);
+        }
+    }
+    Ok(())
 }
 
 /// Reads one graded case through the task-success rule.

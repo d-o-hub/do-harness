@@ -175,7 +175,7 @@ fn resolve_skills_inner(
     // whose frontmatter name differs from their directory.
     if let Some(name) = only {
         resolved.retain(|skill| skill.name == name || skill.dir_name.as_deref() == Some(name));
-        if resolved.is_empty() {
+        if resolved.is_empty() && !lenient {
             let scope = if selection == RootSelection::NestedOnly {
                 ".agents/skills"
             } else {

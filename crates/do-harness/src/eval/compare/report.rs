@@ -66,6 +66,17 @@ pub(super) struct Revision {
     pub(super) sha: String,
 }
 
+/// Snapshot provenance. Only the base walkthrough is eligible to execute.
+#[derive(Debug, Clone, serde::Serialize)]
+pub(super) struct Evidence {
+    pub(super) base_subject_sha256: String,
+    pub(super) head_subject_sha256: String,
+    pub(super) base_walkthrough_sha256: String,
+    pub(super) head_walkthrough_sha256: String,
+    pub(super) base_attempts: usize,
+    pub(super) head_attempts: usize,
+}
+
 /// How one skill paired across the two revisions.
 #[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct SkillComparison {
@@ -75,16 +86,17 @@ pub(super) struct SkillComparison {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) head_origin: Option<&'static str>,
     pub(super) paired: bool,
-    /// Digest of the case set executed at base; `None` when the skill exists
+    #[serde(flatten)]
+    pub(super) evidence: Option<Evidence>,
+    /// Digest of the case set declared at base; `None` when the skill exists
     /// in the other revision only and nothing was executed here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) base_case_set_sha256: Option<String>,
-    /// Digest of the case set executed at head; `None` when no head-side skill
+    /// Digest of the case set declared at head; `None` when no head-side skill
     /// was paired with this one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) head_case_set_sha256: Option<String>,
-    /// Whether both revisions ran byte-identical case sets and walkthroughs.
-    /// A grader change makes the two scores incomparable.
+    /// Whether both revisions declare byte-identical case sets and walkthroughs.
     pub(super) frozen_case_set: bool,
     pub(super) regressions: usize,
     pub(super) improvements: usize,
@@ -114,9 +126,9 @@ pub(super) struct CaseTransition {
 #[derive(Debug, Clone, serde::Serialize)]
 pub(super) struct CompareReport {
     pub(super) schema: u32,
+    pub(super) verdict: &'static str,
     pub(super) status: &'static str,
-    /// Executor that produced the verdicts; a grader change is the only
-    /// supported alternative and it replays retained evidence.
+    /// Executor selected for eligible pairs.
     pub(super) executor: &'static str,
     /// Arm the comparison measures. A revision comparison answers what the
     /// subject does *with* its guidance, so the without-skill baseline never
@@ -148,10 +160,7 @@ pub(super) fn print_report(report: &CompareReport, format: Format) -> Result<()>
     }
     println!(
         "compare {} -> {} ({} arm={})",
-        short_sha(&report.base.sha),
-        short_sha(&report.head.sha),
-        report.executor,
-        report.arm
+        report.base.sha, report.head.sha, report.executor, report.arm
     );
     for skill in &report.skills {
         let pairing = if skill.paired { "paired" } else { "UNPAIRED" };
@@ -181,14 +190,15 @@ pub(super) fn print_report(report: &CompareReport, format: Format) -> Result<()>
     // A confirmed regression is reported even when other pairs are
     // incomplete, so the count never hides behind an inconclusive status.
     println!(
-        "compare: {} regressions={} improvements={}",
+        "compare: {} regressions={} improvements={} verdict={}",
         report.status,
         report.regressions(),
         report
             .transitions
             .iter()
             .filter(|transition| transition.verdict == PairVerdict::Improvement)
-            .count()
+            .count(),
+        report.verdict
     );
     Ok(())
 }
@@ -200,9 +210,4 @@ fn measured(passed: Option<bool>, unmeasured: Option<&'static str>) -> String {
         (None, Some(reason)) => reason.to_owned(),
         (None, None) => "missing".to_owned(),
     }
-}
-
-/// First 7 characters of a commit SHA for text output.
-fn short_sha(sha: &str) -> String {
-    sha.chars().take(7).collect()
 }
