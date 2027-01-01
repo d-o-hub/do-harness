@@ -44,29 +44,39 @@ and plain text. They exercise source discovery without compiling the inputs.
 
 ## Timing
 
-One Linux x86-64 run on f0deb64 with a debug binary, Node 24.19.0 and four
-seven-edit sequences. Times are milliseconds. The commit comparison runs
-the LOC portion of pre-commit via `verify --only loc` once per sequence.
-Every route ends with this same check. Counts include those four final runs.
-First failure is the mean from sequence start. Edit latency includes the
-file operation and any synchronous observation. Wall time sums all four
-sequences excluding setup. The hook row uses a scripted event dispatcher
-and the real CLI. It excludes client startup and provider time.
+One Linux x86-64 run of the expanded replay on base 1fee88b used a debug
+binary, Node 22.24.0 and four seven-edit sequences. Times are milliseconds.
+The commit comparison runs the LOC portion of pre-commit via `verify --only
+loc` once per sequence. Every route ends with this same check. Detection counts
+include those four final runs. First failure is the mean from sequence start.
+Edit latency includes the file operation and any synchronous observation. Wall
+time sums all four sequences excluding setup. The hook row uses a scripted
+event dispatcher and the real CLI. It excludes client startup and provider time.
 
-| Route | Runs | Failing runs | First failure | Edit p50 | Edit p95 | Wall |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Commit only | 4 | 4 | 6306 | 0.02 | 0.06 | 25224 |
-| Direct | 32 | 24 | 64 | 22.89 | 43.07 | 23877 |
-| Hook | 32 | 24 | 199 | 97.62 | 124.04 | 26075 |
+| Route | Runs | Detected | Clean controls | Repeat reports |
+| --- | ---: | ---: | ---: | ---: |
+| Commit only | 4 | 4 | 0 | 0 |
+| Direct | 32 | 24 | 8 | 12 |
+| Hook | 32 | 24 | 8 | 12 |
 
-Each early route saw 20 failing observations, including 12 repeat reports
-on unchanged violations. All eight clean observations passed. The hook
-added about 75 ms at the median. Debug verification time varied enough to
-reverse the wall-time ordering of two routes. These fixed traces measure
-neither saved human rework nor token savings. A second run during concurrent
-compilation had identical detection counts and median direct and hook edit
-latencies of 98 and 119 ms respectively. The ordering of time to first failure
-reversed under load (279 ms direct, 259 ms hooked).
+| Route | First failure | Edit p50 | Edit p95 | Wall |
+| --- | ---: | ---: | ---: | ---: |
+| Commit only | 2499.58 | 0.33 | 0.76 | 9998.31 |
+| Direct | 28.78 | 12.90 | 15.49 | 10379.60 |
+| Hook | 185.38 | 90.07 | 95.84 | 12671.57 |
+
+The 24 detected runs comprise 20 early violations and four final commit checks.
+The 12 repeats are the identical rewrite, unrelated README edit and hostile-path
+rename in each early sequence; the new 502-line file is a separate violation.
+Clean controls are the 500-line write and deletion. Commit-only has no early
+observations. The hook added 77.17 ms at the median without improving detection.
+Direct and hook wall time exceeded commit-only by 381.29 ms and 2673.26 ms.
+
+An earlier Node 24.19.0 run on f0deb64 measured median direct and hook edit
+latencies of 22.89 and 97.62 ms. A second run during concurrent compilation had
+identical detection counts and medians of 98 and 119 ms. Wall-time and
+first-failure ordering reversed under load. These fixed traces measure neither
+saved human rework nor token savings.
 
 ## Optional client smoke test
 
@@ -97,16 +107,18 @@ environment. The wrapper invokes only that native query with JSON output.
 It never dispatches repository argv, interpolates event paths or records
 evidence. The full feedback set here also includes check and clippy.
 
-Successful write/edit events arriving within 75 ms share a scan. Concurrent
-scans defer with “busy”. After a hard interruption confirm no scan is alive
-before removing a leftover empty lock directory. A later event rescans.
-The wrapper caps output at 512 KiB per stream and runtime at two seconds.
-“observed” describes only that scan. Missing diagnostics, failed loading,
-client overrides, timeout, malformed output, busy and unsupported events
-all require manual fallback. No delivery is claimed for shell writes,
-other tools or bypasses. Codex, other clients, Windows and macOS remain
-untested. The failure and override matrix uses a fake host, separate from
-the two observed write routes. This recipe cannot block an action.
+Successful write/edit events arriving within 75 ms share a scan. Eight
+simultaneous duplicate events produce one batched diagnostic. Concurrent scans
+defer with “busy”. After a hard interruption confirm no scan is alive before
+removing a leftover empty lock directory. A later event rescans. The wrapper
+caps output at 512 KiB per stream and runtime at two seconds. “observed”
+describes only that scan. Missing diagnostics, failed loading, client overrides,
+timeout, malformed output, busy and unsupported events all require manual
+fallback. No delivery is claimed for shell writes, other tools or bypasses.
+Codex, other clients, Windows and macOS remain untested. The failure and override
+matrix uses a fake host, separate from the two observed write routes. The offline
+replay also exercises pre-spawn and in-flight interruption, sensor exit 2, and a
+600-KiB stdout stream against the 512-KiB cap. This recipe cannot block an action.
 
 ## Manual fallback and evidence
 
