@@ -841,6 +841,60 @@ jobs:
           --test changes_since --test changes_since_selection
           --test scenario_traceability --test task_guards
 
+  edit-feedback-replay:
+    needs: changes
+    if: needs.changes.outputs.heavy == 'true'
+    # Replays the pinned LOC regressions from #629, #787 (reconstructed) and
+    # #17 (boundary control) through the native loc check on Windows and
+    # macOS, the platforms the Linux pilot runs in docs/edit-feedback.md could
+    # not cover (#755). Full history is mandatory: the replay reads the pinned
+    # parent and fix revisions with `git show`, so a shallow checkout fails on
+    # missing history rather than on a failed assertion, and the two cases
+    # stay distinguishable in the log.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            binary: do-harness.exe
+          - os: macos-latest
+            binary: do-harness
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          # No push/fetch credentials persisted: this workflow never pushes.
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve pinned toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      # dtolnay/rust-toolchain@master (SHA within master history per action docs)
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      # Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          key: edit-feedback-replay-${{ matrix.os }}
+      # actions/setup-node@v7.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+      - name: Build harness CLI
+        run: cargo build --locked -p do-harness
+      - name: Run the edit-feedback replay
+        # docs/edit-feedback.md pins Node 24, Git and local history, and the
+        # .exe path on Windows. A missing tool or history surfaces as a spawn
+        # or git error, never as a passed assertion.
+        shell: bash
+        run: node benchmarks/edit-feedback/replay.mjs "target/debug/${{ matrix.binary }}" --history
+
   pr-required:
     name: pr-required
     runs-on: ubuntu-latest
@@ -854,6 +908,7 @@ jobs:
       - windows-tests
       - windows
       - selection-portability
+      - edit-feedback-replay
     steps:
       - name: Verify all required dependencies succeeded
         shell: bash
@@ -866,6 +921,7 @@ jobs:
           WINDOWS_TESTS_RESULT: ${{ needs.windows-tests.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
           SELECTION_PORTABILITY_RESULT: ${{ needs.selection-portability.result }}
+          EDIT_FEEDBACK_REPLAY_RESULT: ${{ needs.edit-feedback-replay.result }}
         run: |
           # The classifier must have run: a failed or skipped `changes` job can
           # never turn the gated jobs below into an acceptable skip.
@@ -890,7 +946,8 @@ jobs:
             "msrv:$MSRV_RESULT" \
             "windows-tests:$WINDOWS_TESTS_RESULT" \
             "windows:$WINDOWS_RESULT" \
-            "selection-portability:$SELECTION_PORTABILITY_RESULT"
+            "selection-portability:$SELECTION_PORTABILITY_RESULT" \
+            "edit-feedback-replay:$EDIT_FEEDBACK_REPLAY_RESULT"
           do
             job="${name%%:*}"
             res="${name#*:}"
