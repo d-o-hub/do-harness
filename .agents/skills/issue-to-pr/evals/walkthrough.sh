@@ -139,7 +139,7 @@ printf 'Fixes the parser crash on empty input.\n\nVerification: sensors green in
   > "$root/body-61.md"
 "$skill/scripts/open-pr.sh" --issue 61 --body-file "$root/body-61.md" --dry-run \
   > "$root/open_pr_dry.txt"
-if git --git-dir="$root/origin.git" branch --list 'issue-61-*' | grep -q .; then
+if git --git-dir="$root/origin.git" branch --list 'issue-61-*' | grep . >/dev/null; then
   printf 'pushed\n'
 else
   printf 'not-pushed\n'
@@ -209,7 +209,7 @@ else
   printf 'changed\n'
 fi > "$root/no_origin_gh_calls.txt"
 
-if git -C "$no_origin_repo" branch --list 'issue-62*' | grep -q .; then
+if git -C "$no_origin_repo" branch --list 'issue-62*' | grep . >/dev/null; then
   printf 'present\n'
 else
   printf 'absent\n'

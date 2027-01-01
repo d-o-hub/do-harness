@@ -67,7 +67,7 @@ if [ "$read_only" -eq 1 ]; then
   ref="$(printf '%s\n' "$non_empty" | awk '{print $2}')"
 
   [ "$ref" = "refs/heads/main" ] || fail "unexpected ref match: $ref"
-  if ! printf '%s' "$sha" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$'; then
+  if ! grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$' <<<"$sha"; then
     fail "malformed object id: $sha"
   fi
 
@@ -83,7 +83,7 @@ fi
 
 sha="$(git -C "$root" rev-parse --verify --quiet "refs/remotes/origin/main^{commit}" 2>/dev/null)" || fail "failed to resolve refs/remotes/origin/main commit object"
 
-if ! printf '%s' "$sha" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$'; then
+if ! grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$' <<<"$sha"; then
   fail "malformed commit id: $sha"
 fi
 
