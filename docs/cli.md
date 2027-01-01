@@ -1324,10 +1324,9 @@ selection into a green one.
   uses the base revision's assertions, walkthrough, structure validator and
   fixture inputs for both subjects. Choose a trusted base. Head-only IDs are
   proposals and have no measured outcome. When the grader changes but the
-  guidance digest is unchanged, comparison launches zero trials and reports
-  missing replay evidence. The history does not retain the executor status and
-  assertion inputs needed for rescoring. Otherwise each eligible side runs one
-  deterministic trial. The
+  guidance digest is unchanged, comparison launches zero trials. It can
+  [replay retained observations](#offline-grader-replay) or report missing
+  evidence. Otherwise each eligible side runs one deterministic trial. The
   success rule is the task-level one a normal run reports: the executor's
   evidence is valid and every required assertion passed. Verdicts are
   `regression` (pass→fail), `improvement` (fail→pass), `unchanged_pass`,
@@ -1595,6 +1594,41 @@ in the last two every discovered skill is listed in `selected`, so a consumer
 that reads only that field still runs the whole suite. The report is sorted and
 byte-identical across runs, carries no timestamps, and never contains a command
 the plan executed — nothing in it came from running the diff.
+
+#### Offline grader replay
+
+SQLite history retains run identity, subject digest and aggregate scores. Eval
+JSON includes case IDs, arm, trial, executor status, exclusions and graded
+assertions. Neither source preserves the underlying workspace observations
+bound to each commit. Never infer those observations from scores or reasons.
+
+For a grader-only change, a trusted controller can set
+`DO_HARNESS_EVAL_REPLAY` to the absolute path of a JSON file outside the
+candidate checkout (4 MiB maximum). Comparison reads it once. The harness
+does not create this file or authenticate its producer. Use only independently
+retained observations from clean, complete, unexcluded trials. Never include
+provider payloads, file contents, command output or credentials.
+
+Supply a JSON array with one object per revision and skill. The
+[offline test](../crates/do-harness/tests/eval_compare/retained.rs) builds a pair.
+
+| Fields | Required values |
+|---|---|
+| `revision`, `skill`, `origin` | Full commit SHA, logical skill name and `root` or `nested` |
+| `subject_sha256`, `walkthrough_sha256`, `case_set_sha256` | That revision's guidance, walkthrough and fixture digests as reported by comparison |
+| `executor`, `arm`, `trial` | `deterministic`, `with_skill`, integer `1` |
+| `harness_version`, `policy_digest` | Current package version and ordinary eval's `isolation.policy_digest` for trusted local execution without credentials |
+| `status`, `cases` | `ok` or `nonzero_exit` and an array of observed integer case IDs |
+| `paths` | Array of objects with `path_sha256` (lowercase SHA-256 of the exact UTF-8 assertion path) and `present` (true for a file or directory, false for verified absence, null for redacted or uncertain) |
+
+Replay requires matching guidance and walkthroughs and v2 fixtures with empty
+`agent_inputs`. A paired ID must retain its prompt, files, kind and dimension.
+Both observations use the base required assertions. Only `walk:`, `exists:`
+and `absent:` can be decided. A nonzero exit fails the task. Missing,
+ambiguous or redacted required observations and unsupported checks leave the
+pair inconclusive. A confirmed loss elsewhere still takes precedence.
+Sampling, confirmation rules, spend limits and provider execution remain
+outside deterministic comparison.
 
 ### `overlap`
 <!-- BEGIN GENERATED: cli-contract overlap -->

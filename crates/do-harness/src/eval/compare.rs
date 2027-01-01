@@ -16,6 +16,7 @@
 //! incomplete.
 
 mod execute;
+mod replay;
 mod report;
 mod snapshot;
 
@@ -26,9 +27,7 @@ use anyhow::Result;
 
 use crate::report::Format;
 
-use self::execute::{
-    CaseReading, Execution, FixtureError, inspect_skill, measure, replay_grader_only,
-};
+use self::execute::{CaseReading, Execution, FixtureError, inspect_skill, measure};
 use self::report::{
     CaseTransition, CompareReport, PairVerdict, Revision, SkillComparison, print_report,
 };
@@ -166,9 +165,10 @@ async fn compare_snapshots(
         inconclusive_reasons: Vec::new(),
     };
 
+    let evidence = replay::Evidence::load().await;
     for base_skill in &base_skills {
         if let Some(head_skill) = head_skills.iter().find(|s| s.name == base_skill.name) {
-            pair_skill(&mut report, base, base_skill, head, head_skill).await?;
+            pair_skill(&mut report, base, base_skill, head, head_skill, &evidence).await?;
         } else {
             report.inconclusive_reasons.push(format!(
                 "skill '{}' exists in base {} but not in head {}: the pair is missing",
@@ -221,68 +221,6 @@ async fn compare_snapshots(
     Ok(report)
 }
 
-/// Produces case readings for both revisions via replay, safe fallback, or
-/// normal measurement. Returns whether the case set is frozen.
-///
-/// * **Replay** (#884): subject, walkthrough, and case ids unchanged; only
-///   assertion specs changed. The base walkthrough runs once and the same
-///   workspace is graded under both specs. The head walkthrough never runs.
-/// * **Safe fallback**: subject unchanged but walkthrough changed or cases
-///   added/removed; the inconclusive gap is reported.
-/// * **Measure**: the normal path; both revisions execute under the base
-///   grader.
-async fn execute_measurements(
-    report: &mut CompareReport,
-    base: &Snapshot<'_>,
-    base_skill: &ResolvedSkill,
-    head: &Snapshot<'_>,
-    head_skill: &ResolvedSkill,
-    base_exec: &mut Execution,
-    head_exec: &mut Execution,
-) -> Result<bool> {
-    let frozen_case_set = base_exec.case_set_sha == head_exec.case_set_sha
-        && base_exec.walkthrough_sha == head_exec.walkthrough_sha;
-    let measurable = base_skill.origin == head_skill.origin
-        && base_exec.problem.is_none()
-        && head_exec.problem.is_none();
-    let subject_unchanged = base_exec.subject_sha == head_exec.subject_sha;
-    let walkthrough_unchanged = base_exec.walkthrough_sha == head_exec.walkthrough_sha;
-    let specs_changed = base_exec.case_set_sha != head_exec.case_set_sha;
-    let same_case_ids = same_case_id_set(base_exec, head_exec);
-    let replayable =
-        measurable && subject_unchanged && walkthrough_unchanged && specs_changed && same_case_ids;
-
-    if !frozen_case_set && !replayable {
-        report.inconclusive_reasons.push(format!(
-            "skill '{}' declares a different case set or walkthrough at {} and {}: \
-             only base expectations are eligible",
-            base_skill.name,
-            base.short(),
-            head.short()
-        ));
-    }
-
-    if replayable {
-        if let Err(reason) =
-            replay_grader_only(base.path, base_skill, head_skill, base_exec, head_exec).await
-        {
-            report.inconclusive_reasons.push(format!(
-                "skill '{}': grader changed with unchanged guidance; replay unavailable: {reason}",
-                base_skill.name
-            ));
-        }
-    } else if measurable && !frozen_case_set && subject_unchanged {
-        report.inconclusive_reasons.push(format!(
-            "skill '{}': grader changed with unchanged guidance; missing retained trial evidence (executor status and assertion inputs) for replay",
-            base_skill.name
-        ));
-    } else if measurable {
-        measure(base.path, base_skill, base_skill, base_exec).await?;
-        measure(base.path, base_skill, head_skill, head_exec).await?;
-    }
-    Ok(frozen_case_set)
-}
-
 /// Executes one paired skill in both revisions and records its transitions.
 async fn pair_skill(
     report: &mut CompareReport,
@@ -290,6 +228,7 @@ async fn pair_skill(
     base_skill: &ResolvedSkill,
     head: &Snapshot<'_>,
     head_skill: &ResolvedSkill,
+    evidence: &replay::Evidence,
 ) -> Result<()> {
     let mut base_exec = inspected(base, base_skill).await?;
     let mut head_exec = inspected(head, head_skill).await?;
@@ -304,6 +243,21 @@ async fn pair_skill(
         }
     }
 
+    let frozen_case_set = base_exec.case_set_sha == head_exec.case_set_sha
+        && base_exec.walkthrough_sha == head_exec.walkthrough_sha;
+    let measurable = base_skill.origin == head_skill.origin
+        && base_exec.problem.is_none()
+        && head_exec.problem.is_none();
+    let replay = measurable && !frozen_case_set && base_exec.subject_sha == head_exec.subject_sha;
+    if !frozen_case_set && !replay {
+        report.inconclusive_reasons.push(format!(
+            "skill '{}' declares a different case set or walkthrough at {} and {}: \
+             only base expectations are eligible",
+            base_skill.name,
+            base.short(),
+            head.short()
+        ));
+    }
     if base_skill.origin != head_skill.origin {
         report.inconclusive_reasons.push(format!(
             "skill '{}' moved from a {} skill to a {} skill between revisions: the pairing \
@@ -314,16 +268,12 @@ async fn pair_skill(
         ));
     }
 
-    let frozen_case_set = execute_measurements(
-        report,
-        base,
-        base_skill,
-        head,
-        head_skill,
-        &mut base_exec,
-        &mut head_exec,
-    )
-    .await?;
+    if replay {
+        evidence.rescore(report, base_skill, &mut base_exec, &mut head_exec);
+    } else if measurable {
+        measure(base.path, base_skill, base_skill, &mut base_exec).await?;
+        measure(base.path, base_skill, head_skill, &mut head_exec).await?;
+    }
 
     let transitions = pair_cases(report, &base_exec, &head_exec, base_skill, head_skill);
     let regressions = transitions
@@ -363,16 +313,6 @@ async fn pair_skill(
         improvements,
     });
     Ok(())
-}
-
-/// Whether both revisions declare exactly the same case id set. A replay
-/// cannot reconcile a case that exists on only one side.
-fn same_case_id_set(base_exec: &Execution, head_exec: &Execution) -> bool {
-    let base_ids: std::collections::BTreeSet<i64> =
-        base_exec.cases.iter().map(|case| case.id).collect();
-    let head_ids: std::collections::BTreeSet<i64> =
-        head_exec.cases.iter().map(|case| case.id).collect();
-    base_ids == head_ids
 }
 
 /// Inspect the declared fixture without invoking revision code.
