@@ -177,19 +177,20 @@ async function sequence(ext, mode) {
     return "// line\n".repeat(n);
   }
   const edits = [
-    [() => write(file, rows(500)), ok],
-    [() => write(file, rows(501)), fail],
-    [() => write(file, rows(501)), fail],
-    [() => write(join(root, "README.md"), rows(600)), fail],
-    [() => move(file, moved), fail],
-    [() => rmSync(moved), ok],
-    [() => write(file, rows(502)), fail],
+    [() => write(file, rows(500)), ok, false],
+    [() => write(file, rows(501)), fail, false],
+    [() => write(file, rows(501)), fail, true],
+    [() => write(join(root, "README.md"), rows(600)), fail, true],
+    [() => move(file, moved), fail, true],
+    [() => rmSync(moved), ok, false],
+    [() => write(file, rows(502)), fail, false],
   ];
-  if (!times.has(mode)) times.set(mode, { latency: [], first: [], wall: [], runs: 0, failures: 0 });
+  if (!times.has(mode))
+    times.set(mode, { latency: [], first: [], wall: [], runs: 0, failures: 0, clean: 0, repeated: 0 });
   const stats = times.get(mode);
   const start = performance.now();
   let first;
-  for (const [edit, expected] of edits) {
+  for (const [edit, expected, repeated] of edits) {
     const tick = performance.now();
     edit();
     if (mode !== "commit") {
@@ -198,7 +199,10 @@ async function sequence(ext, mode) {
       stats.runs++;
       if (expected === fail) {
         stats.failures++;
+        if (repeated) stats.repeated++;
         first ??= performance.now() - start;
+      } else {
+        stats.clean++;
       }
     }
     stats.latency.push(performance.now() - tick);
@@ -223,6 +227,32 @@ async function failures() {
   write(join(root, "loc"), "setTimeout(() => {}, 10000)\n");
   assert.equal(await observe({ ...opts, bin: process.execPath, timeout: 100 }), "timeout");
   assert.equal(await observe({ ...opts, signal: AbortSignal.abort() }), "interrupted");
+  const marker = join(root, "started");
+  write(
+    join(root, "loc"),
+    `require("fs").writeFileSync(${JSON.stringify(marker)}, "ready");\nsetTimeout(() => {}, 10000)\n`,
+  );
+  const controller = new AbortController();
+  const interrupted = observe({ ...opts, bin: process.execPath, signal: controller.signal });
+  let started = false;
+  for (let attempt = 0; attempt < 100 && !started; attempt++) {
+    try {
+      read(marker);
+      started = true;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await new Promise((done) => setTimeout(done, 10));
+    }
+  }
+  assert.equal(read(marker, "utf8"), "ready");
+  controller.abort();
+  assert.equal(await interrupted, "interrupted");
+  write(join(root, "loc"), "console.log('private garbage')\n");
+  assert.equal(await observe({ ...opts, bin: process.execPath }), "malformed");
+  write(join(root, "loc"), "process.exit(2)\n");
+  assert.equal(await observe({ ...opts, bin: process.execPath }), "unavailable");
+  write(join(root, "loc"), "console.log('x'.repeat(600 * 1024))\n");
+  assert.equal(await observe({ ...opts, bin: process.execPath }), "output limit");
   process.env.LOC_FEEDBACK_ACTIVE = "1";
   assert.equal(await observe(opts), "recursive");
   delete process.env.LOC_FEEDBACK_ACTIVE;
@@ -295,11 +325,17 @@ try {
     await independence();
     for (const ext of ["rs", "go", "ts", "txt"])
       for (const mode of ["commit", "direct", "hook"]) await sequence(ext, mode);
-    for (const [mode, { latency, first, wall, runs, failures }] of times) {
+    for (const [mode, { latency, first, wall, runs, failures, clean, repeated }] of times) {
       latency.sort((a, b) => a - b);
-      console.log(mode, {
-        runs,
-        failures,
+      const detected = { runs, detected: failures, clean, repeated };
+      assert.deepEqual(
+        detected,
+        mode === "commit"
+          ? { runs: 4, detected: 4, clean: 0, repeated: 0 }
+          : { runs: 32, detected: 24, clean: 8, repeated: 12 },
+      );
+      console.log(mode, "detection", detected);
+      console.log(mode, "timing", {
         p50: percentile(latency, 0.5),
         p95: percentile(latency, 0.95),
         meanFirstMs: (sum(first) / first.length).toFixed(2),
