@@ -20,7 +20,6 @@ from adopter_templates_go_fixed import (
     GO_HANDLER_FIXED_DELETE,
     GO_HANDLER_FIXED_CONTENT_TYPE,
     GO_ROUTER_FIXED_405,
-    GO_MAIN_FIXED_ROUTES,
 )
 
 

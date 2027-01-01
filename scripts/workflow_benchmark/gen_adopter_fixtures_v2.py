@@ -243,7 +243,7 @@ def main():
             return 1
         print("fixtures: manifest and corpus match fresh generation")
         return 0
-    manifest, corpus = generate(args.target, args.corpus)
+    _, corpus = generate(args.target, args.corpus)
     for name in _repos():
         print(f"wrote {args.target / name}")
     print(f"wrote {args.target / 'manifest.json'}")
