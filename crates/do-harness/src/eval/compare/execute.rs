@@ -19,8 +19,11 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::eval_integrity::grader_hashes;
+use crate::eval_sandbox::Sandbox;
+use crate::eval_walk::run_walkthrough;
 
-use super::super::grading::{CaseOutcome, load_evals};
+use super::super::fixture::input_policy;
+use super::super::grading::{CaseOutcome, GradeOutcome, SkillEvals, grade_skill, load_evals};
 use super::super::resolution::ResolvedSkill;
 use super::super::task::{Outcome, TaskTrial};
 use super::super::trials::check_subject_trials;
@@ -172,6 +175,115 @@ pub(super) async fn measure(
         }
     }
     Ok(())
+}
+
+/// Replays a grader-only change from retained evidence (#884).
+///
+/// When the subject (guidance) is byte-identical between revisions but the
+/// grader (evals.json assertions or walkthrough.sh) changed, a direct score
+/// comparison is meaningless: the two sides would run different graders. This
+/// function executes the trusted base walkthrough exactly once inside an
+/// isolated sandbox, retains the resulting workspace state and typed executor
+/// status, and grades that same evidence under both revisions' assertion
+/// specs. The head walkthrough is never executed: it is candidate-controlled
+/// code, and running it as trusted code would let the change under review
+/// manufacture its own evidence.
+///
+/// On success, `base_exec.cases` and `head_exec.cases` carry the case readings
+/// from grading the same retained workspace under the base and head assertion
+/// specs respectively. `base_exec.attempts` is 1 (the base walkthrough ran
+/// once); `head_exec.attempts` is 0 (the head walkthrough never executed).
+///
+/// Returns `Err(reason)` when the replay cannot proceed safely. The caller
+/// preserves the safe inconclusive fallback with that specific reason.
+pub(super) async fn replay_grader_only(
+    root: &Path,
+    base_skill: &ResolvedSkill,
+    head_skill: &ResolvedSkill,
+    base_exec: &mut Execution,
+    head_exec: &mut Execution,
+) -> std::result::Result<(), String> {
+    // Both fixtures were already validated by `inspect_skill` (parseable, no
+    // duplicate ids, identical case id sets). Load them here for grading.
+    let base_suite = load_evals(&base_skill.dir)
+        .await
+        .map_err(|err| format!("base fixture does not parse: {err:#}"))?
+        .ok_or_else(|| "base fixture ships no evals/evals.json".to_owned())?;
+    let head_suite = load_evals(&head_skill.dir)
+        .await
+        .map_err(|err| format!("head fixture does not parse: {err:#}"))?
+        .ok_or_else(|| "head fixture ships no evals/evals.json".to_owned())?;
+
+    // The input policy comes from the base (trusted) fixture.
+    let inputs = input_policy(root, &base_suite)
+        .map_err(|err| format!("base fixture declares unusable inputs: {err:#}"))?;
+
+    // Build the sandbox with base as both controller and subject. The subject
+    // is byte-identical between revisions (the caller verified subject_sha),
+    // so base's subject is the same evidence head's subject would produce.
+    let sandbox = Sandbox::for_subject(
+        root,
+        &base_skill.dir,
+        &base_skill.dir,
+        &base_skill.name,
+        &inputs,
+    )
+    .map_err(|err| format!("cannot build replay sandbox: {err:#}"))?;
+    let workspace = sandbox.root().to_path_buf();
+
+    // Execute the trusted base walkthrough exactly once. The head walkthrough
+    // is never run.
+    let walk = {
+        let dir = base_skill.dir.clone();
+        let ws = workspace.clone();
+        tokio::task::spawn_blocking(move || run_walkthrough(&dir, &ws))
+            .await
+            .map_err(|err| format!("walkthrough task failed: {err:#}"))?
+    };
+
+    // Grade the retained workspace under both graders. Only the assertion
+    // specs (data) from the head fixture are used; its walkthrough.sh (code)
+    // is never executed.
+    let base_outcome = grade_skill(&base_suite, &workspace, &walk)
+        .await
+        .map_err(|err| format!("grading under base fixture failed: {err:#}"))?;
+    let head_outcome = grade_skill(&head_suite, &workspace, &walk)
+        .await
+        .map_err(|err| format!("grading under head fixture failed: {err:#}"))?;
+
+    // Populate the case readings. Cases declared in a fixture but not graded
+    // (no graded assertions) are marked unsupported.
+    base_exec.cases = readings_from(&base_suite, &base_outcome);
+    head_exec.cases = readings_from(&head_suite, &head_outcome);
+    base_exec.attempts = 1;
+    head_exec.attempts = 0;
+
+    drop(sandbox);
+    Ok(())
+}
+
+/// Converts a graded outcome into case readings for every case the fixture
+/// declares. A declared case that graded no assertion is unsupported: nothing
+/// decides its task.
+fn readings_from(suite: &SkillEvals, outcome: &GradeOutcome) -> Vec<CaseReading> {
+    suite
+        .evals
+        .iter()
+        .map(|case| {
+            outcome
+                .cases
+                .iter()
+                .find(|graded| graded.id == case.id)
+                .map_or(
+                    CaseReading {
+                        id: case.id,
+                        passed: None,
+                        unmeasured: Some(Unmeasured::Unsupported),
+                    },
+                    |graded| reading(case.id, graded),
+                )
+        })
+        .collect()
 }
 
 /// Reads one graded case through the task-success rule.
