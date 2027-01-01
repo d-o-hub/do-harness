@@ -8,6 +8,31 @@ no extra violations over direct execution, repeated the same warning on an
 unrelated edit and added a wait. No policy change, new sensor, automatic
 installation or approval is proposed. Owner approval for adoption is pending.
 
+### Fixture coverage
+
+Baseline coverage suffices: the native `do-harness loc --strict` check caught
+every oversized file in the pilot. The decision is to stop at fixtures and
+docs. PR #629 and PR #787 are two independent confirmed occurrences of one
+rule — the 500-LOC ceiling — not two different defect classes. PR #787 is
+reconstructed: the oversized intermediate file was never committed. PR #17 is
+a boundary control, not a confirmed LOC repair. No second distinct class is
+needed. If one is ever proposed, it requires confirmed examples and a passing
+near-match before expanding. No new sensor or automatic learning command is
+justified by this result.
+
+### Verification status
+
+| Platform | Replay | Strict verification |
+| --- | --- | --- |
+| Linux x86-64 | Done (#985) | ShellCheck 0.12.0 SC2337 blocker in unchanged scripts, including `scripts/verify-published.sh`; fail-fast left later checks unverified |
+| Windows | Pending | Not measured |
+| macOS | Pending | Not measured |
+
+Windows and macOS replay with the same pinned inputs remains outstanding.
+Missing history or tool failures must be separated from a failed assertion
+when those runs are attempted. The ShellCheck blocker reported by #985 still
+applies and is tracked independently of the replay result.
+
 ## Offline replay
 
 From the repository root, build with `cargo build --locked -p do-harness`.
