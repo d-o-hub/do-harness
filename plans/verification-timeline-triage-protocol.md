@@ -35,7 +35,7 @@ types have independent decision thresholds and never share a denominator.
 
 ## 2. Problem statement
 
-#647 proposes an evidence-linked report for tasks that take multiple
+Issue #647 proposes an evidence-linked report for tasks that take multiple
 verification attempts. A disposable task established that failing, stale, and
 passing evidence can be captured. The maintainer time saved on real
 investigations is still unmeasured. This protocol defines the paired

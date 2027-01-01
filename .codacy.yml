@@ -34,3 +34,15 @@ exclude_paths:
   # experiment measures, so static findings there are oracle fixtures, not
   # gate failures. The packet-building machinery remains analyzed.
   - "benchmarks/fresh-context-decision-v1/**"
+  # The adopter-v2 fixture repositories are pinned synthetic corpora: their
+  # baseline sources deliberately contain the behavior gaps (missing
+  # validation, stub handlers, query-ignoring cache keys, non-flushing sink)
+  # that the benchmark cases measure, so static findings there are oracle
+  # fixtures, not gate failures. The generator, grader, and runner machinery
+  # under scripts/ remains analyzed.
+  - "benchmarks/fixtures/adopter-v2/**"
+  # The verification-timeline triage corpus is frozen study-preparation
+  # material: sanitized case descriptions and pinned thresholds, not
+  # executable sources. The aggregation machinery under
+  # scripts/verification_timeline_triage/ remains analyzed.
+  - "benchmarks/verification-timeline-triage-v1/**"

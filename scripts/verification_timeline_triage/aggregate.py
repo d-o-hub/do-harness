@@ -61,7 +61,6 @@ def aggregate(records, corpus, protocol):
     thresholds = protocol["thresholds"]
     sample = protocol["sample"]
     case_ids = {c["id"] for c in corpus["cases"]}
-    expected = {c["id"]: c for c in corpus["cases"]}
 
     arms = {"baseline": [], "treatment": []}
     errors = []
