@@ -1,10 +1,7 @@
-//! Tests for grader-only replay from retained evidence (#884).
-//!
-//! When the subject (guidance) and walkthrough are byte-identical between
-//! revisions but the assertion specs (evals.json) changed, the comparison
-//! replays from retained evidence: the trusted base walkthrough runs once,
-//! and the same workspace is graded under both revisions' assertion specs.
-//! The head walkthrough is never executed.
+//! Offline replay uses the reviewed base assertions and launches neither walkthrough.
+#[path = "retained.rs"]
+mod retained;
+
 use super::*;
 
 fn product(root: &Path) {
@@ -32,8 +29,6 @@ fn compare(root: &Path) -> serde_json::Value {
     serde_json::from_str(&stdout).unwrap()
 }
 
-/// A walkthrough that produces residue dependent on the guidance, so the
-/// replay grades real execution evidence.
 fn write_replay_walkthrough(root: &Path) {
     let script = root.join("evals/walkthrough.sh");
     fs::write(
@@ -92,45 +87,17 @@ const REPLAY_EVALS_HEAD_STRICTER: &str = r#"{
 }"#;
 
 #[test]
-fn replay_rescores_retained_evidence_under_both_specs() {
+fn replay_rescores_both_revisions_under_base_specs() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    product(root);
-    write_replay_walkthrough(root);
-    fs::write(root.join("evals/evals.json"), REPLAY_EVALS_BASE).unwrap();
-    commit(root, "base: alpha assertion");
-
-    // Head: same subject, same walkthrough, stricter assertion on case 1.
-    fs::write(root.join("evals/evals.json"), REPLAY_EVALS_HEAD_STRICTER).unwrap();
-    commit(root, "head: stricter case 1 assertion");
-
-    let report = compare(root);
-
-    // The replay ran the base walkthrough once; the head walkthrough (which
-    // is byte-identical) was not executed again.
-    assert_eq!(report["skills"][0]["base_attempts"], 1);
-    assert_eq!(report["skills"][0]["head_attempts"], 0);
-
-    // Case 1 passed under the base spec (alpha.txt exists) but fails under
-    // the head spec (alpha.txt lacks "beta"): a confirmed regression.
-    // Case 2 fails under both specs (beta.txt was never produced).
-    let transitions = report["transitions"].as_array().unwrap();
-    let case1 = transitions
-        .iter()
-        .find(|t| t["case_id"].as_i64() == Some(1))
-        .expect("case 1 transition");
-    assert_eq!(case1["verdict"], "regression");
-    assert_eq!(case1["base_passed"], true);
-    assert_eq!(case1["head_passed"], false);
-
-    let case2 = transitions
-        .iter()
-        .find(|t| t["case_id"].as_i64() == Some(2))
-        .expect("case 2 transition");
-    assert_eq!(case2["verdict"], "unchanged_failure");
-
-    assert_eq!(report["verdict"], "regression");
+    let mut trials = retained::fixture(root);
+    trials[1]["paths"][0]["present"] = false.into();
+    let report = retained::replay(root, &trials);
     assert_eq!(report["status"], "compared");
+    assert_eq!(report["verdict"], "regression");
+    assert_eq!(report["transitions"][0]["base_passed"], true);
+    assert_eq!(report["transitions"][0]["head_passed"], false);
+    assert_eq!(report["transitions"][1]["verdict"], "unchanged_pass");
 }
 
 #[test]
@@ -142,18 +109,13 @@ fn replay_head_walkthrough_is_never_executed() {
     fs::write(root.join("evals/evals.json"), REPLAY_EVALS_BASE).unwrap();
     commit(root, "base grader");
 
-    // Head changes only evals.json. The walkthrough is untouched, but we
-    // plant a trap in the head snapshot's walkthrough path via a marker that
-    // would fire if the head walkthrough were executed. Since the walkthrough
-    // is byte-identical, the replay uses the base execution and never runs
-    // the head copy.
     fs::write(root.join("evals/evals.json"), REPLAY_EVALS_HEAD_STRICTER).unwrap();
     commit(root, "head: spec-only change");
 
     let report = compare(root);
-    // If the head walkthrough had been executed, head_attempts would be 1.
+    assert_eq!(report["verdict"], "inconclusive");
     assert_eq!(report["skills"][0]["head_attempts"], 0);
-    assert_eq!(report["skills"][0]["base_attempts"], 1);
+    assert_eq!(report["skills"][0]["base_attempts"], 0);
 }
 
 /// Disjoint case ids mean the case sets differ, which takes the comparison
@@ -264,17 +226,12 @@ fn unparseable_head_fixture_fails_comparison() {
 fn replay_confirmed_loss_alongside_unchanged_failure_preserves_regression() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    product(root);
-    write_replay_walkthrough(root);
-    fs::write(root.join("evals/evals.json"), REPLAY_EVALS_BASE).unwrap();
-    commit(root, "base grader");
-
-    // Head: case 1 gets stricter (regression), case 2 unchanged (still
-    // failing because beta.txt was never produced).
-    fs::write(root.join("evals/evals.json"), REPLAY_EVALS_HEAD_STRICTER).unwrap();
-    commit(root, "head: stricter case 1");
-
-    let report = compare(root);
+    let mut trials = retained::fixture(root);
+    trials[1]["paths"][0]["present"] = false.into();
+    for trial in trials.as_array_mut().unwrap() {
+        trial["paths"][1]["present"] = false.into();
+    }
+    let report = retained::replay(root, &trials);
 
     // The confirmed regression on case 1 takes precedence; case 2 remains a
     // visible unchanged failure.
