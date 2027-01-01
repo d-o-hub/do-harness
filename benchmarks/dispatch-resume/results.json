@@ -1,0 +1,559 @@
+{
+  "recovery": {
+    "unchanged": [
+      "green",
+      "current"
+    ],
+    "source": [
+      "stale",
+      "workspace_changed"
+    ],
+    "policy": [
+      "stale",
+      "workspace_changed"
+    ]
+  },
+  "dispatch": {
+    "receipt": {
+      "plan": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "target": "8f8de4702b93847aec5dbc04cd4116a82e647d89",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "skip",
+      "changed": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "proof": "e9dbd23a78177f64ff6ee48a4f4e6d2ce868fdef",
+      "expected": "skip",
+      "extra_bytes": 384
+    },
+    "distribution": {
+      "plan": "82505dabbf2f64eadcb0d0a332ce13b75788d600",
+      "target": "8f8de4702b93847aec5dbc04cd4116a82e647d89",
+      "paths": [
+        "plans/distribution-epic.md",
+        "Cargo.toml"
+      ],
+      "decision": "replan",
+      "changed": [
+        "Cargo.toml"
+      ],
+      "proof": "workspace version",
+      "expected": "replan",
+      "extra_bytes": 228
+    },
+    "sync": {
+      "plan": "d1cb508f2a7074f3dfe0ef8a9751ee18275c0207",
+      "target": "8f8de4702b93847aec5dbc04cd4116a82e647d89",
+      "paths": [
+        "plans/sync-adopter-validation.md",
+        "crates/do-harness/src/sync.rs",
+        "crates/do-harness/src/dispatch.rs"
+      ],
+      "decision": "skip",
+      "changed": [
+        "plans/sync-adopter-validation.md",
+        "crates/do-harness/src/sync.rs",
+        "crates/do-harness/src/dispatch.rs"
+      ],
+      "proof": "606df20ec724e59c7062fdb227a8a0f8beadd635",
+      "release": 463125950,
+      "expected": "skip",
+      "extra_bytes": 420
+    },
+    "concurrent": {
+      "plan": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "target": "e9dbd23a78177f64ff6ee48a4f4e6d2ce868fdef",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "skip",
+      "changed": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "proof": "e9dbd23a78177f64ff6ee48a4f4e6d2ce868fdef",
+      "expected": "skip",
+      "extra_bytes": 384
+    },
+    "related": {
+      "plan": "4e04cdc20fb66df0b797acaa99a31f0953c279d3",
+      "target": "0dd393ab4c4dd2d0bf27eb8fd9394390e35a4f8b",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "unknown",
+      "changed": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "reason": "no exact proof",
+      "expected": "unknown",
+      "extra_bytes": 362
+    },
+    "unrelated": {
+      "plan": "b3e5b6923f4a825f86e1cf78a2acfdb1dc3799f7",
+      "target": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "start",
+      "changed": [],
+      "proof": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "expected": "start",
+      "extra_bytes": 291
+    },
+    "reverted": {
+      "plan": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "target": "9d1ec0e516d9a81c2a96a4b0c187e89248352be1",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "start",
+      "changed": [],
+      "proof": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "expected": "start",
+      "extra_bytes": 291
+    },
+    "missing": {
+      "plan": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "target": "0000000000000000000000000000000000000000",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "unknown",
+      "reason": "history or path unavailable",
+      "expected": "unknown",
+      "extra_bytes": 268
+    },
+    "wrong-tree": {
+      "plan": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "target": "e9dbd23a78177f64ff6ee48a4f4e6d2ce868fdef",
+      "paths": [
+        "crates/do-harness/src/pr/readiness/reason.rs",
+        "crates/do-harness/src/pr/readiness/receipt.rs"
+      ],
+      "decision": "unknown",
+      "reason": "checkout mismatch",
+      "expected": "unknown",
+      "extra_bytes": 258
+    },
+    "no-release": {
+      "plan": "d1cb508f2a7074f3dfe0ef8a9751ee18275c0207",
+      "target": "8f8de4702b93847aec5dbc04cd4116a82e647d89",
+      "paths": [
+        "plans/sync-adopter-validation.md",
+        "crates/do-harness/src/sync.rs",
+        "crates/do-harness/src/dispatch.rs"
+      ],
+      "decision": "unknown",
+      "changed": [
+        "plans/sync-adopter-validation.md",
+        "crates/do-harness/src/sync.rs",
+        "crates/do-harness/src/dispatch.rs"
+      ],
+      "reason": "no exact proof",
+      "expected": "unknown",
+      "extra_bytes": 378
+    },
+    "missing-path": {
+      "plan": "d7d9d0d333eb44c524c79e4c330c7a4334f5a9a3",
+      "target": "e9dbd23a78177f64ff6ee48a4f4e6d2ce868fdef",
+      "paths": [
+        "plans/missing.md"
+      ],
+      "decision": "unknown",
+      "reason": "history or path unavailable",
+      "expected": "unknown",
+      "extra_bytes": 192
+    }
+  },
+  "resume": {
+    "receipt": {
+      "context_bytes": 2067,
+      "full": {
+        "action": "check callers",
+        "bytes": 27101,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9177,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "distribution": {
+      "context_bytes": 2072,
+      "full": {
+        "action": "check callers",
+        "bytes": 26950,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9026,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "sync": {
+      "context_bytes": 2064,
+      "full": {
+        "action": "check callers",
+        "bytes": 27134,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9210,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "concurrent": {
+      "context_bytes": 2070,
+      "full": {
+        "action": "check callers",
+        "bytes": 27104,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9180,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "related": {
+      "context_bytes": 2067,
+      "full": {
+        "action": "check callers",
+        "bytes": 27079,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9155,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "unrelated": {
+      "context_bytes": 2069,
+      "full": {
+        "action": "check callers",
+        "bytes": 27010,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9086,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "reverted": {
+      "context_bytes": 2068,
+      "full": {
+        "action": "check callers",
+        "bytes": 27009,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9085,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "missing": {
+      "context_bytes": 2067,
+      "full": {
+        "action": "check callers",
+        "bytes": 26985,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 26985,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "wrong-tree": {
+      "context_bytes": 2070,
+      "full": {
+        "action": "check callers",
+        "bytes": 26978,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 26978,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "no-release": {
+      "context_bytes": 2070,
+      "full": {
+        "action": "check callers",
+        "bytes": 27098,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 9174,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "missing-path": {
+      "context_bytes": 2072,
+      "full": {
+        "action": "check callers",
+        "bytes": 26914,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "check callers",
+        "bytes": 8990,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 351
+      }
+    },
+    "cold": {
+      "context_bytes": 2064,
+      "full": {
+        "action": "review diff",
+        "bytes": 23617,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 23617,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "unchanged": {
+      "context_bytes": 2069,
+      "full": {
+        "action": "review diff",
+        "bytes": 23622,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 2421,
+        "reads": 0,
+        "missed": 0,
+        "manifest_bytes": 352
+      }
+    },
+    "deleted": {
+      "context_bytes": 2067,
+      "full": {
+        "action": "review changed lines",
+        "bytes": 2093,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review changed lines",
+        "bytes": 2093,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "wrong-task": {
+      "context_bytes": 2070,
+      "full": {
+        "action": "review diff",
+        "bytes": 23623,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 23623,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "policy": {
+      "context_bytes": 2066,
+      "full": {
+        "action": "review diff",
+        "bytes": 23619,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 23619,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "tiny": {
+      "context_bytes": 1851,
+      "full": {
+        "action": "review diff",
+        "bytes": 23404,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 23404,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "release": {
+      "context_bytes": 2067,
+      "full": {
+        "action": "release manager",
+        "bytes": 2122,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "release manager",
+        "bytes": 2122,
+        "reads": 1,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "predecessor": {
+      "context_bytes": 2071,
+      "full": {
+        "action": "review diff",
+        "bytes": 23624,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 23624,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      }
+    },
+    "source": {
+      "context_bytes": 2066,
+      "full": {
+        "action": "review diff",
+        "bytes": 23619,
+        "reads": 2,
+        "missed": 0,
+        "manifest_bytes": 0
+      },
+      "incremental": {
+        "action": "review diff",
+        "bytes": 2418,
+        "reads": 0,
+        "missed": 0,
+        "manifest_bytes": 352
+      }
+    }
+  },
+  "selection": "full-suite",
+  "totals": {
+    "full": {
+      "bytes": 466705,
+      "reads": 38,
+      "missed": 0
+    },
+    "incremental": {
+      "bytes": 262987,
+      "reads": 25,
+      "missed": 0
+    }
+  },
+  "dispatch_totals": {
+    "baseline_bytes": 22756,
+    "enriched_bytes": 26212,
+    "baseline_unnecessary_starts": 4,
+    "false_skips": 0,
+    "unknown": 5
+  },
+  "optional": {
+    "scope": [
+      "rust-self-learning-memory",
+      1,
+      "dd809bc7444a9ccf2fb0ba1b42fbc1df319d2acd",
+      "tree"
+    ],
+    "states": [
+      "unknown",
+      "unknown",
+      "unknown",
+      "ignored",
+      "advisory"
+    ],
+    "supplied": "ignored",
+    "input_bytes": 119,
+    "total_bytes": 2241
+  }
+}

@@ -160,3 +160,8 @@ reason = "Catch-all: unmapped Rust source may affect documented behavior; manual
 # Historical verification transcripts are deliberately absent.
 [pins]
 files = ["README.md", "docs/adoption.md"]
+
+[[rules]]
+glob = "benchmarks/dispatch-resume/README.md"
+classification = "maintained"
+reason = "Reproduction instructions for the pinned dispatch and resume experiment."
