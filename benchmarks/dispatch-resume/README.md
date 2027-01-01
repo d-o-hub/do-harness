@@ -1,7 +1,7 @@
 # Dispatch and resume pilot (#744, #890)
 
 Run at the repository root in a full SHA-1 clone with Python 3.11+ and Git.
-The measurement used do-harness 0.13.0 built at 6e5702f. Keep Python assertions enabled.
+The measurement used do-harness 0.13.0 built at 6e5702f.
 
 <!-- example: id=dispatch_resume_replay classification=illustrative reason="Local replay requires full pinned history and a built CLI" -->
 ```sh
