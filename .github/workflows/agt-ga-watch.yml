@@ -39,7 +39,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh issue list --search "[agt-ga-watch] in:title" --state open --limit 1 --json number --jq '.[0].number // empty' | grep -q .; then
+          existing="$(gh issue list --search "[agt-ga-watch] in:title" --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
             echo "GA tracking issue already open; skipping creation."
             exit 0
           fi

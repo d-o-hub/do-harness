@@ -114,7 +114,7 @@ if [ -z "$title" ]; then
     # that rule — an auto-filed `[harness:cli] error: panic at …` defect is not
     # conventional at all — so a non-conventional one silently breaks `main` on
     # merge. Prefix a conforming subject rather than inheriting the issue title.
-    if ! printf '%s' "$title" | grep -qE '^(feat|fix|docs|chore|refactor|test|build|ci|perf|revert)(\([^)]*\))?!?: '; then
+    if ! grep -qE '^(feat|fix|docs|chore|refactor|test|build|ci|perf|revert)(\([^)]*\))?!?: ' <<<"$title"; then
       title="$(issue_title_to_subject "$title")"
     fi
   else

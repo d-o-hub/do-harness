@@ -227,7 +227,7 @@ case "$cmd" in
     case "$endpoint" in
       graphql)
         query=$(kv_value query "$@") || query=""
-        if printf '%s' "$query" | grep -q 'resolveReviewThread'; then
+        if grep -q 'resolveReviewThread' <<<"$query"; then
           thread_id=$(kv_value threadId "$@") || thread_id=""
           printf 'resolved=true id=%s\n' "$thread_id"
         else
