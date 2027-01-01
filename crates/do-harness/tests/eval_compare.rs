@@ -603,3 +603,5 @@ fn compare_without_root_skill_is_actionable() {
 
 #[path = "eval_compare/frozen.rs"]
 mod frozen;
+#[path = "eval_compare/replay.rs"]
+mod replay;
