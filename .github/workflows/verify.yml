@@ -55,8 +55,7 @@ jobs:
             && [ -n "$files" ]; then
             # Markdown under docs/ or plans/, or a root-level file such as
             # README.md or LICENSE. Templates and data files are not docs.
-            if ! printf '%s\n' "$files" \
-              | grep -Evq '^((docs|plans)/.*\.md|[A-Za-z0-9_.-]+\.md|LICENSE)$'; then
+            if ! grep -Evq '^((docs|plans)/.*\.md|[A-Za-z0-9_.-]+\.md|LICENSE)$' <<<"$files"; then
               heavy=false
             fi
           fi
@@ -209,10 +208,10 @@ jobs:
           node --check integrations/npm/bin/do-harness.js
           node --check integrations/npm/lib/platform.js
           node --test integrations/npm/test/*.test.mjs
-      # actions/cache@v4: the Chromium download is ~150 MB and was the step's
+      # actions/cache@v6.1.0: the Chromium download is ~150 MB and was the step's
       # slowest avoidable cost, re-fetched on every run. `playwright install`
       # reuses the browser when it is already present.
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-1.50.1

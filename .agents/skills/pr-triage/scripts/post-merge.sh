@@ -105,11 +105,11 @@ while :; do
     --jq '.[] | [(if .status != "completed" then "PENDING" elif .conclusion == "success" then "PASS" elif (.conclusion == "skipped" or .conclusion == "neutral") then "SKIP" else "FAIL" end), .workflowName, (.conclusion // .status)] | @tsv' \
     2>/dev/null || true)
 
-  if [ -n "$rows" ] && printf '%s\n' "$rows" | grep -q '^FAIL'; then
+  if [ -n "$rows" ] && grep -q '^FAIL' <<<"$rows"; then
     code=1
     break
   fi
-  if [ -n "$rows" ] && ! printf '%s\n' "$rows" | grep -q '^PENDING'; then
+  if [ -n "$rows" ] && ! grep -q '^PENDING' <<<"$rows"; then
     code=0
     break
   fi
