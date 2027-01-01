@@ -1,0 +1,9 @@
+{
+  "manifest_sha256": "700d8151f2b000185db0559c3bd8c09d501f7e638613cb67b2b47b4f98198b41",
+  "repos": {
+    "pinned-api-router": "1f639191a66957f7651f21906fed19d248a8a4a4559dacdcf792f41289fb7b50",
+    "pinned-go-service": "1dccdfe6bef75df08ccadbd97413e4babed6c5a4664488cee0726f21ac0dffda",
+    "pinned-logger": "c467d4e0122a8c01c6ca37c3221ab9a74e7aba8c1b4799e6ecd31f2e1bc92e4e"
+  },
+  "seed": 4582
+}

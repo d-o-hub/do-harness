@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "experiment": "verification-timeline-triage-v1",
+  "corpus_version": "verification-timeline-triage-v1",
+  "note": "Reviewer-facing case table only. Expected dispositions are frozen here and used by the aggregation machinery; they are never shown to reviewers during timed runs.",
+  "cases": [
+    {
+      "id": "triage-failed-then-pass",
+      "scenario": "failed-then-pass",
+      "description": "A CI task failed on attempt 1 (lint error in src/format.rs), was fixed, and passed on attempt 2. The timeline shows both attempts.",
+      "expected_disposition": "blocking_check_identified",
+      "expected_blocking_checks": ["lint:src/format.rs"],
+      "expected_passing_artifact": "attempt-2:cargo-test:pass",
+      "evidence_type": "ci-explain"
+    },
+    {
+      "id": "triage-stale-evidence",
+      "scenario": "stale-evidence",
+      "description": "A local task showed green evidence, then src/format.rs was edited after the green run. The timeline shows the edit invalidating prior evidence.",
+      "expected_disposition": "stale_detected",
+      "expected_blocking_checks": ["stale:src/format.rs"],
+      "expected_passing_artifact": null,
+      "evidence_type": "task-context"
+    },
+    {
+      "id": "triage-blocked-missing",
+      "scenario": "blocked-missing",
+      "description": "A task is blocked because a required check never ran (missing evidence). The timeline shows the gap.",
+      "expected_disposition": "unresolved",
+      "expected_blocking_checks": ["missing:integration-test"],
+      "expected_passing_artifact": null,
+      "evidence_type": "task-status"
+    },
+    {
+      "id": "triage-failed-then-pass-2",
+      "scenario": "failed-then-pass",
+      "description": "A CI task failed on attempt 1 (type error in src/router.js), was fixed, and passed on attempt 2. Different check type from triage-failed-then-pass.",
+      "expected_disposition": "blocking_check_identified",
+      "expected_blocking_checks": ["typecheck:src/router.js"],
+      "expected_passing_artifact": "attempt-2:node-test:pass",
+      "evidence_type": "ci-explain"
+    },
+    {
+      "id": "triage-stale-evidence-2",
+      "scenario": "stale-evidence",
+      "description": "A local task showed green evidence, then a policy file was edited after the green run, invalidating the policy check. Different edit type from triage-stale-evidence.",
+      "expected_disposition": "stale_detected",
+      "expected_blocking_checks": ["stale:policy:lint-config"],
+      "expected_passing_artifact": null,
+      "evidence_type": "task-context"
+    },
+    {
+      "id": "triage-blocked-missing-2",
+      "scenario": "blocked-missing",
+      "description": "A task is blocked because a required approval was never recorded (missing evidence). Different missing-evidence type from triage-blocked-missing.",
+      "expected_disposition": "unresolved",
+      "expected_blocking_checks": ["missing:approval:security-review"],
+      "expected_passing_artifact": null,
+      "evidence_type": "task-status"
+    },
+    {
+      "id": "triage-clean-pass",
+      "scenario": "clean-pass",
+      "description": "A task passed on the first attempt with no prior failures. Control case: the timeline should confirm there is nothing to triage.",
+      "expected_disposition": "no_blocking_check",
+      "expected_blocking_checks": [],
+      "expected_passing_artifact": "attempt-1:cargo-test:pass",
+      "evidence_type": "ci-explain"
+    }
+  ]
+}

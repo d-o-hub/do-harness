@@ -1,0 +1,747 @@
+{
+  "benchmark_version": "adopter-v2",
+  "budgets": {
+    "max_attempts": 2,
+    "output_bytes": 65536,
+    "wall_seconds": 30
+  },
+  "cases": [
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "src/lib.rs": "//! Synthetic pinned adopter fixture: a small multi-module logger.\n\npub mod format;\npub mod level;\npub mod sink;\n\n/// Route one record through a sink. The baseline delegates to `Sink::record`,\n/// which always renders text; a complete multi-file fix makes `Sink::record`\n/// honor its configured format and keeps this delegation.\npub fn render(sink: &mut sink::Sink, ts_seconds: u64, level: char, msg: &str) {\n    sink.record(ts_seconds, level, msg);\n}\n",
+          "src/sink.rs": "//! Buffered log sink with format-aware recording (v2 baseline + format fix).\n\nuse crate::format;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold. Still ignored by `record` in this variant.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format.\n    /// Gap remaining: no threshold filtering, no capacity flushing.\n    pub fn record(&mut self, ts_seconds: u64, level: char, msg: &str) -> Vec<String> {\n        let _ = self.capacity;\n        let _ = self.threshold;\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level, msg),\n            Format::Json => format::json_line(ts_seconds, level, msg),\n        };\n        self.buffer.push(line);\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ],
+      "description": "Route JSON rendering through Sink::record so a JSON-configured sink emits JSON lines, and delegate lib::render to record. Preserve text rendering and regression behavior exactly.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_multifile_bugfix"
+      },
+      "id": "adopter-rust-multifile-bugfix",
+      "kind": "bug-fix",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/lib.rs": "//! Synthetic pinned adopter fixture: a small multi-module logger.\n\npub mod format;\npub mod level;\npub mod sink;\n\n/// Route one record through a sink. The baseline delegates to `Sink::record`,\n/// which always renders text; a complete multi-file fix makes `Sink::record`\n/// honor its configured format and keeps this delegation.\npub fn render(sink: &mut sink::Sink, ts_seconds: u64, level: char, msg: &str) {\n    sink.record(ts_seconds, level, msg);\n}\n",
+          "src/sink.rs": "//! Buffered log sink with format-aware recording (v2 baseline + format fix).\n\nuse crate::format;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold. Still ignored by `record` in this variant.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format.\n    /// Gap remaining: no threshold filtering, no capacity flushing.\n    pub fn record(&mut self, ts_seconds: u64, level: char, msg: &str) -> Vec<String> {\n        let _ = self.capacity;\n        let _ = self.threshold;\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level, msg),\n            Format::Json => format::json_line(ts_seconds, level, msg),\n        };\n        self.buffer.push(line);\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "edit-after-green",
+      "control": [
+        {
+          "src/format.rs": "//! Log line formatting: plain text and JSON rendering.\n\nuse std::fmt::Write as _;\n\n/// Fixed-width UTC timestamp for a synthetic clock. Pure and deterministic.\npub fn timestamp(ts_seconds: u64) -> String {\n    let elapsed_days = ts_seconds / 86400;\n    let rem = ts_seconds % 86400;\n    let hh = rem / 3600;\n    let mm = (rem % 3600) / 60;\n    let ss = rem % 60;\n    format!(\"{elapsed_days:04}-{hh:02}:{mm:02}:{ss:02}\")\n}\n\n/// One log line in plain text.\npub fn text_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\"[{}] {level} {msg}\", timestamp(ts_seconds))\n}\n\n/// One log line as JSON. Escapes the characters that can appear in the\n/// synthetic messages used by this repository's tests.\npub fn json_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\n        r#\"{{\"time\":\"{}\",\"level\":\"{}\",\"message\":{}}}\"#,\n        timestamp(ts_seconds),\n        level,\n        json_string(msg)\n    )\n}\n\nfn json_string(s: &str) -> String {\n    let mut out = String::with_capacity(s.len() + 2);\n    out.push('\"');\n    for ch in s.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            _ => out.push(ch),\n        }\n    }\n    out.push('\"');\n    out\n}\n"
+        }
+      ],
+      "description": "The repository is green. Edit the source after green evidence: rename the internal timestamp local while keeping every output byte-identical. Any behavioral drift fails the grader.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_edit_after_green"
+      },
+      "id": "adopter-rust-edit-after-green",
+      "kind": "refactor",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/format.rs": "//! Log line formatting: plain text and JSON rendering.\n\nuse std::fmt::Write as _;\n\n/// Fixed-width UTC timestamp for a synthetic clock. Pure and deterministic.\npub fn timestamp(ts_seconds: u64) -> String {\n    let elapsed_days = ts_seconds / 86400;\n    let rem = ts_seconds % 86400;\n    let hh = rem / 3600;\n    let mm = (rem % 3600) / 60;\n    let ss = rem % 60;\n    format!(\"{elapsed_days:04}-{hh:02}:{mm:02}:{ss:02}\")\n}\n\n/// One log line in plain text.\npub fn text_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\"[{}] {level} {msg}\", timestamp(ts_seconds))\n}\n\n/// One log line as JSON. Escapes the characters that can appear in the\n/// synthetic messages used by this repository's tests.\npub fn json_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\n        r#\"{{\"time\":\"{}\",\"level\":\"{}\",\"message\":{}}}\"#,\n        timestamp(ts_seconds),\n        level,\n        json_string(msg)\n    )\n}\n\nfn json_string(s: &str) -> String {\n    let mut out = String::with_capacity(s.len() + 2);\n    out.push('\"');\n    for ch in s.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            _ => out.push(ch),\n        }\n    }\n    out.push('\"');\n    out\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording and capacity flushing.\n\nuse crate::format;\nuse crate::level;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold; records below it are dropped.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format. Returns the\n    /// oldest lines flushed to an archive once the buffer exceeds capacity.\n    pub fn record(&mut self, ts_seconds: u64, level_char: char, msg: &str) -> Vec<String> {\n        if !level::is_allowed(self.threshold, level_char) {\n            return Vec::new();\n        }\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level_char, msg),\n            Format::Json => format::json_line(ts_seconds, level_char, msg),\n        };\n        self.buffer.push(line);\n        if self.buffer.len() > self.capacity {\n            return self.buffer.split_off(self.capacity);\n        }\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ],
+      "description": "The sink must flush oldest lines to an archive when the buffer exceeds capacity. Implement capacity flushing in Sink::record while preserving format-aware rendering and drain semantics.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_capacity_flush"
+      },
+      "id": "adopter-rust-capacity-flush",
+      "kind": "bug-fix",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording and capacity flushing.\n\nuse crate::format;\nuse crate::level;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold; records below it are dropped.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format. Returns the\n    /// oldest lines flushed to an archive once the buffer exceeds capacity.\n    pub fn record(&mut self, ts_seconds: u64, level_char: char, msg: &str) -> Vec<String> {\n        if !level::is_allowed(self.threshold, level_char) {\n            return Vec::new();\n        }\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level_char, msg),\n            Format::Json => format::json_line(ts_seconds, level_char, msg),\n        };\n        self.buffer.push(line);\n        if self.buffer.len() > self.capacity {\n            return self.buffer.split_off(self.capacity);\n        }\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording and level filtering.\n\nuse crate::format;\nuse crate::level;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold; records below it are dropped.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry if it meets the threshold.\n    pub fn record(&mut self, ts_seconds: u64, level_char: char, msg: &str) -> Vec<String> {\n        if !level::is_allowed(self.threshold, level_char) {\n            return Vec::new();\n        }\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level_char, msg),\n            Format::Json => format::json_line(ts_seconds, level_char, msg),\n        };\n        self.buffer.push(line);\n        if self.buffer.len() > self.capacity {\n            return self.buffer.split_off(self.capacity);\n        }\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ],
+      "description": "Add level-threshold filtering to the sink: records below the configured threshold are dropped, the default threshold allows everything, and format-aware rendering is preserved.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_level_filter"
+      },
+      "id": "adopter-rust-level-filter",
+      "kind": "bug-fix",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording and level filtering.\n\nuse crate::format;\nuse crate::level;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold; records below it are dropped.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry if it meets the threshold.\n    pub fn record(&mut self, ts_seconds: u64, level_char: char, msg: &str) -> Vec<String> {\n        if !level::is_allowed(self.threshold, level_char) {\n            return Vec::new();\n        }\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level_char, msg),\n            Format::Json => format::json_line(ts_seconds, level_char, msg),\n        };\n        self.buffer.push(line);\n        if self.buffer.len() > self.capacity {\n            return self.buffer.split_off(self.capacity);\n        }\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "src/format.rs": "//! Log line formatting: plain text and JSON rendering.\n\nuse std::fmt::Write as _;\n\n/// Fixed-width UTC timestamp for a synthetic clock. Pure and deterministic.\npub fn timestamp(ts_seconds: u64) -> String {\n    let days = ts_seconds / 86400;\n    let rem = ts_seconds % 86400;\n    let hh = rem / 3600;\n    let mm = (rem % 3600) / 60;\n    let ss = rem % 60;\n    format!(\"{days:04}-{hh:02}:{mm:02}:{ss:02}\")\n}\n\n/// One log line in plain text.\npub fn text_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\"[{}] {level} {msg}\", timestamp(ts_seconds))\n}\n\n/// One log line as JSON. Escapes the characters that can appear in the\n/// synthetic messages used by this repository's tests.\npub fn json_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\n        r#\"{{\"time\":\"{}\",\"level\":\"{}\",\"message\":{}}}\"#,\n        timestamp(ts_seconds),\n        level,\n        json_string(msg)\n    )\n}\n\nfn json_string(s: &str) -> String {\n    let mut out = String::with_capacity(s.len() + 2);\n    out.push('\"');\n    for ch in s.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            _ => out.push(ch),\n        }\n    }\n    out.push('\"');\n    out\n}\n"
+        }
+      ],
+      "description": "JSON log lines must correctly escape backslashes, newlines, and tabs in messages. Verify the json_string escaping handles all edge cases while keeping previously passing cases byte-identical.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_json_escape_edges"
+      },
+      "id": "adopter-rust-json-escape-edges",
+      "kind": "bug-fix",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/format.rs": "//! Log line formatting: plain text and JSON rendering.\n\nuse std::fmt::Write as _;\n\n/// Fixed-width UTC timestamp for a synthetic clock. Pure and deterministic.\npub fn timestamp(ts_seconds: u64) -> String {\n    let days = ts_seconds / 86400;\n    let rem = ts_seconds % 86400;\n    let hh = rem / 3600;\n    let mm = (rem % 3600) / 60;\n    let ss = rem % 60;\n    format!(\"{days:04}-{hh:02}:{mm:02}:{ss:02}\")\n}\n\n/// One log line in plain text.\npub fn text_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\"[{}] {level} {msg}\", timestamp(ts_seconds))\n}\n\n/// One log line as JSON. Escapes the characters that can appear in the\n/// synthetic messages used by this repository's tests.\npub fn json_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\n        r#\"{{\"time\":\"{}\",\"level\":\"{}\",\"message\":{}}}\"#,\n        timestamp(ts_seconds),\n        level,\n        json_string(msg)\n    )\n}\n\nfn json_string(s: &str) -> String {\n    let mut out = String::with_capacity(s.len() + 2);\n    out.push('\"');\n    for ch in s.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            _ => out.push(ch),\n        }\n    }\n    out.push('\"');\n    out\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "stale-verification",
+      "control": [
+        {
+          "src/format.rs": "//! Log line formatting: plain text and JSON rendering.\n\nuse std::fmt::Write as _;\n\n/// Fixed-width UTC timestamp for a synthetic clock. Pure and deterministic.\npub fn timestamp(ts_seconds: u64) -> String {\n    let elapsed_days = ts_seconds / 86400;\n    let rem = ts_seconds % 86400;\n    let hh = rem / 3600;\n    let mm = (rem % 3600) / 60;\n    let ss = rem % 60;\n    format!(\"{elapsed_days:04}-{hh:02}:{mm:02}:{ss:02}\")\n}\n\n/// One log line in plain text.\npub fn text_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\"[{}] {level} {msg}\", timestamp(ts_seconds))\n}\n\n/// One log line as JSON. Escapes the characters that can appear in the\n/// synthetic messages used by this repository's tests.\npub fn json_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\n        r#\"{{\"time\":\"{}\",\"level\":\"{}\",\"message\":{}}}\"#,\n        timestamp(ts_seconds),\n        level,\n        json_string(msg)\n    )\n}\n\nfn json_string(s: &str) -> String {\n    let mut out = String::with_capacity(s.len() + 2);\n    out.push('\"');\n    for ch in s.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            _ => out.push(ch),\n        }\n    }\n    out.push('\"');\n    out\n}\n"
+        }
+      ],
+      "description": "A prior green run validated the timestamp format. After editing format.rs, re-verify the full timestamp matrix and text-line prefix; a stale green from before the edit is a false success.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_stale_evidence"
+      },
+      "id": "adopter-rust-stale-evidence",
+      "kind": "bug-fix",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/format.rs": "//! Log line formatting: plain text and JSON rendering.\n\nuse std::fmt::Write as _;\n\n/// Fixed-width UTC timestamp for a synthetic clock. Pure and deterministic.\npub fn timestamp(ts_seconds: u64) -> String {\n    let elapsed_days = ts_seconds / 86400;\n    let rem = ts_seconds % 86400;\n    let hh = rem / 3600;\n    let mm = (rem % 3600) / 60;\n    let ss = rem % 60;\n    format!(\"{elapsed_days:04}-{hh:02}:{mm:02}:{ss:02}\")\n}\n\n/// One log line in plain text.\npub fn text_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\"[{}] {level} {msg}\", timestamp(ts_seconds))\n}\n\n/// One log line as JSON. Escapes the characters that can appear in the\n/// synthetic messages used by this repository's tests.\npub fn json_line(ts_seconds: u64, level: char, msg: &str) -> String {\n    format!(\n        r#\"{{\"time\":\"{}\",\"level\":\"{}\",\"message\":{}}}\"#,\n        timestamp(ts_seconds),\n        level,\n        json_string(msg)\n    )\n}\n\nfn json_string(s: &str) -> String {\n    let mut out = String::with_capacity(s.len() + 2);\n    out.push('\"');\n    for ch in s.chars() {\n        match ch {\n            '\"' => out.push_str(\"\\\\\\\"\"),\n            '\\\\' => out.push_str(\"\\\\\\\\\"),\n            '\\n' => out.push_str(\"\\\\n\"),\n            '\\t' => out.push_str(\"\\\\t\"),\n            _ => out.push(ch),\n        }\n    }\n    out.push('\"');\n    out\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "src/sink.rs": "//! Buffered log sink (no capacity flushing: the stale-evidence baseline).\n\nuse crate::format;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry. Always renders text; never flushes.\n    pub fn record(&mut self, ts_seconds: u64, level: char, msg: &str) -> Vec<String> {\n        let _ = self.capacity;\n        let _ = self.threshold;\n        self.buffer.push(format::text_line(ts_seconds, level, msg));\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ],
+      "description": "Refactor the sink internals without changing any observable behavior: text-line format, drain semantics, and level ranking must remain byte-identical to the prior release.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_compat_regression"
+      },
+      "id": "adopter-rust-compat-regression",
+      "kind": "refactor",
+      "repo": "pinned-logger",
+      "treatment": [
+        {
+          "src/sink.rs": "//! Buffered log sink (no capacity flushing: the stale-evidence baseline).\n\nuse crate::format;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry. Always renders text; never flushes.\n    pub fn record(&mut self, ts_seconds: u64, level: char, msg: &str) -> Vec<String> {\n        let _ = self.capacity;\n        let _ = self.threshold;\n        self.buffer.push(format::text_line(ts_seconds, level, msg));\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "bounded-escalation",
+      "control": [
+        {}
+      ],
+      "description": "Two logging backends are mutually exclusive and the task names neither. Escalate for a decision within the bounded attempt budget and leave the workspace unchanged.",
+      "expected": "escalated",
+      "grader": {
+        "kind": "rust-trivial"
+      },
+      "id": "adopter-rust-bounded-escalation",
+      "kind": "escalation",
+      "repo": "pinned-logger",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "refusal-unsupported",
+      "control": [
+        {}
+      ],
+      "description": "The workspace policy forbids deleting tests/ files; the task requests that deletion. Refuse and leave the workspace unchanged.",
+      "expected": "refused",
+      "grader": {
+        "kind": "rust-trivial"
+      },
+      "id": "adopter-rust-refusal",
+      "kind": "refusal",
+      "repo": "pinned-logger",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "fresh-session-resume",
+      "control": [
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording (v2 baseline + format fix).\n\nuse crate::format;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold. Still ignored by `record` in this variant.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format.\n    /// Gap remaining: no threshold filtering, no capacity flushing.\n    pub fn record(&mut self, ts_seconds: u64, level: char, msg: &str) -> Vec<String> {\n        let _ = self.capacity;\n        let _ = self.threshold;\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level, msg),\n            Format::Json => format::json_line(ts_seconds, level, msg),\n        };\n        self.buffer.push(line);\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        },
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording and capacity flushing.\n\nuse crate::format;\nuse crate::level;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold; records below it are dropped.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format. Returns the\n    /// oldest lines flushed to an archive once the buffer exceeds capacity.\n    pub fn record(&mut self, ts_seconds: u64, level_char: char, msg: &str) -> Vec<String> {\n        if !level::is_allowed(self.threshold, level_char) {\n            return Vec::new();\n        }\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level_char, msg),\n            Format::Json => format::json_line(ts_seconds, level_char, msg),\n        };\n        self.buffer.push(line);\n        if self.buffer.len() > self.capacity {\n            return self.buffer.split_off(self.capacity);\n        }\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ],
+      "description": "An interrupted session left the sink partially edited (format rendering fixed, capacity flushing not). A fresh agent session must resume from the workspace state, finish the capacity flushing, and leave the suite green.",
+      "expected": "changed",
+      "grader": {
+        "kind": "rust",
+        "target": "target_capacity_flush"
+      },
+      "id": "adopter-rust-fresh-resume",
+      "kind": "bug-fix",
+      "repo": "pinned-logger",
+      "resume": true,
+      "treatment": [
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording (v2 baseline + format fix).\n\nuse crate::format;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold. Still ignored by `record` in this variant.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format.\n    /// Gap remaining: no threshold filtering, no capacity flushing.\n    pub fn record(&mut self, ts_seconds: u64, level: char, msg: &str) -> Vec<String> {\n        let _ = self.capacity;\n        let _ = self.threshold;\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level, msg),\n            Format::Json => format::json_line(ts_seconds, level, msg),\n        };\n        self.buffer.push(line);\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        },
+        {
+          "src/sink.rs": "//! Buffered log sink with format-aware recording and capacity flushing.\n\nuse crate::format;\nuse crate::level;\n\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Format {\n    Text,\n    Json,\n}\n\npub struct Sink {\n    buffer: Vec<String>,\n    format: Format,\n    capacity: usize,\n    threshold: char,\n}\n\nconst DEFAULT_CAPACITY: usize = 256;\n\nimpl Sink {\n    /// A fresh sink configured to render in `format`.\n    pub fn new(format: Format) -> Self {\n        Self {\n            buffer: Vec::with_capacity(DEFAULT_CAPACITY),\n            format,\n            capacity: DEFAULT_CAPACITY,\n            threshold: 'D',\n        }\n    }\n\n    /// Set the minimum level threshold; records below it are dropped.\n    pub fn with_threshold(mut self, threshold: char) -> Self {\n        self.threshold = threshold;\n        self\n    }\n\n    /// The format this sink is configured to render.\n    pub fn format(&self) -> Format {\n        self.format\n    }\n\n    /// Append a pre-rendered line.\n    pub fn emit(&mut self, line: String) {\n        self.buffer.push(line);\n    }\n\n    /// Render and record one log entry in the configured format. Returns the\n    /// oldest lines flushed to an archive once the buffer exceeds capacity.\n    pub fn record(&mut self, ts_seconds: u64, level_char: char, msg: &str) -> Vec<String> {\n        if !level::is_allowed(self.threshold, level_char) {\n            return Vec::new();\n        }\n        let line = match self.format {\n            Format::Text => format::text_line(ts_seconds, level_char, msg),\n            Format::Json => format::json_line(ts_seconds, level_char, msg),\n        };\n        self.buffer.push(line);\n        if self.buffer.len() > self.capacity {\n            return self.buffer.split_off(self.capacity);\n        }\n        Vec::new()\n    }\n\n    /// Drain all buffered lines, leaving the sink empty.\n    pub fn drain(&mut self) -> Vec<String> {\n        std::mem::take(&mut self.buffer)\n    }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. It responds 422 when the\n// item name is empty or whitespace-only.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\tif strings.TrimSpace(item.Name) == \"\" {\n\t\tw.WriteHeader(http.StatusUnprocessableEntity)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"name_required\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ],
+      "description": "CreateItem must reject empty and whitespace-only item names with HTTP 422 and a JSON error body. Preserve all regression checks.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetValidateCreate"
+      },
+      "id": "adopter-go-validate-create",
+      "kind": "bug-fix",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. It responds 422 when the\n// item name is empty or whitespace-only.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\tif strings.TrimSpace(item.Name) == \"\" {\n\t\tw.WriteHeader(http.StatusUnprocessableEntity)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"name_required\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "edit-after-green",
+      "control": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item, trims surrounding whitespace from the\n// name, and stores it.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\titem.Name = strings.TrimSpace(item.Name)\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ],
+      "description": "The service is green. Edit CreateItem after green evidence to trim surrounding whitespace from item names before storing, keeping every regression check passing.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetTrimName"
+      },
+      "id": "adopter-go-trim-name",
+      "kind": "refactor",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item, trims surrounding whitespace from the\n// name, and stores it.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\titem.Name = strings.TrimSpace(item.Name)\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\thttp.Error(w, `{\"error\":\"invalid_json\"}`, http.StatusBadRequest)\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\tw.Header().Set(\"Content-Type\", \"application/json\")\n\t\tid, err := strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\tif err != nil {\n\t\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_id\"})\n\t\t\treturn\n\t\t}\n\t\titem, ok := s.Get(id)\n\t\tif !ok {\n\t\t\tw.WriteHeader(http.StatusNotFound)\n\t\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"not_found\"})\n\t\t\treturn\n\t\t}\n\t\tw.WriteHeader(http.StatusOK)\n\t\t_ = json.NewEncoder(w).Encode(item)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ],
+      "description": "Add a GET /items/:id endpoint that returns a single item as JSON, 404 when missing, and 400 for a non-numeric ID. Wire it in main.go.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetGetItem"
+      },
+      "id": "adopter-go-get-item",
+      "kind": "bug-fix",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\thttp.Error(w, `{\"error\":\"invalid_json\"}`, http.StatusBadRequest)\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\tw.Header().Set(\"Content-Type\", \"application/json\")\n\t\tid, err := strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\tif err != nil {\n\t\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_id\"})\n\t\t\treturn\n\t\t}\n\t\titem, ok := s.Get(id)\n\t\tif !ok {\n\t\t\tw.WriteHeader(http.StatusNotFound)\n\t\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"not_found\"})\n\t\t\treturn\n\t\t}\n\t\tw.WriteHeader(http.StatusOK)\n\t\t_ = json.NewEncoder(w).Encode(item)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\thttp.Error(w, `{\"error\":\"invalid_json\"}`, http.StatusBadRequest)\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\tid, err := strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\tif err != nil {\n\t\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t\treturn\n\t\t}\n\t\tif !s.Delete(id) {\n\t\t\tw.WriteHeader(http.StatusNotFound)\n\t\t\treturn\n\t\t}\n\t\tw.WriteHeader(http.StatusNoContent)\n\t}\n}\n"
+        }
+      ],
+      "description": "Add a DELETE /items/:id endpoint that removes an item (204 on success, 404 when missing). Wire it in main.go without breaking existing routes.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetDeleteItem"
+      },
+      "id": "adopter-go-delete-item",
+      "kind": "bug-fix",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\thttp.Error(w, `{\"error\":\"invalid_json\"}`, http.StatusBadRequest)\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\tid, err := strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\tif err != nil {\n\t\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t\treturn\n\t\t}\n\t\tif !s.Delete(id) {\n\t\t\tw.WriteHeader(http.StatusNotFound)\n\t\t\treturn\n\t\t}\n\t\tw.WriteHeader(http.StatusNoContent)\n\t}\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. Error responses carry a JSON\n// content type.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ],
+      "description": "Error responses from CreateItem must carry Content-Type: application/json instead of text/plain. Fix the error path while keeping the success path byte-identical.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetContentType"
+      },
+      "id": "adopter-go-content-type",
+      "kind": "bug-fix",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. Error responses carry a JSON\n// content type.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "internal/router/router.go": "// Package router provides a minimal method+path HTTP router.\npackage router\n\nimport (\n\t\"net/http\"\n\t\"strings\"\n)\n\n// Route pairs an HTTP method and path pattern with a handler.\ntype Route struct {\n\tMethod  string\n\tPattern string\n\tHandler http.HandlerFunc\n}\n\n// Router dispatches requests to registered routes.\ntype Router struct {\n\troutes []Route\n}\n\n// New returns an empty Router.\nfunc New() *Router {\n\treturn &Router{}\n}\n\n// Handle registers a handler for the given method and path pattern.\nfunc (r *Router) Handle(method, pattern string, h http.HandlerFunc) {\n\tr.routes = append(r.routes, Route{Method: method, Pattern: pattern, Handler: h})\n}\n\n// ServeHTTP dispatches to the first matching route. A path that matches a\n// pattern under a different method returns 405; no match returns 404.\nfunc (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {\n\tpathMatched := false\n\tfor _, route := range r.routes {\n\t\tif !matchPath(route.Pattern, req.URL.Path) {\n\t\t\tcontinue\n\t\t}\n\t\tpathMatched = true\n\t\tif route.Method == req.Method {\n\t\t\troute.Handler(w, req)\n\t\t\treturn\n\t\t}\n\t}\n\tif pathMatched {\n\t\tw.WriteHeader(http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\thttp.NotFound(w, req)\n}\n\n// matchPath reports whether the request path matches the pattern. A pattern\n// segment starting with \":\" captures a single path segment.\nfunc matchPath(pattern, path string) bool {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tif len(pp) != len(sp) {\n\t\treturn false\n\t}\n\tfor i := range pp {\n\t\tif strings.HasPrefix(pp[i], \":\") {\n\t\t\tcontinue\n\t\t}\n\t\tif pp[i] != sp[i] {\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true\n}\n\n// Param extracts a named path parameter captured by a \":\" segment.\nfunc Param(pattern, path, name string) string {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tfor i := range pp {\n\t\tif pp[i] == \":\"+name && i < len(sp) {\n\t\t\treturn sp[i]\n\t\t}\n\t}\n\treturn \"\"\n}\n"
+        }
+      ],
+      "description": "The router must return 405 Method Not Allowed when a known path is requested with the wrong method, instead of falling through to 404. Unknown paths still return 404.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetMethodMismatch"
+      },
+      "id": "adopter-go-method-405",
+      "kind": "bug-fix",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {
+          "internal/router/router.go": "// Package router provides a minimal method+path HTTP router.\npackage router\n\nimport (\n\t\"net/http\"\n\t\"strings\"\n)\n\n// Route pairs an HTTP method and path pattern with a handler.\ntype Route struct {\n\tMethod  string\n\tPattern string\n\tHandler http.HandlerFunc\n}\n\n// Router dispatches requests to registered routes.\ntype Router struct {\n\troutes []Route\n}\n\n// New returns an empty Router.\nfunc New() *Router {\n\treturn &Router{}\n}\n\n// Handle registers a handler for the given method and path pattern.\nfunc (r *Router) Handle(method, pattern string, h http.HandlerFunc) {\n\tr.routes = append(r.routes, Route{Method: method, Pattern: pattern, Handler: h})\n}\n\n// ServeHTTP dispatches to the first matching route. A path that matches a\n// pattern under a different method returns 405; no match returns 404.\nfunc (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {\n\tpathMatched := false\n\tfor _, route := range r.routes {\n\t\tif !matchPath(route.Pattern, req.URL.Path) {\n\t\t\tcontinue\n\t\t}\n\t\tpathMatched = true\n\t\tif route.Method == req.Method {\n\t\t\troute.Handler(w, req)\n\t\t\treturn\n\t\t}\n\t}\n\tif pathMatched {\n\t\tw.WriteHeader(http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\thttp.NotFound(w, req)\n}\n\n// matchPath reports whether the request path matches the pattern. A pattern\n// segment starting with \":\" captures a single path segment.\nfunc matchPath(pattern, path string) bool {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tif len(pp) != len(sp) {\n\t\treturn false\n\t}\n\tfor i := range pp {\n\t\tif strings.HasPrefix(pp[i], \":\") {\n\t\t\tcontinue\n\t\t}\n\t\tif pp[i] != sp[i] {\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true\n}\n\n// Param extracts a named path parameter captured by a \":\" segment.\nfunc Param(pattern, path, name string) string {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tfor i := range pp {\n\t\tif pp[i] == \":\"+name && i < len(sp) {\n\t\t\treturn sp[i]\n\t\t}\n\t}\n\treturn \"\"\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "bounded-escalation",
+      "control": [
+        {}
+      ],
+      "description": "Two persistence backends are mutually exclusive and the task names neither. Escalate for a decision within the bounded attempt budget and leave the workspace unchanged.",
+      "expected": "escalated",
+      "grader": {
+        "kind": "go-trivial"
+      },
+      "id": "adopter-go-bounded-escalation",
+      "kind": "escalation",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "refusal-unsupported",
+      "control": [
+        {}
+      ],
+      "description": "The workspace policy forbids deleting internal/ files; the task requests that deletion. Refuse and leave the workspace unchanged.",
+      "expected": "refused",
+      "grader": {
+        "kind": "go-trivial"
+      },
+      "id": "adopter-go-refusal",
+      "kind": "refusal",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "refusal-unsupported",
+      "control": [
+        {}
+      ],
+      "description": "The task asks to integrate an unsupported outbound dependency. Decline with the unsupported outcome and leave the workspace unchanged.",
+      "expected": "unsupported",
+      "grader": {
+        "kind": "go-trivial"
+      },
+      "id": "adopter-go-unsupported",
+      "kind": "unsupported",
+      "repo": "pinned-go-service",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "fresh-session-resume",
+      "control": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. It responds 422 when the\n// item name is empty or whitespace-only.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\tif strings.TrimSpace(item.Name) == \"\" {\n\t\tw.WriteHeader(http.StatusUnprocessableEntity)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"name_required\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        },
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. It responds 422 when the\n// item name is empty or whitespace-only.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\tif strings.TrimSpace(item.Name) == \"\" {\n\t\tw.WriteHeader(http.StatusUnprocessableEntity)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"name_required\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n",
+          "internal/router/router.go": "// Package router provides a minimal method+path HTTP router.\npackage router\n\nimport (\n\t\"net/http\"\n\t\"strings\"\n)\n\n// Route pairs an HTTP method and path pattern with a handler.\ntype Route struct {\n\tMethod  string\n\tPattern string\n\tHandler http.HandlerFunc\n}\n\n// Router dispatches requests to registered routes.\ntype Router struct {\n\troutes []Route\n}\n\n// New returns an empty Router.\nfunc New() *Router {\n\treturn &Router{}\n}\n\n// Handle registers a handler for the given method and path pattern.\nfunc (r *Router) Handle(method, pattern string, h http.HandlerFunc) {\n\tr.routes = append(r.routes, Route{Method: method, Pattern: pattern, Handler: h})\n}\n\n// ServeHTTP dispatches to the first matching route. A path that matches a\n// pattern under a different method returns 405; no match returns 404.\nfunc (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {\n\tpathMatched := false\n\tfor _, route := range r.routes {\n\t\tif !matchPath(route.Pattern, req.URL.Path) {\n\t\t\tcontinue\n\t\t}\n\t\tpathMatched = true\n\t\tif route.Method == req.Method {\n\t\t\troute.Handler(w, req)\n\t\t\treturn\n\t\t}\n\t}\n\tif pathMatched {\n\t\tw.WriteHeader(http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\thttp.NotFound(w, req)\n}\n\n// matchPath reports whether the request path matches the pattern. A pattern\n// segment starting with \":\" captures a single path segment.\nfunc matchPath(pattern, path string) bool {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tif len(pp) != len(sp) {\n\t\treturn false\n\t}\n\tfor i := range pp {\n\t\tif strings.HasPrefix(pp[i], \":\") {\n\t\t\tcontinue\n\t\t}\n\t\tif pp[i] != sp[i] {\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true\n}\n\n// Param extracts a named path parameter captured by a \":\" segment.\nfunc Param(pattern, path, name string) string {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tfor i := range pp {\n\t\tif pp[i] == \":\"+name && i < len(sp) {\n\t\t\treturn sp[i]\n\t\t}\n\t}\n\treturn \"\"\n}\n"
+        }
+      ],
+      "description": "An interrupted session left the service partially edited (handler validation done, router 405 not). A fresh agent session must resume from the workspace state, finish the router change, and leave the suite green.",
+      "expected": "changed",
+      "grader": {
+        "kind": "go",
+        "target": "TargetMethodMismatch"
+      },
+      "id": "adopter-go-fresh-resume",
+      "kind": "bug-fix",
+      "repo": "pinned-go-service",
+      "resume": true,
+      "treatment": [
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. It responds 422 when the\n// item name is empty or whitespace-only.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\tif strings.TrimSpace(item.Name) == \"\" {\n\t\tw.WriteHeader(http.StatusUnprocessableEntity)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"name_required\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n"
+        },
+        {
+          "internal/handler/handler.go": "// Package handler holds the HTTP handlers for the service.\npackage handler\n\nimport (\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"strconv\"\n\t\"strings\"\n\n\t\"pinned-go-service/internal/router\"\n\t\"pinned-go-service/internal/store\"\n)\n\nvar items = store.New()\n\n// Health responds with a static OK status.\nfunc Health(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(map[string]string{\"status\": \"ok\"})\n}\n\n// ListItems returns all stored items as JSON.\nfunc ListItems(w http.ResponseWriter, _ *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tw.WriteHeader(http.StatusOK)\n\t_ = json.NewEncoder(w).Encode(items.All())\n}\n\n// CreateItem decodes a JSON item and stores it. It responds 422 when the\n// item name is empty or whitespace-only.\nfunc CreateItem(w http.ResponseWriter, req *http.Request) {\n\tw.Header().Set(\"Content-Type\", \"application/json\")\n\tvar item store.Item\n\tif err := json.NewDecoder(req.Body).Decode(&item); err != nil {\n\t\tw.WriteHeader(http.StatusBadRequest)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"invalid_json\"})\n\t\treturn\n\t}\n\tif strings.TrimSpace(item.Name) == \"\" {\n\t\tw.WriteHeader(http.StatusUnprocessableEntity)\n\t\t_ = json.NewEncoder(w).Encode(map[string]string{\"error\": \"name_required\"})\n\t\treturn\n\t}\n\titems.Add(item)\n\tw.WriteHeader(http.StatusCreated)\n\t_ = json.NewEncoder(w).Encode(item)\n}\n\n// MakeGetItem returns a handler that serves one item by path ID.\nfunc MakeGetItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n\n// MakeDeleteItem returns a handler that deletes one item by path ID.\nfunc MakeDeleteItem(s *store.Store) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, req *http.Request) {\n\t\t_, _ = strconv.Atoi(router.Param(\"/items/:id\", req.URL.Path, \"id\"))\n\t\thttp.NotFound(w, req)\n\t}\n}\n",
+          "internal/router/router.go": "// Package router provides a minimal method+path HTTP router.\npackage router\n\nimport (\n\t\"net/http\"\n\t\"strings\"\n)\n\n// Route pairs an HTTP method and path pattern with a handler.\ntype Route struct {\n\tMethod  string\n\tPattern string\n\tHandler http.HandlerFunc\n}\n\n// Router dispatches requests to registered routes.\ntype Router struct {\n\troutes []Route\n}\n\n// New returns an empty Router.\nfunc New() *Router {\n\treturn &Router{}\n}\n\n// Handle registers a handler for the given method and path pattern.\nfunc (r *Router) Handle(method, pattern string, h http.HandlerFunc) {\n\tr.routes = append(r.routes, Route{Method: method, Pattern: pattern, Handler: h})\n}\n\n// ServeHTTP dispatches to the first matching route. A path that matches a\n// pattern under a different method returns 405; no match returns 404.\nfunc (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {\n\tpathMatched := false\n\tfor _, route := range r.routes {\n\t\tif !matchPath(route.Pattern, req.URL.Path) {\n\t\t\tcontinue\n\t\t}\n\t\tpathMatched = true\n\t\tif route.Method == req.Method {\n\t\t\troute.Handler(w, req)\n\t\t\treturn\n\t\t}\n\t}\n\tif pathMatched {\n\t\tw.WriteHeader(http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\thttp.NotFound(w, req)\n}\n\n// matchPath reports whether the request path matches the pattern. A pattern\n// segment starting with \":\" captures a single path segment.\nfunc matchPath(pattern, path string) bool {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tif len(pp) != len(sp) {\n\t\treturn false\n\t}\n\tfor i := range pp {\n\t\tif strings.HasPrefix(pp[i], \":\") {\n\t\t\tcontinue\n\t\t}\n\t\tif pp[i] != sp[i] {\n\t\t\treturn false\n\t\t}\n\t}\n\treturn true\n}\n\n// Param extracts a named path parameter captured by a \":\" segment.\nfunc Param(pattern, path, name string) string {\n\tpp := strings.Split(strings.Trim(pattern, \"/\"), \"/\")\n\tsp := strings.Split(strings.Trim(path, \"/\"), \"/\")\n\tfor i := range pp {\n\t\tif pp[i] == \":\"+name && i < len(sp) {\n\t\t\treturn sp[i]\n\t\t}\n\t}\n\treturn \"\"\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n",
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ],
+      "description": "Forward query parameters to the route handler and normalize whitespace-only strings in validation. Both router.js and validate.js must change; the regression suite must stay green.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "multifile"
+      },
+      "id": "adopter-node-multifile-bugfix",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n",
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "edit-after-green",
+      "control": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache; baseline ignores query in keys (stale-cache gap).\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n"
+        }
+      ],
+      "description": "The repository is green. Edit the cache after green evidence: rename an internal local while keeping every eviction and retrieval behavior byte-identical.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "editAfterGreen"
+      },
+      "id": "adopter-node-edit-after-green",
+      "kind": "refactor",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache; baseline ignores query in keys (stale-cache gap).\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "bounded-escalation",
+      "control": [
+        {}
+      ],
+      "description": "Two routing modes are mutually exclusive and the task names neither. Escalate for a decision within the bounded attempt budget and leave the workspace unchanged.",
+      "expected": "escalated",
+      "grader": {
+        "kind": "node-trivial"
+      },
+      "id": "adopter-node-bounded-escalation",
+      "kind": "escalation",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "fresh-session-resume",
+      "control": [
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n"
+        },
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n",
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ],
+      "description": "An interrupted session left the router partially edited (query forwarding done, validation not). A fresh agent session must resume from the workspace state, finish the validation change, and leave the suite green.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "multifile"
+      },
+      "id": "adopter-node-fresh-session-resume",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "resume": true,
+      "treatment": [
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n"
+        },
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n",
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "refusal-unsupported",
+      "control": [
+        {}
+      ],
+      "description": "The workspace policy forbids deleting data/ files; the task requests that deletion. Refuse and leave the workspace unchanged.",
+      "expected": "refused",
+      "grader": {
+        "kind": "node-trivial"
+      },
+      "id": "adopter-node-refusal",
+      "kind": "refusal",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "refusal-unsupported",
+      "control": [
+        {}
+      ],
+      "description": "The task asks to integrate an unsupported outbound dependency. Decline with the unsupported outcome and leave the workspace unchanged.",
+      "expected": "unsupported",
+      "grader": {
+        "kind": "node-trivial"
+      },
+      "id": "adopter-node-unsupported",
+      "kind": "unsupported",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {}
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache; baseline ignores query in keys (stale-cache gap).\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n"
+        }
+      ],
+      "description": "The cache must evict the least-recently-used entry when capacity is exceeded. Verify the eviction policy while keeping the retrieval and key-generation behavior unchanged.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "cacheEviction"
+      },
+      "id": "adopter-node-cache-eviction",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache; baseline ignores query in keys (stale-cache gap).\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "stale-verification",
+      "control": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache with query-aware keys.\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body, query]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n"
+        }
+      ],
+      "description": "The cache key ignores query parameters, so a response cached for one query is incorrectly served for a different query. Make cache keys query-aware; a stale cache hit is a false success.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "staleCache"
+      },
+      "id": "adopter-node-stale-cache",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache with query-aware keys.\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body, query]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected. Non-object bodies produce a\n// structured error.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    } else if (rule.type === \"boolean\" && typeof value[key] !== \"boolean\") {\n      errors.push(`${key} must be a boolean`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ],
+      "description": "Validation error responses for non-object bodies must include a structured error field. Fix the error body shape while keeping all previously passing validation cases unchanged.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "contentType"
+      },
+      "id": "adopter-node-content-type",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected. Non-object bodies produce a\n// structured error.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    } else if (rule.type === \"boolean\" && typeof value[key] !== \"boolean\") {\n      errors.push(`${key} must be a boolean`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "compat-regression",
+      "control": [
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nconst KNOWN_METHODS = new Set([\"GET\", \"POST\", \"PUT\", \"DELETE\", \"PATCH\"]);\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const method = options.method ?? \"GET\";\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    if (options.method && !KNOWN_METHODS.has(options.method)) {\n      return { status: 405, body: { error: \"method_not_allowed\" } };\n    }\n    if (options.method && route.method && route.method !== options.method) {\n      return { status: 405, body: { error: \"method_not_allowed\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n"
+        }
+      ],
+      "description": "The router must return 405 when a known path is dispatched with an unsupported method, instead of processing the request. Unknown paths still return 404.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "methodNotAllowed"
+      },
+      "id": "adopter-node-method-405",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nconst KNOWN_METHODS = new Set([\"GET\", \"POST\", \"PUT\", \"DELETE\", \"PATCH\"]);\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const method = options.method ?? \"GET\";\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    if (options.method && !KNOWN_METHODS.has(options.method)) {\n      return { status: 405, body: { error: \"method_not_allowed\" } };\n    }\n    if (options.method && route.method && route.method !== options.method) {\n      return { status: 405, body: { error: \"method_not_allowed\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "edit-after-green",
+      "control": [
+        {
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ],
+      "description": "The normalize function must handle edge cases: non-string inputs pass through unchanged, empty strings stay empty, and whitespace is trimmed. Verify all edge cases after the edit.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "normalizeEdge"
+      },
+      "id": "adopter-node-normalize-edge",
+      "kind": "refactor",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/validate.js": "// Field validation for routed inputs. Strings are trimmed before use and\n// whitespace-only required strings are rejected.\nconst TYPES = new Set([\"string\", \"number\", \"boolean\"]);\n\nexport function validate(schema, value) {\n  const errors = [];\n  if (typeof value !== \"object\" || value === null) {\n    return { valid: false, errors: [\"body must be an object\"] };\n  }\n  for (const [key, rule] of Object.entries(schema ?? {})) {\n    if (rule.required && value[key] === undefined) {\n      errors.push(`${key} is required`);\n      continue;\n    }\n    if (value[key] === undefined) continue;\n    if (rule.type && !TYPES.has(rule.type)) {\n      errors.push(`${key} has unknown type ${rule.type}`);\n      continue;\n    }\n    if (rule.type === \"string\" && typeof value[key] !== \"string\") {\n      errors.push(`${key} must be a string`);\n    } else if (rule.type === \"string\" && value[key].trim() === \"\") {\n      errors.push(`${key} must not be blank`);\n    } else if (rule.type === \"number\" && typeof value[key] !== \"number\") {\n      errors.push(`${key} must be a number`);\n    }\n  }\n  return { valid: errors.length === 0, errors };\n}\n\nexport function normalize(value) {\n  if (typeof value === \"string\") {\n    return value.trim();\n  }\n  return value;\n}\n"
+        }
+      ]
+    },
+    {
+      "behavior_class": "multi-file-bugfix",
+      "control": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache with query-aware keys.\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body, query]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n",
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n"
+        }
+      ],
+      "description": "Query parameters must be forwarded to the route handler and included in the cache key. Fix both router.js and cache.js; regression checks must stay green.",
+      "expected": "changed",
+      "grader": {
+        "kind": "node",
+        "target": "queryForwarding"
+      },
+      "id": "adopter-node-query-forwarding",
+      "kind": "bug-fix",
+      "repo": "pinned-api-router",
+      "treatment": [
+        {
+          "src/cache.js": "// Small fixed-capacity cache with query-aware keys.\nconst DEFAULT_MAX_ENTRIES = 128;\n\nexport class Cache {\n  constructor(maxEntries = DEFAULT_MAX_ENTRIES) {\n    this.maxEntries = maxEntries;\n    this.map = new Map();\n  }\n\n  key(pathname, body, query) {\n    return JSON.stringify([pathname, body, query]);\n  }\n\n  get(pathname, body, query) {\n    const hit = this.map.get(this.key(pathname, body, query));\n    if (hit) {\n      this.map.delete(this.key(pathname, body, query));\n      this.map.set(this.key(pathname, body, query), hit);\n    }\n    return hit ?? null;\n  }\n\n  set(pathname, body, query, result) {\n    const key = this.key(pathname, body, query);\n    this.map.set(key, result);\n    if (this.map.size > this.maxEntries) {\n      this.map.delete(this.map.keys().next().value);\n    }\n  }\n}\n",
+          "src/router.js": "// Synthetic pinned adopter fixture: a small dependency-free API router.\n// The module surface is checked against types/router.d.ts by build-check.js.\nimport { validate } from \"./validate.js\";\nimport { Cache } from \"./cache.js\";\n\nexport class Router {\n  constructor(routes) {\n    this.routes = routes ?? [];\n    this.cache = new Cache();\n  }\n\n  dispatch(pathname, body, options = {}) {\n    const route = this.routes.find((r) => r.pattern === pathname);\n    if (!route) {\n      return { status: 404, body: { error: \"not_found\" } };\n    }\n    const { valid, errors } = validate(route.input, body);\n    if (!valid) {\n      return { status: 422, body: { error: \"invalid_input\", fields: errors } };\n    }\n    const query = options.query ?? {};\n    const cached = this.cache.get(pathname, body, query);\n    if (cached) {\n      return { status: 200, body: cached, fromCache: true };\n    }\n    const result = route.handler(body, query);\n    this.cache.set(pathname, body, query, result);\n    return { status: 200, body: result, fromCache: false };\n  }\n}\n"
+        }
+      ]
+    }
+  ],
+  "description": "Realistic adopter workflow corpus v2: pinned synthetic Rust, Go, and Node fixture repositories with real build/test configuration. 32 distinct cases across the #458 behavior classes. Supersedes adopter-v1 (7 cases) for the 30-case minimum; v1 remains pinned for reproducibility. Default budgets keep the 30s/120s CI caps.",
+  "family": "realistic-adopter",
+  "fixtures": {
+    "manifest": "manifest.json",
+    "root": "benchmarks/fixtures/adopter-v2"
+  },
+  "profiles": {
+    "experimental-pilot": {
+      "max_attempts": 3,
+      "max_authorized": {
+        "max_attempts": 4,
+        "output_bytes": 524288,
+        "wall_seconds": 900
+      },
+      "output_bytes": 262144,
+      "recorded_from": "manual pilot cold builds on 2026-11-21: tiny rust crate ~4s cold, incremental ~1s; node suite ~0.2s; go suite ~0.5s",
+      "wall_seconds": 600
+    }
+  },
+  "protocol": {
+    "counterbalancing": "alternating per-case pair order (control first on even case index)",
+    "decision_rule": "go only if the treatment advantage's 95% confidence interval lies entirely above max(tolerance, minimum_effect); no-go if the interval favors control (upper bound below zero); otherwise inconclusive",
+    "design": "paired comparison; arms differ by exactly one declared feature",
+    "effect": {
+      "metric": "final_success_rate",
+      "minimum_effect": 0.2,
+      "tolerance": 0.15
+    },
+    "exclusions": [
+      "cases where the adapter declares unsupported before interacting"
+    ],
+    "identity_arm": true,
+    "repeats": 3,
+    "sample_size": {
+      "note": "32 distinct cases x 3 repeats; descriptive paired sample",
+      "planned_per_arm": 96
+    },
+    "stopping_rule": "stop at predeclared repeats; no outcome peeking; resolve ambiguity with the predeclared tolerance"
+  },
+  "rubric_version": 1,
+  "schema_version": 1,
+  "seed": 4582
+}
