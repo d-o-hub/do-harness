@@ -1,5 +1,6 @@
 //! Assembly of the task, step, and gating sections.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
@@ -8,8 +9,9 @@ use do_harness_types::{TaskRecord, TaskState};
 use super::actions::{evidence_view, failures, next_action, traces};
 use super::workspace::{clean, ranked_skills, workspace_view};
 use super::{
-    AcceptanceCriteria, Budget, CONTEXT_SCHEMA_VERSION, ContextDocument, Database, Gating,
-    GuardRow, MAX_FIELD_CHARS, MAX_GUARD_ROWS, SensorFreshness, StepView, TaskIdentity, Unknown,
+    AcceptanceCriteria, Budget, CONTEXT_SCHEMA_VERSION, ContextDocument, ContextOptions, Database,
+    Gating, GuardRow, MAX_FIELD_CHARS, MAX_GUARD_ROWS, SensorFreshness, StepView, TaskIdentity,
+    Unknown,
 };
 
 /// Assembles the full projection for an existing task.
@@ -20,6 +22,7 @@ pub(super) async fn assemble(
     task: &TaskRecord,
     id: i64,
     max_bytes: usize,
+    options: &ContextOptions<'_>,
 ) -> Result<ContextDocument> {
     let scope = format!("task:{id}");
     let (step, gating) = step_and_gating(root, conn, task, id).await?;
@@ -38,6 +41,8 @@ pub(super) async fn assemble(
         step.name.as_deref().unwrap_or("")
     );
     let (skills, paths, catalog_error) = ranked_skills(root, &query);
+
+    let opt_ins = opt_in_sections(root, id, options, &paths.items);
 
     let mut unknowns = Vec::new();
     unknowns.push(Unknown {
@@ -108,7 +113,61 @@ pub(super) async fn assemble(
         skills,
         paths,
         unknowns,
+        dispatch_check: opt_ins.dispatch_check,
+        incremental_context: opt_ins.incremental_context,
+        advisory: opt_ins.advisory,
+        peer_findings: opt_ins.peer_findings,
     })
+}
+
+/// Result of processing the opt-in experiment arms.
+struct OptInSections {
+    dispatch_check: Option<super::DispatchCheck>,
+    incremental_context: Option<super::IncrementalContext>,
+    advisory: Vec<super::AdvisoryItem>,
+    peer_findings: Vec<super::PeerFinding>,
+}
+
+/// Processes the opt-in experiment arms (#744, #890).
+fn opt_in_sections(
+    root: &Path,
+    id: i64,
+    options: &ContextOptions<'_>,
+    skill_paths: &[String],
+) -> OptInSections {
+    let dispatch_check = options
+        .dispatch_check
+        .map(|spec| super::dispatch::check(root, spec));
+
+    let incremental_context = options.prior_context.map(|scope| {
+        let current_files = super::incremental::read_skill_files(root, skill_paths);
+        let prior_digests = HashMap::new();
+        super::incremental::project(scope, &prior_digests, &current_files)
+    });
+
+    let expected_scope: Vec<String> = vec![
+        "do-harness".to_owned(),
+        id.to_string(),
+        crate::provenance::git_revision(root).unwrap_or_default(),
+        "policy".to_owned(),
+    ];
+
+    let advisory = options
+        .advisory_file
+        .map(|path| super::advisory::load(path, &expected_scope))
+        .unwrap_or_default();
+
+    let peer_findings = options
+        .peer_summary
+        .map(|path| super::peer::load(path, &expected_scope))
+        .unwrap_or_default();
+
+    OptInSections {
+        dispatch_check,
+        incremental_context,
+        advisory,
+        peer_findings,
+    }
 }
 
 /// Resolves the method step and the sensors the next transition requires.

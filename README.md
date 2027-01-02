@@ -287,7 +287,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `task import [OPTIONS]` | Validate plans/tasks.json against the state database — flags: `--file <FILE>`, `--check` |
 | `task list [OPTIONS]` | Print tasks from the state database — flags: `--status <STATUS>`, `--method <METHOD>`, `--parent <ID>`, `--format <FORMAT>` |
 | `task show [OPTIONS] <ID>` | Show details for a specific task — flags: `--format <FORMAT>` |
-| `task context [OPTIONS] <ID>` | Assemble a bounded, read-only resume context for a task — flags: `--format <FORMAT>`, `--max-bytes <N>` |
+| `task context [OPTIONS] <ID>` | Assemble a bounded, read-only resume context for a task — flags: `--format <FORMAT>`, `--max-bytes <N>`, `--dispatch-check <PLAN:TARGET:PATHS>`, `--prior-context <SCOPE>`, `--advisory-file <FILE>`, `--peer-summary <FILE>` |
 | `task add [OPTIONS] <TITLE>` | Add a task in `pending` state — flags: `--method <METHOD>`, `--parent <ID>`, `--precondition <PRECONDITION>` |
 | `task advance [OPTIONS] <ID>` | Advance the task's subtask pointer — flags: `--claim <TOKEN>` |
 | `task done [OPTIONS] <ID>` | Mark a task done once its sensor-gated subtasks have passed — flags: `--claim <TOKEN>` |

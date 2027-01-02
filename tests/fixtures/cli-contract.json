@@ -3193,6 +3193,70 @@
           "possible_values": [],
           "help": "Maximum rendered bytes; task identity and the next action always survive, so a very small budget is a floor, not a truncation",
           "index": null
+        },
+        {
+          "id": "dispatch_check",
+          "kind": "option",
+          "short": null,
+          "long": "dispatch-check",
+          "value_names": [
+            "PLAN:TARGET:PATHS"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Opt-in obsolete-assignment detection (#744): compare the task's declared paths at a planning revision against a target revision. Format: `<planning-sha>:<target-sha>:<path1,path2,...>`. Read-only; only exact evidence still valid at the target justifies a skip",
+          "index": null
+        },
+        {
+          "id": "prior_context",
+          "kind": "option",
+          "short": null,
+          "long": "prior-context",
+          "value_names": [
+            "SCOPE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Opt-in incremental skill context (#890): a prior context scope (repository, task, worktree, policy) the caller still holds. Unchanged skill references are omitted; changed or unknown ones are always included. Format: `<repo>:<task-id>:<worktree>:<policy>`",
+          "index": null
+        },
+        {
+          "id": "advisory_file",
+          "kind": "option",
+          "short": null,
+          "long": "advisory-file",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Opt-in advisory recommendation fixture (#890): a local JSON file with `scope` and `hint` fields. Advisory provenance is shown separately; suggestions are never executed",
+          "index": null
+        },
+        {
+          "id": "peer_summary",
+          "kind": "option",
+          "short": null,
+          "long": "peer-summary",
+          "value_names": [
+            "FILE"
+          ],
+          "required": false,
+          "repeatable": false,
+          "takes_value": true,
+          "default_values": [],
+          "possible_values": [],
+          "help": "Opt-in peer findings summary (#890 optional): a local JSON file with redacted peer findings. Detail reads are caller-requested",
+          "index": null
         }
       ],
       "subcommands": [],
