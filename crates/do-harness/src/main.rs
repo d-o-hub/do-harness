@@ -142,11 +142,30 @@ impl std::fmt::Display for CliError {
     }
 }
 
-// A plain `main` rather than `#[tokio::main]`: the dispatch future has to be
+/// Stack for the thread that runs the CLI. Windows gives the main thread 1 `MiB`,
+/// which an unoptimized build overflows while parsing and dispatching; Linux
+/// and macOS give 8 `MiB`, so this makes every platform match them.
+const CLI_STACK_BYTES: usize = 8 * 1024 * 1024;
+
+fn main() -> ExitCode {
+    let spawned = std::thread::Builder::new()
+        .name("cli".to_owned())
+        .stack_size(CLI_STACK_BYTES)
+        .spawn(run);
+    match spawned {
+        // A panic `run` re-raised keeps its message and exit code.
+        Ok(handle) => handle
+            .join()
+            .unwrap_or_else(|payload| std::panic::resume_unwind(payload)),
+        Err(err) => report_and_exit(&CliError::Usage(anyhow::Error::from(err)), None),
+    }
+}
+
+// A plain function rather than `#[tokio::main]`: the dispatch future has to be
 // polled *inside* `catch_unwind`, so the runtime is built here and the block-on
 // call is what the guard wraps. `#[tokio::main]` would enter a runtime first and
 // leave nothing to catch.
-fn main() -> ExitCode {
+fn run() -> ExitCode {
     // Diagnostic context only: the arguments are reported, never used for
     // authorization.
     // nosemgrep: rust.lang.security.args.args
