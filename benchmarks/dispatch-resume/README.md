@@ -87,8 +87,34 @@ revalidation. No comparison of worker reruns is inferred.
 
 Snapshots check file contents and mtimes outside .git. The disposable task
 database uses DELETE journaling because the default SQLite WAL mode created
-sidecars on first read. This pilot does not establish zero filesystem writes
-for default WAL mode.
+sidecars on first read.
+
+### Evidence-aware recovery paired controls (verified in `recovery_tests.rs`)
+
+Ten paired controls distinguish an interrupted valid assignment whose
+evidence is still current from one whose evidence must be invalidated:
+
+| Pair | Scenario | Expected outcome |
+| --- | --- | --- |
+| 1 | Unchanged inputs after interruption | `green` / `advance` |
+| 2 | Relevant source change | `stale` / `verify` |
+| 3 | Policy (do-harness.toml) change | `stale` / `verify` |
+| 4 | Evidence from another task | `missing` / `verify` |
+| 5 | Evidence from another checkout (branch scope) | `missing` / `verify` |
+| 6 | Missing worktree/history | explicit `unknown` |
+| 7 | Task marked done | `none` / `task_closed` (never skips checks) |
+| 8 | Dispatch check with missing history | `unknown` (never `skip`) |
+| 9 | Dispatch check with wrong worktree | `start` (never `skip`) |
+| 10 | Interrupted task with stale evidence | `verify` (never `advance`) |
+
+### WAL sidecar finding (verified in `recovery_tests.rs`)
+
+Reading a WAL-mode database with `SQLITE_OPEN_READ_ONLY` still creates
+`-wal`/`-shm` sidecar files on first read when they do not already exist.
+This is SQLite's WAL recovery behavior, not a harness write: the database
+file content is byte-identical before and after the read. Callers requiring
+zero filesystem writes must use DELETE journaling or pre-create the sidecars.
+The harness itself writes no evidence or cache files during `task context`.
 
 ## CLI implementation
 
@@ -147,3 +173,25 @@ do-harness task context 1 --peer-summary peers.json
 All four flags are additive: the fields appear in the JSON document only when
 the corresponding flag is passed. The byte budget shrink order places these
 opt-in sections below identity, next action, and required guidance.
+
+### Native CLI arm measurements
+
+Measured with `measure_native.sh` on a minimal fixture repository (one task,
+one skill, one source file). Default context is 2,071 bytes; each opt-in arm
+adds its section only when requested:
+
+| Arm | Bytes | Delta |
+| --- | ---: | ---: |
+| Default (no flags) | 2,071 | — |
+| `--dispatch-check` | 2,330 | +259 |
+| `--prior-context` | 2,529 | +458 |
+| `--advisory-file` | 2,390 | +319 |
+| `--peer-summary` | 2,499 | +428 |
+| All combined | 3,445 | +1,374 |
+
+These are wire-format bytes, not token counts. The incremental arm's saving
+comes from omitting unchanged file *content* on resume (the caller reads only
+changed references), not from a smaller context projection — the manifest
+itself costs bytes. The Python simulation measured end-to-end read costs
+(466,705 → 262,987 bytes across 20 scenarios); the native flags provide the
+mechanism, and callers measure their own savings.
