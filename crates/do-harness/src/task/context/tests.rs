@@ -25,7 +25,14 @@ async fn fixture() -> (tempfile::TempDir, i64) {
 #[tokio::test(flavor = "current_thread")]
 async fn missing_beat_derives_verify_action() {
     let (dir, id) = fixture().await;
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     let step = doc.step.as_ref().unwrap();
     assert_eq!(step.state, "current");
     assert_eq!(step.name.as_deref(), Some("write-acceptance-test"));
@@ -54,7 +61,14 @@ async fn missing_beat_derives_verify_action() {
 async fn fresh_beat_derives_advance_action() {
     let (dir, id) = fixture().await;
     insert_ok_beat(dir.path(), id, "test").await;
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     let gating = doc.gating.as_ref().unwrap();
     assert_eq!(gating.state, "green");
     assert_eq!(gating.reason, "current");
@@ -79,17 +93,29 @@ async fn source_edit_after_green_is_stale() {
     .unwrap();
     insert_ok_beat(dir.path(), id, "test").await;
     assert_eq!(
-        build(dir.path(), id, DEFAULT_MAX_BYTES)
-            .await
-            .unwrap()
-            .gating
-            .unwrap()
-            .state,
+        build(
+            dir.path(),
+            id,
+            DEFAULT_MAX_BYTES,
+            &ContextOptions::default()
+        )
+        .await
+        .unwrap()
+        .gating
+        .unwrap()
+        .state,
         "green"
     );
 
     fs::write(dir.path().join("src/lib.rs"), "pub fn two() {}\n").unwrap();
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     let gating = doc.gating.unwrap();
     assert_eq!(gating.state, "stale");
     assert_eq!(gating.reason, "inputs_changed");
@@ -99,7 +125,14 @@ async fn source_edit_after_green_is_stale() {
 #[tokio::test(flavor = "current_thread")]
 async fn task_state_change_is_visible_between_reads() {
     let (dir, id) = fixture().await;
-    let first = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let first = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(first.step.as_ref().unwrap().index, 0);
 
     insert_ok_beat(dir.path(), id, "test").await;
@@ -107,7 +140,14 @@ async fn task_state_change_is_visible_between_reads() {
         .await
         .unwrap();
 
-    let second = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let second = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     let step = second.step.as_ref().unwrap();
     assert_eq!(step.index, 1);
     assert_eq!(step.name.as_deref(), Some("implement-slice"));
@@ -126,7 +166,14 @@ async fn reading_does_not_alter_database_or_write_evidence() {
     let before = fs::read(&db_path).unwrap();
     assert!(!dir.path().join(".do-harness/evidence.json").exists());
 
-    let mut doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let mut doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     fit(&mut doc, DEFAULT_MAX_BYTES, Format::Json).unwrap();
     fit(&mut doc, DEFAULT_MAX_BYTES, Format::Text).unwrap();
 
@@ -179,7 +226,14 @@ async fn branch_and_global_observations_do_not_satisfy_the_task() {
         .unwrap();
     drop(conn);
 
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.gating.as_ref().unwrap().state, "missing");
     assert!(doc.failures.items.is_empty());
     assert_eq!(doc.failures.omitted, 0);
@@ -208,7 +262,14 @@ async fn task_scoped_failures_and_traces_are_reported() {
     .unwrap();
     drop(conn);
 
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.failures.items.len(), 1);
     assert_eq!(doc.failures.items[0].signature, "sensor:test");
     assert_eq!(doc.failures.items[0].message.as_deref(), Some("boom"));
@@ -243,7 +304,9 @@ async fn byte_budget_shrinks_sections_but_keeps_identity_and_next_action() {
     }
     drop(conn);
 
-    let mut doc = build(dir.path(), id, 400).await.unwrap();
+    let mut doc = build(dir.path(), id, 400, &ContextOptions::default())
+        .await
+        .unwrap();
     let rendered = fit(&mut doc, 400, Format::Text).unwrap();
     assert!(rendered.contains(&format!("task {id}:")));
     assert!(rendered.contains("next:"));
@@ -251,7 +314,9 @@ async fn byte_budget_shrinks_sections_but_keeps_identity_and_next_action() {
     assert!(doc.traces.omitted > 0);
     assert!(doc.traces.items.len() < 10);
 
-    let mut roomy = build(dir.path(), id, 100_000).await.unwrap();
+    let mut roomy = build(dir.path(), id, 100_000, &ContextOptions::default())
+        .await
+        .unwrap();
     let full = fit(&mut roomy, 100_000, Format::Text).unwrap();
     assert!(full.len() <= 100_000);
 }
@@ -259,7 +324,9 @@ async fn byte_budget_shrinks_sections_but_keeps_identity_and_next_action() {
 #[tokio::test(flavor = "current_thread")]
 async fn json_is_versioned_and_survives_a_small_budget() {
     let (dir, id) = fixture().await;
-    let mut doc = build(dir.path(), id, 500).await.unwrap();
+    let mut doc = build(dir.path(), id, 500, &ContextOptions::default())
+        .await
+        .unwrap();
     let rendered = fit(&mut doc, 500, Format::Json).unwrap();
     let value: serde_json::Value = serde_json::from_str(&rendered).unwrap();
     assert_eq!(value["schema_version"], CONTEXT_SCHEMA_VERSION);
@@ -272,7 +339,9 @@ async fn json_is_versioned_and_survives_a_small_budget() {
 #[tokio::test(flavor = "current_thread")]
 async fn missing_database_is_a_diagnostic_and_is_not_created() {
     let dir = tempfile::tempdir().unwrap();
-    let doc = build(dir.path(), 1, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(dir.path(), 1, DEFAULT_MAX_BYTES, &ContextOptions::default())
+        .await
+        .unwrap();
     assert_eq!(doc.database.state, "missing");
     assert_eq!(doc.database.reason, "database_missing");
     assert_eq!(doc.next_action.kind, "unavailable");
@@ -306,7 +375,14 @@ async fn unknown_method_is_explicit() {
     .unwrap();
     drop(conn);
 
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.step.as_ref().unwrap().state, "method_missing");
     assert_eq!(doc.next_action.kind, "fix_method");
     assert_eq!(doc.gating.as_ref().unwrap().state, "unavailable");
@@ -319,7 +395,14 @@ async fn missing_method_and_invalid_index_are_explicit() {
     let (plain, _event) = crate::task::add_task(dir.path(), "plain", None, None, None)
         .await
         .unwrap();
-    let doc = build(dir.path(), plain, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        plain,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.step.as_ref().unwrap().state, "no_method");
     assert_eq!(doc.next_action.kind, "configure_method");
 
@@ -339,7 +422,14 @@ async fn missing_method_and_invalid_index_are_explicit() {
     .await
     .unwrap();
     drop(conn);
-    let doc = build(dir.path(), bad, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        bad,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.step.as_ref().unwrap().state, "invalid_index");
     assert_eq!(doc.next_action.kind, "fix_state");
 }
@@ -364,7 +454,14 @@ async fn past_all_subtasks_derives_done_action() {
     .await
     .unwrap();
     drop(conn);
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.step.as_ref().unwrap().state, "complete");
     // Past every subtask but without the required passing beats, `task done`
     // would refuse, so the next action must be the verify run.
@@ -372,7 +469,14 @@ async fn past_all_subtasks_derives_done_action() {
     assert_eq!(doc.next_action.reason, "evidence_missing");
 
     insert_ok_beat(dir.path(), id, "test").await;
-    let doc = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let doc = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(doc.next_action.kind, "done");
     assert_eq!(doc.gating.as_ref().unwrap().state, "green");
 }
@@ -380,8 +484,22 @@ async fn past_all_subtasks_derives_done_action() {
 #[tokio::test(flavor = "current_thread")]
 async fn repeated_reads_are_stable() {
     let (dir, id) = fixture().await;
-    let mut first = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
-    let mut second = build(dir.path(), id, DEFAULT_MAX_BYTES).await.unwrap();
+    let mut first = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
+    let mut second = build(
+        dir.path(),
+        id,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         fit(&mut first, DEFAULT_MAX_BYTES, Format::Json).unwrap(),
         fit(&mut second, DEFAULT_MAX_BYTES, Format::Json).unwrap()
@@ -391,8 +509,13 @@ async fn repeated_reads_are_stable() {
 #[tokio::test(flavor = "current_thread")]
 async fn unknown_task_id_is_an_error() {
     let (dir, id) = fixture().await;
-    let err = build(dir.path(), id + 100, DEFAULT_MAX_BYTES)
-        .await
-        .unwrap_err();
+    let err = build(
+        dir.path(),
+        id + 100,
+        DEFAULT_MAX_BYTES,
+        &ContextOptions::default(),
+    )
+    .await
+    .unwrap_err();
     assert!(err.to_string().contains("not found"), "unexpected: {err}");
 }

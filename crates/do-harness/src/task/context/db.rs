@@ -124,5 +124,9 @@ pub(super) async fn unavailable(
         skills,
         paths,
         unknowns,
+        dispatch_check: None,
+        incremental_context: None,
+        advisory: Vec::new(),
+        peer_findings: Vec::new(),
     })
 }

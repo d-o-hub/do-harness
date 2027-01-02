@@ -137,6 +137,27 @@ pub enum TaskAction {
             value_name = "N"
         )]
         max_bytes: usize,
+        /// Opt-in obsolete-assignment detection (#744): compare the task's
+        /// declared paths at a planning revision against a target revision.
+        /// Format: `<planning-sha>:<target-sha>:<path1,path2,...>`. Read-only;
+        /// only exact evidence still valid at the target justifies a skip.
+        #[arg(long, value_name = "PLAN:TARGET:PATHS")]
+        dispatch_check: Option<String>,
+        /// Opt-in incremental skill context (#890): a prior context scope
+        /// (repository, task, worktree, policy) the caller still holds.
+        /// Unchanged skill references are omitted; changed or unknown ones
+        /// are always included. Format: `<repo>:<task-id>:<worktree>:<policy>`.
+        #[arg(long, value_name = "SCOPE")]
+        prior_context: Option<String>,
+        /// Opt-in advisory recommendation fixture (#890): a local JSON file
+        /// with `scope` and `hint` fields. Advisory provenance is shown
+        /// separately; suggestions are never executed.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        advisory_file: Option<PathBuf>,
+        /// Opt-in peer findings summary (#890 optional): a local JSON file
+        /// with redacted peer findings. Detail reads are caller-requested.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        peer_summary: Option<PathBuf>,
     },
     /// Add a task in `pending` state.
     Add {

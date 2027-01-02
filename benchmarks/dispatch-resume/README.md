@@ -89,3 +89,61 @@ Snapshots check file contents and mtimes outside .git. The disposable task
 database uses DELETE journaling because the default SQLite WAL mode created
 sidecars on first read. This pilot does not establish zero filesystem writes
 for default WAL mode.
+
+## CLI implementation
+
+The pilot above is a Python simulation. The opt-in CLI flags below implement
+the same experiments natively in `do-harness task context`, gated behind
+explicit caller opt-in. Default output is byte-identical to schema version 1.
+
+### `--dispatch-check <PLAN:TARGET:PATHS>` (#744)
+
+Compares Git objects at the planning revision against the target revision for
+the comma-separated paths. Returns `skip`, `replan`, `start`, or `unknown`
+with a fixed reason code. Only exact evidence still valid at the target
+justifies a `skip`; a related edit without proof, missing history, or a
+checkout mismatch yields `unknown`. Read-only: no writes, no sensor runs, no
+task advancement.
+
+```sh
+do-harness task context 1 --dispatch-check "d7d9d0d:8f8de47:crates/do-harness/src/pr/readiness/reason.rs,crates/do-harness/src/pr/readiness/receipt.rs"
+```
+
+### `--prior-context <REPO:TASK:WORKTREE:POLICY>` (#890)
+
+Projects skill references with SHA-256 content digests and inclusion reasons.
+When the caller identifies a matching prior context, unchanged references are
+omitted; changed, new, or unknown references are always included with
+`must_read: true`. Cold starts and malformed scopes fall back to full
+inclusion (`baseline_unknown: true`). Deleted references are retired.
+
+```sh
+do-harness task context 1 --prior-context "do-harness:1:abc123:policy-v1"
+```
+
+### `--advisory-file <FILE>` (#890)
+
+Loads a local JSON fixture with `scope` and `hint` fields. Classifies as
+`advisory` (compatible), `ignored` (scope mismatch or incompatible hint), or
+`unknown` (missing/malformed). Advisory provenance is shown separately;
+suggestions are never executed and never count as approval, sensor evidence,
+or task progress.
+
+```sh
+do-harness task context 1 --advisory-file benchmarks/dispatch-resume/advice.json
+```
+
+### `--peer-summary <FILE>` (#890 optional)
+
+Loads a local JSON array of peer findings with `summary`, `scope`, and
+optional `detail_available` fields. Classifies each as `useful`, `superseded`,
+`wrong_worktree`, `contradicts_policy`, or `unknown`. Peer text is advisory
+only: a summary never satisfies a sensor or triggers a command.
+
+```sh
+do-harness task context 1 --peer-summary peers.json
+```
+
+All four flags are additive: the fields appear in the JSON document only when
+the corresponding flag is passed. The byte budget shrink order places these
+opt-in sections below identity, next action, and required guidance.

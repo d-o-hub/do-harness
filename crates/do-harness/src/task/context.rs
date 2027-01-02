@@ -18,6 +18,11 @@ use serde::Serialize;
 use crate::report::Format;
 
 mod render;
+mod types;
+
+pub use types::{
+    AdvisoryItem, ContextOptions, DispatchCheck, IncrementalContext, PeerFinding, SkillReference,
+};
 
 /// Wire-schema version of the context projection.
 pub const CONTEXT_SCHEMA_VERSION: u32 = 1;
@@ -318,12 +323,34 @@ pub struct ContextDocument {
     pub paths: Bounded<String>,
     /// Explicit unknowns.
     pub unknowns: Vec<Unknown>,
+    /// Opt-in obsolete-assignment dispatch check (#744). Additive: absent
+    /// unless `--dispatch-check` is passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dispatch_check: Option<DispatchCheck>,
+    /// Opt-in incremental skill context projection (#890). Additive: absent
+    /// unless `--prior-context` is passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub incremental_context: Option<IncrementalContext>,
+    /// Opt-in advisory recommendations (#890). Additive: absent unless
+    /// `--advisory-file` is passed. Never executed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub advisory: Vec<AdvisoryItem>,
+    /// Opt-in peer findings summary (#890 optional). Additive: absent unless
+    /// `--peer-summary` is passed. Advisory only.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub peer_findings: Vec<PeerFinding>,
 }
 
 impl ContextDocument {
     /// Drops one item from the lowest-priority non-empty section.
     fn shrink_one(&mut self) -> bool {
-        self.skills.shrink()
+        self.peer_findings.pop().is_some()
+            || self.advisory.pop().is_some()
+            || self
+                .incremental_context
+                .as_mut()
+                .is_some_and(|ic| ic.references.pop().is_some())
+            || self.skills.shrink()
             || self.paths.shrink()
             || self.traces.shrink()
             || self.workspace.changed.shrink()
@@ -338,8 +365,14 @@ impl ContextDocument {
 /// Returns an error when the task id does not exist, when the result cannot be
 /// serialized, or after printing a diagnostic for a missing or incompatible
 /// state database.
-pub async fn run(root: &Path, id: i64, max_bytes: usize, format: Format) -> Result<()> {
-    let mut document = build(root, id, max_bytes).await?;
+pub async fn run(
+    root: &Path,
+    id: i64,
+    max_bytes: usize,
+    format: Format,
+    options: ContextOptions<'_>,
+) -> Result<()> {
+    let mut document = build(root, id, max_bytes, &options).await?;
     let rendered = fit(&mut document, max_bytes, format)?;
     println!("{rendered}");
     if document.database.state == "ok" {
@@ -358,7 +391,12 @@ pub async fn run(root: &Path, id: i64, max_bytes: usize, format: Format) -> Resu
 /// # Errors
 ///
 /// Returns an error when the task id does not exist or a read fails.
-pub(crate) async fn build(root: &Path, id: i64, max_bytes: usize) -> Result<ContextDocument> {
+pub(crate) async fn build(
+    root: &Path,
+    id: i64,
+    max_bytes: usize,
+    options: &ContextOptions<'_>,
+) -> Result<ContextDocument> {
     let database = inspect_database(root).await;
     if database.state != "ok" {
         return unavailable(root, database, max_bytes).await;
@@ -367,7 +405,7 @@ pub(crate) async fn build(root: &Path, id: i64, max_bytes: usize) -> Result<Cont
     let task = do_harness_db::get_task(&conn, id)
         .await?
         .with_context(|| format!("task {id} not found"))?;
-    assemble(root, &conn, &database, &task, id, max_bytes).await
+    assemble(root, &conn, &database, &task, id, max_bytes, options).await
 }
 
 /// Renders, then shrinks the lowest-priority section until the result fits.
@@ -393,12 +431,18 @@ pub(crate) fn fit(
 }
 
 mod actions;
+mod advisory;
 mod assemble;
 mod db;
+mod dispatch;
+mod incremental;
+mod peer;
 mod workspace;
 
 use assemble::assemble;
 use db::{inspect_database, unavailable};
 
+#[cfg(test)]
+mod opt_in_tests;
 #[cfg(test)]
 mod tests;

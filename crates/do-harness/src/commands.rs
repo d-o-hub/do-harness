@@ -222,7 +222,25 @@ async fn legacy_task_cmd(root: &Path, action: TaskAction, dry_run: bool) -> Resu
             id,
             format,
             max_bytes,
-        } => task::context::run(root, id, max_bytes, format).await,
+            dispatch_check,
+            prior_context,
+            advisory_file,
+            peer_summary,
+        } => {
+            task::context::run(
+                root,
+                id,
+                max_bytes,
+                format,
+                task::context::ContextOptions {
+                    dispatch_check: dispatch_check.as_deref(),
+                    prior_context: prior_context.as_deref(),
+                    advisory_file: advisory_file.as_deref(),
+                    peer_summary: peer_summary.as_deref(),
+                },
+            )
+            .await
+        }
         TaskAction::Add {
             title,
             method,

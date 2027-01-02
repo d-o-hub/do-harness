@@ -30,8 +30,96 @@ fn text(doc: &ContextDocument) -> String {
     traces(&mut out, doc);
     workspace(&mut out, doc);
     skills(&mut out, doc);
+    dispatch_check(&mut out, doc);
+    incremental_context(&mut out, doc);
+    advisory(&mut out, doc);
+    peer_findings(&mut out, doc);
     unknowns(&mut out, doc);
     out
+}
+
+fn dispatch_check(out: &mut String, doc: &ContextDocument) {
+    let Some(check) = &doc.dispatch_check else {
+        return;
+    };
+    let _ = writeln!(
+        out,
+        "dispatch: {} ({}) plan={} target={}",
+        check.decision,
+        check.reason,
+        &check.planning_revision[..check.planning_revision.len().min(12)],
+        &check.target_revision[..check.target_revision.len().min(12)]
+    );
+    for path in &check.changed {
+        let _ = writeln!(out, "  changed: {path}");
+    }
+    if let Some(proof) = &check.proof {
+        let _ = writeln!(out, "  proof: {}", &proof[..proof.len().min(12)]);
+    }
+}
+
+fn incremental_context(out: &mut String, doc: &ContextDocument) {
+    let Some(ic) = &doc.incremental_context else {
+        return;
+    };
+    let _ = writeln!(
+        out,
+        "incremental: {} refs, {} omitted unchanged, {} deleted{}",
+        ic.references.len(),
+        ic.omitted_unchanged,
+        ic.deleted.len(),
+        if ic.baseline_unknown {
+            " (baseline unknown)"
+        } else {
+            ""
+        }
+    );
+    for reference in &ic.references {
+        let _ = writeln!(
+            out,
+            "  {} {} ({})",
+            reference.path,
+            &reference.digest[..reference.digest.len().min(12)],
+            reference.reason
+        );
+    }
+    for path in &ic.deleted {
+        let _ = writeln!(out, "  deleted: {path}");
+    }
+}
+
+fn advisory(out: &mut String, doc: &ContextDocument) {
+    if doc.advisory.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "advisory (not executed):");
+    for item in &doc.advisory {
+        let _ = writeln!(
+            out,
+            "  {}: {} ({})",
+            item.disposition, item.hint, item.reason
+        );
+    }
+}
+
+fn peer_findings(out: &mut String, doc: &ContextDocument) {
+    if doc.peer_findings.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "peer findings (advisory only):");
+    for finding in &doc.peer_findings {
+        let _ = writeln!(
+            out,
+            "  {}: {}{}",
+            finding.classification,
+            finding.summary,
+            if finding.detail_available {
+                " [detail available]"
+            } else {
+                ""
+            }
+        );
+    }
 }
 
 fn header(out: &mut String, doc: &ContextDocument) {

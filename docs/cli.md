@@ -901,6 +901,10 @@ Display task details.
 | `<ID>` | yes | — | — | Task id |
 | `--format <FORMAT>` | no | `text` | `text`, `json` | Output format |
 | `--max-bytes <N>` | no | `8192` | — | Maximum rendered bytes; task identity and the next action always survive, so a very small budget is a floor, not a truncation |
+| `--dispatch-check <PLAN:TARGET:PATHS>` | no | — | — | Opt-in obsolete-assignment detection (#744): compare the task's declared paths at a planning revision against a target revision. Format: `<planning-sha>:<target-sha>:<path1,path2,...>`. Read-only; only exact evidence still valid at the target justifies a skip |
+| `--prior-context <SCOPE>` | no | — | — | Opt-in incremental skill context (#890): a prior context scope (repository, task, worktree, policy) the caller still holds. Unchanged skill references are omitted; changed or unknown ones are always included. Format: `<repo>:<task-id>:<worktree>:<policy>` |
+| `--advisory-file <FILE>` | no | — | — | Opt-in advisory recommendation fixture (#890): a local JSON file with `scope` and `hint` fields. Advisory provenance is shown separately; suggestions are never executed |
+| `--peer-summary <FILE>` | no | — | — | Opt-in peer findings summary (#890 optional): a local JSON file with redacted peer findings. Detail reads are caller-requested |
 <!-- END GENERATED: cli-contract task context -->
 Assemble a bounded, read-only resume projection from facts the store already
 holds: task identity and state, the current method step, the sensors the next
