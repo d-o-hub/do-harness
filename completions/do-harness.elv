@@ -973,6 +973,10 @@ set edit:completion:arg-completer[do-harness] = {|@words|
         &'do-harness;task;context'= {
             cand --format 'Output format'
             cand --max-bytes 'Maximum rendered bytes; task identity and the next action always survive, so a very small budget is a floor, not a truncation'
+            cand --dispatch-check 'Opt-in obsolete-assignment detection (#744): compare the task''s declared paths at a planning revision against a target revision. Format: `<planning-sha>:<target-sha>:<path1,path2,...>`. Read-only; only exact evidence still valid at the target justifies a skip'
+            cand --prior-context 'Opt-in incremental skill context (#890): a prior context scope (repository, task, worktree, policy) the caller still holds. Unchanged skill references are omitted; changed or unknown ones are always included. Format: `<repo>:<task-id>:<worktree>:<policy>`'
+            cand --advisory-file 'Opt-in advisory recommendation fixture (#890): a local JSON file with `scope` and `hint` fields. Advisory provenance is shown separately; suggestions are never executed'
+            cand --peer-summary 'Opt-in peer findings summary (#890 optional): a local JSON file with redacted peer findings. Detail reads are caller-requested'
             cand --root 'Workspace root override (default: walk up from cwd)'
             cand --config 'Explicit path to do-harness.toml'
             cand --output 'Default evidence artifact path for verify (overrides the --set default; an explicit --evidence still wins)'

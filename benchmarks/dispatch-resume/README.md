@@ -131,6 +131,7 @@ justifies a `skip`; a related edit without proof, missing history, or a
 checkout mismatch yields `unknown`. Read-only: no writes, no sensor runs, no
 task advancement.
 
+<!-- example: id=dispatch_check_arm classification=illustrative reason="Task id, revisions and input files are supplied by the caller." -->
 ```sh
 do-harness task context 1 --dispatch-check "d7d9d0d:8f8de47:crates/do-harness/src/pr/readiness/reason.rs,crates/do-harness/src/pr/readiness/receipt.rs"
 ```
@@ -143,6 +144,7 @@ omitted; changed, new, or unknown references are always included with
 `must_read: true`. Cold starts and malformed scopes fall back to full
 inclusion (`baseline_unknown: true`). Deleted references are retired.
 
+<!-- example: id=prior_context_arm classification=illustrative reason="Task id, revisions and input files are supplied by the caller." -->
 ```sh
 do-harness task context 1 --prior-context "do-harness:1:abc123:policy-v1"
 ```
@@ -155,6 +157,7 @@ Loads a local JSON fixture with `scope` and `hint` fields. Classifies as
 suggestions are never executed and never count as approval, sensor evidence,
 or task progress.
 
+<!-- example: id=advisory_file_arm classification=illustrative reason="Task id, revisions and input files are supplied by the caller." -->
 ```sh
 do-harness task context 1 --advisory-file benchmarks/dispatch-resume/advice.json
 ```
@@ -166,6 +169,7 @@ optional `detail_available` fields. Classifies each as `useful`, `superseded`,
 `wrong_worktree`, `contradicts_policy`, or `unknown`. Peer text is advisory
 only: a summary never satisfies a sensor or triggers a command.
 
+<!-- example: id=peer_summary_arm classification=illustrative reason="Task id, revisions and input files are supplied by the caller." -->
 ```sh
 do-harness task context 1 --peer-summary peers.json
 ```
