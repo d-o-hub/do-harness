@@ -1,10 +1,10 @@
 //! Advisory recommendation fixture for `task context --advisory-file` (#890).
 //!
 //! A local, caller-provided JSON file supplies recommendation hints aligned
-//! with d-o-hub/rust-self-learning-memory#1403. Advisory provenance is shown
-//! separately from required instructions. Incompatible guidance is ignored;
-//! missing metadata is unknown. Suggestions are never executed and never
-//! count as approval, sensor evidence or task progress.
+//! with the upstream memory project's recommendation shape. Advisory
+//! provenance is shown separately from required instructions. Incompatible
+//! guidance is ignored; missing metadata is unknown. Suggestions are never
+//! executed and never count as approval, sensor evidence or task progress.
 
 use std::path::Path;
 
