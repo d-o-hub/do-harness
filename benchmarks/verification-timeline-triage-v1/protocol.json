@@ -1,0 +1,25 @@
+{
+  "protocol_version": 1,
+  "experiment": "verification-timeline-triage-v1",
+  "corpus_version": "verification-timeline-triage-v1",
+  "canonical_doc": "plans/verification-timeline-triage-protocol.md",
+  "status": "pinned",
+  "pinned_at": "2026-12-26T00:00:00Z",
+  "pinned_from": "Declared bounds; no pilot timing data exists yet. All thresholds are explicit declared bounds frozen before any timed run, following the #458 minimum-effect precedent (20% minimum worthwhile improvement).",
+  "status_note": "No human timing data has been collected. Every numeric threshold is a declared bound, not a pilot-derived value. The protocol yields INCONCLUSIVE until timed runs are collected. Human triage time and accuracy are reported separately from agent cost and completion.",
+  "limits": {
+    "time_limit_seconds": 300,
+    "max_cases_per_reviewer": 7
+  },
+  "sample": {
+    "reviewer_count": 2,
+    "repeated_runs_per_case_per_arm": 2,
+    "min_complete_cases": 6,
+    "case_count": 7
+  },
+  "thresholds": {
+    "min_time_saving_percent": 20,
+    "max_accuracy_loss_percent": 5,
+    "max_overhead_percent": 15
+  }
+}

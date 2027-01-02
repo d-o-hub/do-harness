@@ -18,8 +18,7 @@ import time
 from .usage import METRICS, UsageAccumulator
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = ROOT / "benchmarks/fixtures/adopter-v1"
-MANIFEST = FIXTURES / "manifest.json"
+DEFAULT_FIXTURES = ROOT / "benchmarks/fixtures/adopter-v1"
 MAX_SESSIONS = 3
 
 PAIRED_DRAWS = 10000
@@ -44,28 +43,37 @@ def digest_tree(root):
     return digest(files)
 
 
-def verify_fixture_manifest():
+def _fixtures_root(fixtures_root=None):
+    return Path(fixtures_root) if fixtures_root else DEFAULT_FIXTURES
+
+
+def verify_fixture_manifest(fixtures_root=None):
     """Return True when every committed fixture repo matches its manifest digest."""
-    if not MANIFEST.exists():
+    root = _fixtures_root(fixtures_root)
+    manifest_path = root / "manifest.json"
+    if not manifest_path.exists():
         return False
-    manifest = json.loads(MANIFEST.read_text())
+    manifest = json.loads(manifest_path.read_text())
     repos = manifest.get("repos", {})
     for name, expected in repos.items():
-        repo = FIXTURES / name
+        repo = root / name
         if not repo.is_dir() or digest_tree(repo) != expected:
             return False
     return True
 
 
-def manifest_repos():
-    if not MANIFEST.exists():
+def manifest_repos(fixtures_root=None):
+    root = _fixtures_root(fixtures_root)
+    manifest_path = root / "manifest.json"
+    if not manifest_path.exists():
         return set()
-    return set(json.loads(MANIFEST.read_text()).get("repos", {}))
+    return set(json.loads(manifest_path.read_text()).get("repos", {}))
 
 
-def seed_repo(case, root):
+def seed_repo(case, root, fixtures_root=None):
     """Copy the case's pinned fixture repository into the workspace."""
-    shutil.copytree(FIXTURES / case["repo"], root, dirs_exist_ok=True)
+    shutil.copytree(_fixtures_root(fixtures_root) / case["repo"], root,
+                    dirs_exist_ok=True)
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +135,7 @@ def drop_checkpoint(resume_dir, workflow, case_id):
 
 
 def run_resume_case(case, workflow, command, budgets, allowed, shared_target=None,
-                    resume_dir=None):
+                    resume_dir=None, fixtures_root=None):
     """Run a fresh-session resume case across up to MAX_SESSIONS sessions.
 
     A session is one adapter process (or one fixture patch stage). Interrupted
@@ -145,7 +153,7 @@ def run_resume_case(case, workflow, command, budgets, allowed, shared_target=Non
     if state is None:
         root = Path(tempfile.mkdtemp(prefix="adopter-resume-", dir=resume_root)).resolve()
         if case.get("repo"):
-            seed_repo(case, root)
+            seed_repo(case, root, fixtures_root)
         else:
             write_files(root, case.get("files", {}))
         initial = workspace_digest(root)

@@ -15,9 +15,9 @@ try:
     from .process import execute
 except ImportError:
     from process import execute
-from .adopter import (MANIFEST, PAIRED_DRAWS, PAIRED_SEED, account_and_pair,
-                      decide, manifest_repos, run_resume_case, seed_repo,
-                      verify_fixture_manifest)
+from .adopter import (DEFAULT_FIXTURES, PAIRED_DRAWS, PAIRED_SEED,
+                      account_and_pair, decide, manifest_repos,
+                      run_resume_case, seed_repo, verify_fixture_manifest)
 from .summary import summarize
 from .usage import (MAX_MODEL_LEN, METRICS, USAGE_CAPS, UsageAccumulator,
                     arm_models, model_identity, models_comparable,
@@ -98,9 +98,13 @@ def load_corpus(path, profile=None):
             raise ValueError("invalid protocol")
     repos = set()
     if "fixtures" in data:
-        if not verify_fixture_manifest():
+        fixtures_field = data["fixtures"]
+        fixtures_root = None
+        if isinstance(fixtures_field, dict) and isinstance(fixtures_field.get("root"), str):
+            fixtures_root = ROOT / fixtures_field["root"]
+        if not verify_fixture_manifest(fixtures_root):
             raise ValueError("fixture manifest mismatch")
-        repos = manifest_repos()
+        repos = manifest_repos(fixtures_root)
     ids = set()
     for case in data["cases"]:
         case_id = case.get("id")
@@ -190,13 +194,14 @@ def grade(case, root, seconds, limit, shared_target=None):
         return {"target": False, "regressions": False, "build_ms": None}
 
 
-def run_case(case, workflow, command, budgets, allowed, shared_target=None):
+def run_case(case, workflow, command, budgets, allowed, shared_target=None,
+             fixtures_root=None):
     started = time.monotonic()
     deadline = started + budgets["wall_seconds"]
     with tempfile.TemporaryDirectory(prefix="workflow-benchmark-") as directory:
         root = Path(directory)
         if case.get("repo"):
-            seed_repo(case, root)
+            seed_repo(case, root, fixtures_root)
         else:
             write_files(root, case.get("files", {}))
         initial = workspace_digest(root)
@@ -289,6 +294,10 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
     shared_target = None
     if any(case.get("repo") for case in data["cases"]):
         shared_target = tempfile.TemporaryDirectory(prefix="adopter-target-")
+    fixtures_root = None
+    fixtures_field = data.get("fixtures")
+    if isinstance(fixtures_field, dict) and isinstance(fixtures_field.get("root"), str):
+        fixtures_root = str(ROOT / fixtures_field["root"])
     # Alternate which arm runs first per case and reverse it on each successive
     # repeat so order effects cancel; the identity arm measures run-to-run noise.
     repeat_count = data.get("protocol", {}).get("repeats", 1)
@@ -309,11 +318,12 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
                 if run_case_spec.get("resume"):
                     run, args = run_resume_case, (
                         run_case_spec, workflow, commands[workflow], data["budgets"], allowed,
-                        shared_target.name if shared_target else None, case_resume_dir)
+                        shared_target.name if shared_target else None, case_resume_dir,
+                        fixtures_root)
                 else:
                     run, args = run_case, (
                         run_case_spec, workflow, commands[workflow], data["budgets"], allowed,
-                        shared_target.name if shared_target else None)
+                        shared_target.name if shared_target else None, fixtures_root)
                 row = run(*args)
                 row["repeat_index"] = repeat
                 rows[workflow].append(row)
@@ -418,8 +428,10 @@ def benchmark(data, baseline=None, treatment=None, allowed=(), model_version=Non
             report["decision"] = decision
     if data.get("fixtures"):
         try:
+            manifest_path = (Path(fixtures_root) if fixtures_root
+                             else DEFAULT_FIXTURES) / "manifest.json"
             report["fixture_manifest_sha256"] = json.loads(
-                MANIFEST.read_text()).get("manifest_sha256")
+                manifest_path.read_text()).get("manifest_sha256")
         except (OSError, ValueError):
             report["fixture_manifest_sha256"] = None
     return report
